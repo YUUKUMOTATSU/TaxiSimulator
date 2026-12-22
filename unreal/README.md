@@ -5,7 +5,15 @@
 
 ## 在 Windows 上搭建
 
-需要：
+最省事的办法：打开 PowerShell，粘贴这一行。它会装好 Git、Visual Studio 2026（含虚幻需要的组件）和 Epic Games Launcher，并下载本项目；中断后可以重复运行。
+
+```powershell
+irm https://raw.githubusercontent.com/YUUKUMOTATSU/TaxiSimulator/claude/great-galileo-h7q970/unreal/setup.ps1 | iex
+```
+
+之后只剩一件事要自己做：在 Epic Games Launcher 里登录，安装虚幻引擎 5.8。
+
+手动安装时需要：
 
 - Windows 10 22H2 或 11，内存 32 GB，显卡 8 GB 显存（RTX 或 RX 6000 以上），空余 40 GB（不含虚幻本身）
 - 虚幻引擎 5.8（Epic Games Launcher 安装）

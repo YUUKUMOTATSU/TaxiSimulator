@@ -1,0 +1,42 @@
+name: windows setup
+# Installs for real, so it runs only when these scripts change.
+on:
+  push:
+    paths: [unreal/setup.ps1, unreal/build.ps1, tools/ginza/requirements.txt, .github/workflows/windows.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  setup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2025-vs2026]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - name: What is there before
+        run: |
+          $PSVersionTable.PSVersion
+          winget --version
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -property displayName
+      - name: Set up
+        run: Get-Content unreal\setup.ps1 -Raw | Invoke-Expression *>&1 | Tee-Object setup.log
+      - name: Everything was found afterwards
+        run: |
+          $Text = Get-Content setup.log -Raw
+          foreach ($Want in 'Git: ok', 'Visual Studio: ok', 'Epic Games Launcher: ok', 'Project: ', 'All done here') {
+            if ($Text -notmatch [regex]::Escape($Want)) { throw "missing: $Want" }
+          }
+  assets:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Meshes and textures
+        shell: powershell
+        run: .\unreal\build.ps1 -Step assets

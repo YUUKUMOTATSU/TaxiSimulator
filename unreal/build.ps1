@@ -106,8 +106,9 @@ function Step-Assets {
     if (-not (Test-Path $Py)) {
         Say 'Python environment'
         $Base = Get-Command py -ErrorAction SilentlyContinue
-        if ($Base) { & py -3 -m venv $Venv } else { & (Join-Path (Find-Engine) 'Engine\Binaries\ThirdParty\Python3\Win64\python.exe') -m venv $Venv }
-        if (-not (Test-Path $Py)) { throw 'could not create the Python environment; install Python 3.11 or newer from python.org and try again' }
+        if ($Base) { & py -3 -m venv $Venv }
+        elseif (Find-Engine) { & (Join-Path (Find-Engine) 'Engine\Binaries\ThirdParty\Python3\Win64\python.exe') -m venv $Venv }
+        if (-not (Test-Path $Py)) { throw 'could not create the Python environment; install Unreal, or Python 3.11 or newer from python.org, and try again' }
     }
     Run 'packages' $Py @('-m', 'pip', 'install', '--disable-pip-version-check', '-q', '-r', (Join-Path $Root 'tools\ginza\requirements.txt'))
     $env:PYTHONUTF8 = '1'
@@ -148,7 +149,8 @@ function Step-Package {
 
 $Ready = Test-Pc
 if ($Check) { return }
-if (-not $Ready) { throw 'Install what is marked False for Unreal and the compiler first, then run this again.' }
+# meshes and textures need neither Unreal nor the compiler, so they can be made while those download
+if (-not $Ready -and $Step -ne 'assets') { throw 'Install what is marked False for Unreal and the compiler first, then run this again.' }
 switch ($Step) {
     'assets' { Step-Assets }
     'compile' { Step-Compile }
