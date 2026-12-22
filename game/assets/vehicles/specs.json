@@ -1,0 +1,180 @@
+{
+ "jpntaxi": {
+  "length": 4.4,
+  "width": 1.695,
+  "height": 1.75,
+  "wheelbase": 2.75,
+  "tyre": 0.305,
+  "track": 1.46,
+  "front": 2.175,
+  "rear": -2.225,
+  "eye": [
+   0.36,
+   1.285,
+   -0.3
+  ],
+  "door": "slide",
+  "andon": [
+   0,
+   1.752,
+   -0.3
+  ],
+  "room": [
+   0,
+   1.52,
+   -0.66
+  ],
+  "steer_tilt": 0.42
+ },
+ "comfort": {
+  "length": 4.695,
+  "width": 1.695,
+  "height": 1.51,
+  "wheelbase": 2.785,
+  "tyre": 0.312,
+  "track": 1.465,
+  "front": 2.223,
+  "rear": -2.473,
+  "eye": [
+   0.36,
+   1.155,
+   0.02
+  ],
+  "door": "hinge",
+  "andon": [
+   0,
+   1.497,
+   0.1
+  ],
+  "room": [
+   0,
+   1.305,
+   -0.36
+  ],
+  "steer_tilt": 0.5
+ },
+ "crown": {
+  "length": 4.86,
+  "width": 1.8,
+  "height": 1.455,
+  "wheelbase": 2.85,
+  "tyre": 0.325,
+  "track": 1.535,
+  "front": 2.305,
+  "rear": -2.555,
+  "eye": [
+   0.37,
+   1.115,
+   0.05
+  ],
+  "door": "hinge",
+  "andon": [
+   0,
+   1.452,
+   0.12
+  ],
+  "room": [
+   0,
+   1.265,
+   -0.32
+  ],
+  "steer_tilt": 0.46
+ },
+ "alphard": {
+  "length": 4.995,
+  "width": 1.85,
+  "height": 1.935,
+  "wheelbase": 3.0,
+  "tyre": 0.34,
+  "track": 1.575,
+  "front": 2.43,
+  "rear": -2.565,
+  "eye": [
+   0.41,
+   1.47,
+   -0.42
+  ],
+  "door": "slide",
+  "andon": [
+   0,
+   1.93,
+   -0.42
+  ],
+  "room": [
+   0,
+   1.7,
+   -0.86
+  ],
+  "steer_tilt": 0.42
+ },
+ "kei": {
+  "length": 3.395,
+  "width": 1.475,
+  "height": 1.78,
+  "wheelbase": 2.52,
+  "tyre": 0.275,
+  "track": 1.275,
+  "front": 1.66,
+  "rear": -1.735
+ },
+ "prius": {
+  "length": 4.55,
+  "width": 1.76,
+  "height": 1.47,
+  "wheelbase": 2.7,
+  "tyre": 0.32,
+  "track": 1.515,
+  "front": 2.3,
+  "rear": -2.25
+ },
+ "compact": {
+  "length": 3.95,
+  "width": 1.695,
+  "height": 1.5,
+  "wheelbase": 2.55,
+  "tyre": 0.3,
+  "track": 1.46,
+  "front": 2.075,
+  "rear": -1.875
+ },
+ "hiace": {
+  "length": 4.695,
+  "width": 1.695,
+  "height": 1.98,
+  "wheelbase": 2.57,
+  "tyre": 0.33,
+  "track": 1.46,
+  "front": 2.315,
+  "rear": -2.38
+ },
+ "bus": {
+  "length": 10.5,
+  "width": 2.49,
+  "height": 3.05,
+  "wheelbase": 5.3,
+  "tyre": 0.47,
+  "track": 2.17,
+  "front": 5.05,
+  "rear": -5.45
+ },
+ "keitruck": {
+  "length": 3.395,
+  "width": 1.475,
+  "height": 1.78,
+  "wheelbase": 1.9,
+  "tyre": 0.265,
+  "track": 1.28,
+  "front": 1.5,
+  "rear": -1.895
+ },
+ "truck": {
+  "length": 5.4,
+  "width": 1.89,
+  "height": 2.05,
+  "wheelbase": 3.4,
+  "tyre": 0.36,
+  "track": 1.64,
+  "front": 2.8,
+  "rear": -2.6
+ }
+}

@@ -138,7 +138,7 @@ def bench(P, x, z, hw, cover):
 
 def steering_wheel(R=0.185):
     P = Parts()
-    r = np.eye(3)[[2, 0, 1]].T     # ring normal to +x (towards windscreen)
+    r = np.eye(3)[[1, 2, 0]].T     # ring normal to +x (towards windscreen)
     P.torus("leather", np.zeros(3), R, 0.0145, r)
     P.box("piano", (0.012, 0, 0), (0.028, 0.075, 0.062), 0.028)
     for a in (0.0, np.pi, -np.pi / 2):
