@@ -171,6 +171,8 @@ func _physics_process(dt: float) -> void:
 	_wedge = _wedge + dt if v0 < 0.15 and car.throttle > 0.2 else 0.0
 	if _wedge > 3.0:
 		_back = 2.2
+		print("  %5.0fs  wedged at %s touch %s lost %.1f way %d s %.1f lanes %d class %d width kerb %.1f path %s" % [shift._t, car.global_position, car.to_local(car.touch), lost, shift.loc.way, shift.loc.s, shift.city.graph.lanes(shift.loc.way),
+			shift.city.graph.cls(shift.loc.way >> 1), shift.city.graph.kerb(shift.loc.way), car.to_local(path.at(minf(ghost.s + 4.0, path.total())))])
 		_wedge = 0.0
 	if _back > 0.0:
 		_back -= dt

@@ -777,10 +777,15 @@ func _bumped(v: float, what: Node) -> void:
 	Audio.play("crash", linear_to_db(clampf(v / 9.0, 0.08, 1.0)))
 	Controls.rumble(0.6, clampf(v / 6.0, 0.3, 1.0), 0.35)
 	crash.emit(v)
-	if ride and phase >= Phase.METER and v > 1.2:
+	var other := what as NpcCar
+	# hit while standing still or from behind: the other driver pays
+	var fault := other == null or absf(car.speed) > 0.8 and (other.global_position - car.global_position).dot(car.forward()) > -1.0
+	if ride and phase >= Phase.METER and v > 1.2 and fault:
 		ride.note("crash", -clampf(v * 0.25, 0.4, 2.5))
 		said.emit(_who(), Talk.say("crash"))
-	if what is NpcCar and v > 1.5:
+	if other and v > 1.5 and not fault:
+		notice.emit(Settings.t("被其他车辆碰撞，由对方承担责任", "追突されました。相手側の負担です"), "info")
+	elif other and v > 1.5:
 		var yen := 30000 if Game.owner() else 10000
 		Game.pay(-yen, Settings.t("事故免赔额", "事故免責負担金"))
 		notice.emit(Settings.t("与其他车辆碰撞，免赔额 ¥%s" % comma(yen), "物損事故　免責負担 ¥%s" % comma(yen)), "bad")
