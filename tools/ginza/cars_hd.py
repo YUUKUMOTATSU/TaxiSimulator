@@ -311,7 +311,9 @@ def build(name, paint="car_indigo", step=.017, levels=3, tol=.0045, text=("å“å·
         emit(m, S.v, n, S.t[take(fl["gap"])], "car_gap", -.011, "car_gap")
         emit(m, S.v, n, S.t[take(fl["chrome"])], "chrome", .0045, "chrome")
         q = take(fl["amber"])
-        emit(g, S.v, n, S.t[q], "amber_lens", .001)
+        y = S.v[S.t].mean(1)[:, 1]
+        emit(g, S.v, n, S.t[q & (y > 0)], "amber_lens_l", .001)            # one slot per side: the game flashes them
+        emit(g, S.v, n, S.t[q & (y <= 0)], "amber_lens_r", .001)
         emit(m, S.v, n, S.t[q], "chrome", -.02, "car_trim")
         for kind, c in (("head", "lamp"), ("tail", "red")):
             q = take(fl[c])

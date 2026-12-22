@@ -54,7 +54,7 @@ def write(path, m, pivot=(0, 0, 0)):
     v, n, u, t, s = m.arrays()
     v = v - np.asarray(pivot, float)
     n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
-    lit = [q.startswith("scr") or q == "mirror" for q in m.mats]
+    lit = [q in ("mirror", "rain", "scr_meter", "scr_nav", "scr_cluster", "scr_ad", "scr_sign") for q in m.mats]
     raw = u.copy()
     u = local_uv(u, t, s, m.mats)
     for i, q in enumerate(lit):                                          # displays keep their 0..1 coordinates
@@ -110,7 +110,6 @@ def collision(site):
         g.quads(np.array([[[-420, y0, 0], [420, y0, 0], [420, y1, 0], [-420, y1, 0]]], float), "asphalt")
     I = Frame((0, 0, 0), (1, 0, 0), (0, 1, 0))
     for ring in street.BLOCKS.values():
-        g.prism(I, np.asarray(ring), -.05, street.KERB, "kerb") if False else None
         r = np.asarray(ring)
         g.poly(r, street.KERB, "kerb")
         a, b = r, np.roll(r, -1, 0)
@@ -131,6 +130,54 @@ def collision(site):
     for a, b, c, d, *_ in street.STAIRS:
         w.box(I, a, b, c, d, -.2, 1.2, "concrete", 0)
     return [g, w]
+
+
+SEG = {0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abfgcd"}
+
+
+def displays():
+    """Parts the game switches: meter digits (facing the driver) and the roof-front flag (facing the street)."""
+    from cars_hd import C
+    from facade import HEAVY
+    from kit import put_text
+    o = []
+    w, h, t = .0125, .0215, .0036
+    seg = dict(a=(-w / 2, w / 2, h, 1), d=(-w / 2, w / 2, -h, 1), g=(-w / 2, w / 2, 0, 1), b=(w / 2, h / 2, 0, 0), c=(w / 2, -h / 2, 0, 0), f=(-w / 2, h / 2, 0, 0), e=(-w / 2, -h / 2, 0, 0))
+    f = Frame((0, 0, 0), (0, -1, 0))                                    # reads left to right for someone looking forward
+    for k, on in SEG.items():
+        m = Mesh(f"digit_{k}")
+        for s in on:
+            a, b, c, flat = seg[s]
+            if flat:
+                m.box(f, a + t * .7, b - t * .7, 0, .0012, c - t / 2, c + t / 2, "scr_digit", 0)
+            else:
+                m.box(f, a - t / 2, a + t / 2, 0, .0012, b - h / 2 + t * .7, b + h / 2 - t * .7, "scr_digit", 0)
+        o.append(m)
+    b = C.MODELS["jpntaxi"]()[0]
+    x, y, z, tilt = b.sign
+    c, s = math.cos(tilt), math.sin(tilt)
+    f = Frame((x + .004 * c, y, z - .004 * s), (0, 1, 0), (s, 0, c), (c, 0, -s))
+    for k, w in (("vacant", "空車"), ("hired", "賃走"), ("pay", "支払"), ("off", "回送")):
+        m = Mesh(f"flag_{k}")
+        put_text(m, f, w, HEAVY, .098, "scr_flag", depth=.0015)
+        o.append(m)
+    return o
+
+
+def rain(n=5200, R=11.0, H=9.0):
+    """Streaks around the camera. The material moves them; u = random phase, v = position along the streak."""
+    r = np.random.default_rng(5)
+    m = Mesh("rain")
+    a, d = r.uniform(0, 2 * math.pi, n), R * np.sqrt(r.uniform(.004, 1, n))
+    c = np.c_[d * np.cos(a), d * np.sin(a), r.uniform(0, H, n)]
+    w, l = r.uniform(.0009, .0018, n), r.uniform(.16, .34, n)
+    t = np.c_[-np.sin(a), np.cos(a), np.zeros(n)] * w[:, None]
+    up = np.array([0, 0, 1.0]) * l[:, None]
+    q = np.stack((c - t, c + t, c + t + up, c - t + up), 1)
+    p = r.uniform(0, 1, n)
+    uv = np.stack([np.c_[p, np.full(n, v)] for v in (0, 0, 1, 1)], 1)
+    m.quads(q, "rain", uv)
+    return m
 
 
 def probe():
@@ -172,8 +219,9 @@ def main():
             if spec:
                 cars.append(spec)
     site = json.load(open(os.path.join(HERE, "site.json"), encoding="utf-8"))
-    for m in (*collision(site), probe()):
-        man.append(dict(write(os.path.join(mesh, m.name + ".glb"), m), kind="collision" if m.name != "probe" else "probe", pivot=[0, 0, 0], glass=False))
+    for m in (*collision(site), probe(), *displays(), rain()):
+        k = m.name.split("_")[0]
+        man.append(dict(write(os.path.join(mesh, m.name + ".glb"), m), kind={"col": "collision", "probe": "probe"}.get(k, "part"), pivot=[0, 0, 0], glass=k == "rain"))
     keep = {m["mesh"] + ".glb" for m in man}
     for f in os.listdir(mesh):
         if f.endswith(".glb") and f not in keep:

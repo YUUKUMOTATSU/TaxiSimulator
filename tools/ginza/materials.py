@@ -109,7 +109,7 @@ MAT = {
     "car_green": S("#1d5a35", .2, .0, dirt=.05, bump=0, coat=1.0), "car_yellow": S("#e0a010", .2, .0, dirt=.05, bump=0, coat=1.0),
     "car_gap": S("#050505", .7, dirt=0, bump=0), "car_trim": S("#121315", .45, dirt=.05, bump=.05), "chrome": S("#dfe2e4", .06, 1.0, dirt=.02, bump=0),
     "car_glass": G("#3c4548", alpha=.55), "car_glass_front": G("#c9d6d4", alpha=.14), "lamp_lens": G("#f4f7f8", alpha=.08), "tail_lens": G("#b00a08", alpha=.45),
-    "amber_lens": G("#ff9a1a", alpha=.35), "car_lining": S("#c9c6bf", .85, dirt=.03), "sign_white_soft": L("#fff6e8", 420, .55), "sign_plain": S("#d9dadb", .4, dirt=.02, bump=0),
+    "amber_lens_l": G("#ff9a1a", alpha=.35), "amber_lens_r": G("#ff9a1a", alpha=.35), "scr_digit": L("#ff3c14", 900), "scr_flag": L("#ff2a12", 1400), "rain": G("#c8d2dc", alpha=.3), "car_lining": S("#c9c6bf", .85, dirt=.03), "sign_white_soft": L("#fff6e8", 420, .55), "sign_plain": S("#d9dadb", .4, dirt=.02, bump=0),
     "scr_meter": L("#ff4a20", 60), "scr_nav": L("#3b6ea8", 90), "scr_cluster": L("#9fc4ff", 50), "scr_ad": L("#d8e6ff", 90), "scr_sign": L("#ff3018", 700), "mirror": S("#e8ebec", .02, 1.0, dirt=0, bump=0),
     "seat": S("#8d8b87", .8, dirt=.05), "seat_cover": S("#ecebe6", .85, dirt=.03), "dash": S("#232427", .6, dirt=.05), "tyre": S("#151516", .82, dirt=.35, bump=.4),
     "wheel_silver": S("#a4a8ab", .28, .9, dirt=.15, bump=.02), "plate_green": S("#1c6a3f", .45, dirt=.1, bump=0), "plate_text": S("#f1f3ee", .5, dirt=.05, bump=0),
