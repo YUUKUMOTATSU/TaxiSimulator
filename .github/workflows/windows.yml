@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2025-vs2026]
+        os: [windows-2022, windows-2025-vs2026]     # without and with a Visual Studio 2026
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
@@ -19,6 +19,13 @@ jobs:
         shell: powershell
     steps:
       - uses: actions/checkout@v4
+      - name: winget                                # Windows 10 and 11 have it, Server 2022 does not
+        if: matrix.os == 'windows-2022'
+        shell: pwsh
+        run: |
+          Install-Module Microsoft.WinGet.Client -Force -Scope AllUsers
+          Repair-WinGetPackageManager -AllUsers -Latest
+          "$env:LOCALAPPDATA\Microsoft\WindowsApps" >> $env:GITHUB_PATH
       - name: What is there before
         run: |
           $PSVersionTable.PSVersion

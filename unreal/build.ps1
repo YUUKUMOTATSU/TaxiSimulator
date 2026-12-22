@@ -102,15 +102,30 @@ function Test-Pc {
     return [bool]($Ue -and $Vs.Ok)
 }
 
+# Python 3.11 to 3.14: newer ones have no ready-made packages yet and would need a compiler. Unreal's own is the last choice.
+function Find-Python {
+    $ErrorActionPreference = 'Continue'
+    $Ask = 'import sys; print(sys.executable if (3, 11) <= sys.version_info[:2] <= (3, 14) else "")'
+    $Tries = @()
+    if (Get-Command py -ErrorAction SilentlyContinue) { $Tries += foreach ($V in '3.13', '3.12', '3.14', '3.11') { , @('py', "-$V") } }
+    if (Get-Command python -ErrorAction SilentlyContinue) { $Tries += , @('python', '-B') }
+    foreach ($Try in $Tries) {
+        $Path = & $Try[0] $Try[1] -c $Ask.Replace('"', "'") 2>$null | Select-Object -Last 1
+        if ($LASTEXITCODE -eq 0 -and $Path -and (Test-Path $Path)) { return "$Path" }
+    }
+    $Ue = Find-Engine
+    if ($Ue) { return Join-Path $Ue 'Engine\Binaries\ThirdParty\Python3\Win64\python.exe' }
+}
+
 function Step-Assets {
     if (-not (Test-Path $Py)) {
         Say 'Python environment'
-        $Base = Get-Command py -ErrorAction SilentlyContinue
-        if ($Base) { & py -3 -m venv $Venv }
-        elseif (Find-Engine) { & (Join-Path (Find-Engine) 'Engine\Binaries\ThirdParty\Python3\Win64\python.exe') -m venv $Venv }
+        $Base = Find-Python
+        if (-not $Base) { throw 'No usable Python. Install Unreal Engine 5.8 (it brings one) or Python 3.13 from python.org, then try again.' }
+        Run 'venv' $Base @('-m', 'venv', $Venv)
         if (-not (Test-Path $Py)) { throw 'could not create the Python environment; install Unreal, or Python 3.11 or newer from python.org, and try again' }
     }
-    Run 'packages' $Py @('-m', 'pip', 'install', '--disable-pip-version-check', '-q', '-r', (Join-Path $Root 'tools\ginza\requirements.txt'))
+    Run 'packages' $Py @('-m', 'pip', 'install', '--disable-pip-version-check', '-q', '--only-binary', ':all:', '-r', (Join-Path $Root 'tools\ginza\requirements.txt'))
     $env:PYTHONUTF8 = '1'
     $env:GINZA_FONTS = Join-Path $Import 'fonts'
     Run 'fonts' $Py @((Join-Path $Root 'tools\ginza\fetch.py'), '--fonts', $env:GINZA_FONTS)
