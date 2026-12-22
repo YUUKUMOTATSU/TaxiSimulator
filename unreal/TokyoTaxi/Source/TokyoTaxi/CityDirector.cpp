@@ -38,7 +38,7 @@ std::string Str(const FString& S) { return std::string(TCHAR_TO_UTF8(*S)); }
 struct FMood { double Hour; float EvMin, EvMax, Bias, Lux; FLinearColor Haze; };
 const FMood Moods[3] =
 {
-	{11.0, 11.5f, 15.0f, 0.5f, 78000.f, FLinearColor(0, 0, 0)},
+	{14.0, 11.5f, 15.0f, 0.5f, 78000.f, FLinearColor(0, 0, 0)},
 	{16.45, 7.5f, 12.0f, 0.3f, 60000.f, FLinearColor(0.4f, 0.3f, 0.25f)},
 	{20.5, 4.5f, 7.0f, -0.2f, 0.f, FLinearColor(0.20f, 0.16f, 0.13f)},
 };

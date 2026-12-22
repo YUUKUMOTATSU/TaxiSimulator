@@ -225,7 +225,7 @@ def level(data):
     c.set_editor_property("light_source_angle", .53)
     c.set_editor_property("atmosphere_sun_light", True)
     c.set_editor_property("dynamic_shadow_distance_movable_light", 60000)
-    sun.set_actor_rotation(sun_rotation(data, 11.0), False)
+    sun.set_actor_rotation(sun_rotation(data, 14.0), False)
     env(unreal.SkyAtmosphere, "SkyAtmosphere")
     env(unreal.VolumetricCloud, "Clouds")
     s = env(unreal.SkyLight, "SkyLight", (0, 0, 30)).get_component_by_class(unreal.SkyLightComponent)

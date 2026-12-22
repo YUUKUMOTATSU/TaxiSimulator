@@ -618,15 +618,16 @@ def lights():
             for x in np.arange(x0 + 3, x1, 7.0):
                 if s > 0 and -40 < x < -17:                             # building site: dark
                     continue
-                o.append(dict(kind="rect", pos=[float(x), s * 13.75, 3.6], dir=[0, -s * .8, -.6], color=white, lumens=3800, size=[5.5, .5], reach=14))
+                o.append(dict(kind="rect", pos=[float(x), s * 13.75, 3.6], dir=[0, -s * .8, -.6], color=white, lumens=6000, size=[5.5, .5], reach=16))
     ledge = np.array([[20.3, 41], [20.2, 35], [20.1, 29], [20.6, 23.9], [22.7, 20.0], [25.8, 16.9], [29.7, 14.8], [35, 14.05], [41, 13.95]])
     d = np.gradient(ledge, axis=0)
     for (x, y), (tx, ty) in zip(ledge, d / np.hypot(*d.T)[:, None]):     # Wako: floodlights standing off the first-floor ledge
         nx, ny = ty, -tx
-        o.append(dict(kind="spot", pos=[float(x + nx * 1.3), float(y + ny * 1.3), 6.4], dir=[float(-nx * .16), float(-ny * .16), 1], color=[1, .85, .62], lumens=9000, angle=42, radius=.1, reach=34))
+        o.append(dict(kind="spot", pos=[float(x + nx * 2.0), float(y + ny * 2.0), 6.2], dir=[float(-nx * .3), float(-ny * .3), 1], color=[1, .85, .62], lumens=30000, angle=52, radius=.12, reach=38))
+        o.append(dict(kind="rect", pos=[float(x + nx * 1.1), float(y + ny * 1.1), 5.2], dir=[float(-nx * .55), float(-ny * .55), -1], color=[1, .87, .66], lumens=4500, size=[2.4, .3], reach=12))
     for a in (0, 90, 180, 270):
         t = math.radians(a)
-        o.append(dict(kind="spot", pos=[27.9 + 5.4 * math.cos(t), 22.0 + 5.4 * math.sin(t), 32.5], dir=[-math.cos(t) * .45, -math.sin(t) * .45, 1], color=[1, .88, .68], lumens=6000, angle=35, radius=.1, reach=22))
+        o.append(dict(kind="spot", pos=[27.9 + 5.4 * math.cos(t), 22.0 + 5.4 * math.sin(t), 32.5], dir=[-math.cos(t) * .45, -math.sin(t) * .45, 1], color=[1, .88, .68], lumens=14000, angle=35, radius=.1, reach=22))
     for a, b, c, d, *_ in STAIRS:
         o.append(dict(kind="rect", pos=[(a + b) / 2, (c + d) / 2, 2.6], dir=[0, 0, -1], color=[.95, .98, 1], lumens=3000, size=[4.5, .15], reach=8))
     return o
