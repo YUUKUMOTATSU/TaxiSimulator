@@ -245,6 +245,54 @@ func nearest(p: Vector3, reach := 40.0, need := 0, avoid := 0) -> Dictionary:
 	return r
 
 
+## Ways that can be reached from a start way and also lead back to it on ordinary roads.
+## Pockets cut off by the edge of the map or by one-way streets are left out.
+func core(start: int) -> PackedByteArray:
+	var n := ei.size() / EI * 2
+	var from := PackedInt32Array()
+	var to := PackedInt32Array()
+	for w in n:
+		var e := w >> 1
+		if ei[e * EI + CLS] == MOTORWAY or w & 1 and oneway(e):
+			continue
+		var q := end_node(w)
+		var many := _out_o[q + 1] - _out_o[q] > 1
+		for k in range(_out_o[q], _out_o[q + 1]):
+			var x := _out[k]
+			if x == (w ^ 1) and many or ei[(x >> 1) * EI + CLS] == MOTORWAY:
+				continue
+			from.append(w)
+			to.append(x)
+	var out := PackedByteArray()
+	out.resize(n)
+	for dir in 2:
+		var a := from if dir == 0 else to
+		var b := to if dir == 0 else from
+		var o := PackedInt32Array()
+		o.resize(n + 2)
+		for x in a:
+			o[x + 2] += 1
+		for i in range(2, n + 2):
+			o[i] += o[i - 1]
+		var list := PackedInt32Array()
+		list.resize(b.size())
+		for i in b.size():
+			list[o[a[i] + 1]] = b[i]
+			o[a[i] + 1] += 1
+		var bit := 1 << dir
+		var stack := PackedInt32Array([start])
+		out[start] |= bit
+		while stack.size():
+			var w := stack[-1]
+			stack.resize(stack.size() - 1)
+			for k in range(o[w], o[w + 1]):
+				var x := list[k]
+				if not out[x] & bit:
+					out[x] |= bit
+					stack.append(x)
+	return out
+
+
 ## Turn made from the end of one way into another.
 func turn(way: int, next: int) -> int:
 	if next == (way ^ 1):
@@ -283,7 +331,7 @@ func route(from: int, s0: float, to: int, s1: float, avoid_toll := true, shortes
 		var base: float = cost[w]
 		for k in range(_out_o[n], _out_o[n + 1]):
 			var x := _out[k]
-			if done.has(x) and x != from or x == (w ^ 1):
+			if done.has(x) and x != from or x == (w ^ 1) and _out_o[n + 1] - _out_o[n] > 1:
 				continue
 			var e := x >> 1
 			var c := ei[e * EI + CLS]
@@ -300,6 +348,11 @@ func route(from: int, s0: float, to: int, s1: float, avoid_toll := true, shortes
 				dc += 9.0
 			elif t == LEFT:
 				dc += 4.0
+			elif t == UTURN:
+				dc += 80.0
+			# two right turns across a median are a U-turn as well
+			if internal(w >> 1) and prev.has(w) and not internal(e) and turn(prev[w], x) == UTURN:
+				dc += 80.0
 			if control(w) == 1:
 				dc += 9.0
 			var g := base + dc

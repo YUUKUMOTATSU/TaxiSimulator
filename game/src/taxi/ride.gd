@@ -20,6 +20,7 @@ var type := "office"
 var name := ""
 var pay := "cash"
 var seats := 1
+var mates: Array[Figure] = []       # people travelling with the passenger
 var dest := {}
 var dest_way := -1
 var dest_s := 0.0

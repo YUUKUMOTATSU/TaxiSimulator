@@ -25,7 +25,7 @@ static var _lock := Mutex.new()
 static func setup() -> void:
 	if _font:
 		return
-	_font = load("res://assets/fonts/NotoSansJP_700Bold.ttf")
+	_font = Style.jp()
 	_font.generate_mipmaps = true
 	_rid = _font.get_rids()[0]
 

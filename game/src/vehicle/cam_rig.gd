@@ -64,7 +64,7 @@ func _process(dt: float) -> void:
 			if back:
 				y = PI * 0.88
 			var side := Vector3(-0.12 * clampf(absf(y) - 1.6, 0.0, 1.0) * signf(-y), 0, 0)
-			global_transform = gt * Transform3D(Basis.from_euler(Vector3(pitch - 0.07, y, -car.accel.x * 0.02)), Vector3(e[0], e[1], e[2]) + _head + side + sh * 0.3)
+			global_transform = gt * Transform3D(Basis.from_euler(Vector3(pitch - 0.125, y, -car.accel.x * 0.02)), Vector3(e[0], e[1] + 0.02, e[2] + 0.10) + _head + side + sh * 0.3)
 		BONNET:
 			var p := Vector3(0, car.spec.height * 0.62 + 0.18, -car.spec.front + 1.05)
 			global_transform = gt * Transform3D(Basis.from_euler(Vector3(pitch - 0.04, yaw + (PI if back else 0.0), 0)), p + sh * 0.3)

@@ -11,5 +11,5 @@ void vertex() {
 void fragment() {
 	float r = length(UV * 2.0 - 1.0);
 	float f = pow(max(1.0 - r, 0.0), 1.6);
-	ALBEDO = vec3(1.0, 0.84, 0.62) * f * night * fade * 0.10;
+	ALBEDO = vec3(1.0, 0.84, 0.62) * f * night * fade * 0.17;
 }

@@ -18,6 +18,7 @@ class Walker:
 	var cross := 0.0            # position of the crossing on the way
 	var wait := 0.0
 	var startled := 0.0
+	var hold := 0.0             # letting a car go first
 
 var city: City
 var g: RoadGraph
@@ -86,8 +87,12 @@ func _physics_process(dt: float) -> void:
 			if w.state == CROSS:
 				_mark(w)
 			continue
-		_step(w, dt * (3.0 if d > 60.0 else 1.0))
-		if d < 9.0:
+		w.hold -= dt
+		if w.hold > 0.0:
+			w.fig.set_pose(w.fig.phase, move_toward(w.fig.stride, 0.0, dt * 4.0))
+		else:
+			_step(w, dt * (3.0 if d > 60.0 else 1.0))
+		if d < 16.0:
 			_near_player(w)
 
 
@@ -256,7 +261,10 @@ func _near_player(w: Walker) -> void:
 	var hw: float = player.spec.width * 0.5
 	var hl: float = player.spec.length * 0.5
 	var sp := absf(player.speed)
-	if sp > 1.0 and a > 0.0 and a < hl + sp * 0.7 and absf(l) < hw + 0.5:
+	# off the marked crossings people wait until the car has gone by
+	if sp > 1.0 and w.state in [WALK, GOTO] and a > 0.0 and a < hl + sp * 1.3 and absf(l) > hw + 0.3 and absf(l) < hw + 1.6:
+		w.hold = 0.25
+	if sp > 1.0 and a > 0.0 and a < hl + sp * 0.9 and absf(l) < hw + 0.5:
 		w.fig.position += RoadGraph.left_of(f) * signf(l + 0.001) * 0.055
 	if absf(a) < hl + 0.15 and absf(l) < hw + 0.12 and w.startled <= 0.0:
 		if sp > 2.2:

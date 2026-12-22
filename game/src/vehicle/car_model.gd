@@ -55,7 +55,7 @@ static func part_material(part: String) -> Material:
 		return _mats[part]
 	var m: Material
 	match part:
-		"dash": m = _std(Color(0.028, 0.029, 0.032), 0.78)
+		"dash": m = _std(Color(0.048, 0.049, 0.053), 0.74)
 		"piano": m = _std(Color(0.012, 0.012, 0.014), 0.16)
 		"metal": m = _std(Color(0.55, 0.56, 0.58), 0.35, 0.9)
 		"fabric_light": m = _std(Color(0.62, 0.60, 0.56), 0.9)
@@ -64,7 +64,7 @@ static func part_material(part: String) -> Material:
 		"leather": m = _std(Color(0.02, 0.02, 0.022), 0.55)
 		"tyre": m = _std(Color(0.018, 0.018, 0.019), 0.88)
 		"rim": m = _std(Color(0.62, 0.63, 0.66), 0.32, 0.75)
-		"wheel_dark", "frame": m = _std(Color(0.012, 0.012, 0.013), 0.9)
+		"wheel_dark", "frame": m = _std(Color(0.03, 0.03, 0.032), 0.62)
 		"disc": m = _std(Color(0.35, 0.34, 0.33), 0.45, 0.9)
 		"chrome": m = _std(Color(0.88, 0.89, 0.91), 0.08, 1.0)
 		"black_gloss": m = _std(Color(0.012, 0.012, 0.013), 0.22)

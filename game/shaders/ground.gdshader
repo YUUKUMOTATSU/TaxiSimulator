@@ -82,11 +82,11 @@ void fragment() {
 	// rain: everything darkens, hollows fill up and mirror the sky
 	float wet = wetness;
 	if (wet > 0.01) {
-		float hollow = kind == 3 || kind == 5 ? 0.0 : smoothstep(0.62 - 0.22 * wet, 0.40 - 0.10 * wet, n0.b * 0.6 + n1.g * 0.4 + 0.08);
+		float hollow = kind == 3 || kind == 5 ? 0.0 : smoothstep(0.66 - 0.16 * wet, 0.46 - 0.06 * wet, n0.b * 0.6 + n1.g * 0.4 + 0.08);
 		float film = kind == 3 ? 0.35 : 0.85;
 		c *= 1.0 - wet * porous;
-		rough = mix(rough, 0.26, wet * film);
-		nn *= 1.0 - 0.45 * wet;
+		rough = mix(rough, 0.13, pow(wet, 0.6) * film);
+		nn *= 1.0 - 0.72 * wet;
 		float pud = hollow * wet;
 		rough = mix(rough, 0.03, pud);
 		nn = mix(nn, vec2(0.0), pud);

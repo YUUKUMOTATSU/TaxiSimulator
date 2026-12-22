@@ -22,7 +22,7 @@ func _ready() -> void:
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	add_child(shade)
 	var v := column(110, 170, 620)
-	var jp: Font = load("res://assets/fonts/NotoSansJP_700Bold.ttf")
+	var jp: Font = Style.jp()
 	var t := Style.label("東京タクシー", 84, Color.WHITE)
 	t.add_theme_font_override("font", jp)
 	v.add_child(t)

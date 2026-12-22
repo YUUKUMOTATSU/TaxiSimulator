@@ -28,8 +28,21 @@ static func font(bold := false) -> Font:
 	return _f[k]
 
 
+# The fonts are held here: one that is dropped after each draw call would lose its glyph atlas.
+static var _digits: Font
+static var _jp: Font
+
+
 static func digits() -> Font:
-	return load("res://assets/fonts/DSEG7Classic-Bold.ttf")
+	if _digits == null:
+		_digits = load("res://assets/fonts/DSEG7Classic-Bold.ttf")
+	return _digits
+
+
+static func jp() -> Font:
+	if _jp == null:
+		_jp = load("res://assets/fonts/NotoSansJP_700Bold.ttf")
+	return _jp
 
 
 static func box(c := PANEL, r := 10, border := LINE, pad := 14, w := 1) -> StyleBoxFlat:

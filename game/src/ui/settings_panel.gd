@@ -8,7 +8,7 @@ var _wait_b: Button
 
 
 func _ready() -> void:
-	backdrop("", 0.93)
+	backdrop("", 0.985)
 	var t := Style.label(Settings.t("设置", "設定"), 36, Style.TEXT, true)
 	Hud._place(t, PRESET_TOP_LEFT, Vector2(260, 50), Vector2(400, 50))
 	add_child(t)

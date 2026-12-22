@@ -12,6 +12,7 @@ var _cams: Array[Camera3D] = []
 var _turn := 0
 var _t := 0.0
 var _nav: NavMap
+var _glow: OmniLight3D
 
 
 func setup(s: Shift) -> void:
@@ -34,6 +35,14 @@ func setup(s: Shift) -> void:
 	_mirror("room", Vector2i(512, 144))
 	_mirror("mirror_l", Vector2i(256, 160))
 	_mirror("mirror_r", Vector2i(256, 160))
+	# faint glow of the instruments so the cabin is readable after dark
+	_glow = OmniLight3D.new()
+	_glow.omni_range = 1.9
+	_glow.light_energy = 0.0
+	_glow.light_color = Color(0.72, 0.82, 1.0)
+	_glow.light_specular = 0.2
+	_glow.position = Vector3(car.spec.eye[0] * 0.55, car.spec.eye[1] + 0.06, car.spec.eye[2] - 0.12)
+	car.add_child(_glow)
 	set_inside(inside)
 
 
@@ -115,6 +124,8 @@ func _process(dt: float) -> void:
 	var once := SubViewport.UPDATE_ONCE
 	if _t <= 0.0:
 		_t = 0.05 if inside else 0.25
+		_glow.light_energy = 0.6 * shift.city.sky.night if inside else 0.0
+		_glow.visible = _glow.light_energy > 0.01
 		var dim := lerpf(1.5, 0.55, shift.city.sky.night)
 		for n: String in _vp:
 			(_vp[n].get_meta("mat") as StandardMaterial3D).emission_energy_multiplier = dim
@@ -204,7 +215,7 @@ func _meter(c: Control) -> void:
 ## The fare display, shared with the HUD.
 static func draw_meter(c: Control, s: Shift, sz: Vector2) -> void:
 	var m := s.meter
-	var f: Font = load("res://assets/fonts/NotoSansJP_700Bold.ttf")
+	var f: Font = Style.jp()
 	var k := sz.y / 198.0
 	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.010, 0.010, 0.012))
 	var col: Color = Style.STATE[m.state]
@@ -232,7 +243,7 @@ static func draw_meter(c: Control, s: Shift, sz: Vector2) -> void:
 
 
 func _card(c: Control) -> void:
-	var f: Font = load("res://assets/fonts/NotoSansJP_700Bold.ttf")
+	var f: Font = Style.jp()
 	c.draw_rect(Rect2(Vector2.ZERO, c.size), Color(0.93, 0.93, 0.90))
 	c.draw_rect(Rect2(0, 0, 480, 62), Color(0.05, 0.25, 0.55))
 	c.draw_string(f, Vector2(0, 45), "乗 務 員 証", HORIZONTAL_ALIGNMENT_CENTER, 480, 36, Color.WHITE)
@@ -248,7 +259,7 @@ func _card(c: Control) -> void:
 
 
 func _ad(c: Control) -> void:
-	var f: Font = load("res://assets/fonts/NotoSansJP_700Bold.ttf")
+	var f: Font = Style.jp()
 	var i := int(Time.get_ticks_msec() / 9000) % 3
 	c.draw_rect(Rect2(Vector2.ZERO, c.size), [Color(0.04, 0.20, 0.36), Color(0.45, 0.10, 0.14), Color(0.06, 0.28, 0.18)][i])
 	c.draw_string(f, Vector2(0, 120), ["シートベルトを\nお締めください", "お忘れ物に\nご注意ください", "お支払いは\nカード・IC・QRで"][i].get_slice("\n", 0), HORIZONTAL_ALIGNMENT_CENTER, 480, 44, Color.WHITE)

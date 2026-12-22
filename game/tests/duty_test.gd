@@ -38,7 +38,7 @@ func run(a: PackedStringArray) -> int:
 	var off := 0
 	var fell := 0
 	var hist := {"red": 0, "queue": 0, "serve": 0, "slow": 0, "go": 0}
-	while s._t < secs and Time.get_ticks_msec() - t0 < 52000:
+	while s._t < secs and Time.get_ticks_msec() - t0 < 45000:
 		await get_tree().physics_frame
 		if s.phase != last:
 			last = s.phase
@@ -67,6 +67,11 @@ func run(a: PackedStringArray) -> int:
 				if r.length() < 45.0 and absf(r.dot(RoadGraph.left_of(s.car.forward()))) < 2.5 and r.dot(s.car.forward()) > 0.0:
 					nb += " (%s a %.1f l %.1f v %.1f w %.0f gap %.1f stop %.1f turn %d st %d)" % [x.model.model, r.dot(s.car.forward()), r.dot(RoadGraph.left_of(s.car.forward())), x.v, x.wait, x.target_gap, x.stop_at, x.turn, x.path.marks[0].turn if x.path.marks.size() else -9]
 			print("     >> ", mk, nb)
+		if b.stuck > 8.0 and int(s._t * 120.0) % 1200 == 0 and b.ghost.stop_at > 50.0 and b.ghost.target_gap > 50.0:
+			var hit := []
+			for q in s.car.get_colliding_bodies():
+				hit.append("%s/%d" % [q.get_class(), q.collision_layer if q is CollisionObject3D else -1])
+			print("  %5.0fs  STUCK thr %.2f brk %.2f gear %d hand %s steer %.2f lost %.1f fuel %.1f touching %s point %s fwd %s path %s at %s v %s" % [s._t, s.car.throttle, s.car.brake, s.car.gear, s.car.handbrake, s.car.steer, b.lost, s.car.fuel, hit, s.car.to_local(s.car.touch), s.car.forward(), b.path.at(b.ghost.s), s.car.global_position, s.car.linear_velocity])
 		if b.lost > 5.0:
 			off += 1
 		if s.car.global_position.y < s.city.ground(s.car.global_position) - 3.0:

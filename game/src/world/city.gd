@@ -40,6 +40,11 @@ func load_region(id: String) -> bool:
 	terrain = Terrain.new(meta, pack.block("terrain"))
 	graph = RoadGraph.new(pack.block("graph"))
 	Signals.graph = graph
+	# nobody asks for a trip to a place no ordinary road leads to
+	var base: Dictionary = meta.garage if meta.garage is Dictionary else meta.garage[0]
+	var core := graph.core(Locator.way_of(base))
+	for k: String in ["dest", "stands"]:
+		meta[k] = (meta[k] as Array).filter(func(x: Dictionary) -> bool: return core[Locator.way_of(x)] == 3)
 	sky = CityEnvironment.new()
 	add_child(sky)
 	_mask = Image.create_empty(int(meta.nx), int(meta.nz), false, Image.FORMAT_R8)
@@ -233,6 +238,6 @@ func _place_lamps() -> void:
 		if l.visible:
 			l.position = near[i][1]
 			var h: float = near[i][1].y - terrain.height(near[i][1].x, near[i][1].z)
-			l.spot_range = h * 1.9
+			l.spot_range = h * 2.5
 			var fade := 1.0 - smoothstep(65.0, 95.0, sqrt(near[i][0]))
-			l.light_energy = (5.5 if h > 7.0 else 2.6) * sky.night * fade
+			l.light_energy = (26.0 if h > 7.0 else 9.0) * sky.night * fade

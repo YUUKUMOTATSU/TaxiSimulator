@@ -5,7 +5,7 @@ var main: Main
 
 func _snap(n: String, frames := 10) -> void:
 	get_viewport().disable_3d = false
-	for i in frames:
+	for i in int(args.get("frames", frames)):
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s_%s.png" % [args.out, n])
@@ -66,12 +66,18 @@ func _drive() -> void:
 	if args.has("rain"):
 		s.force_weather = Vector2(1.0, float(args.rain))
 		s._sync_sky(true)
+	Ride.scale = float(args.get("scale", "1"))
+	if args.has("street"):
+		s._offer_t = 999.0
+		s._hail_t = 0.5
 	var b := Bot.new()
 	b.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(b)
 	b.setup(s)
 	main.driver.active = false
 	main.driver.set_physics_process(false)
+	if args.has("nohud"):
+		main.hud.visible = false
 	var want: PackedStringArray = args.get("at", "time").split(",")
 	var cams: PackedStringArray = args.get("cams", "chase").split(",")
 	var secs := float(args.get("seconds", "20"))

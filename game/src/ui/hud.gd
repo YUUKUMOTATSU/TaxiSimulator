@@ -31,7 +31,7 @@ var tips := true
 func setup(s: Shift) -> void:
 	shift = s
 	theme = Style.theme()
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_tired.set_anchors_preset(PRESET_FULL_RECT)
 	_tired.mouse_filter = MOUSE_FILTER_IGNORE
@@ -218,7 +218,7 @@ func _show_receipt(r: Ride) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 5)
 	var ink := Color(0.13, 0.13, 0.15)
-	var jp: Font = load("res://assets/fonts/NotoSansJP_700Bold.ttf")
+	var jp: Font = Style.jp()
 	var t := Style.label("領 収 書", 27, ink)
 	t.add_theme_font_override("font", jp)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

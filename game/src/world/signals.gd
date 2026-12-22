@@ -10,7 +10,7 @@ static var graph: RoadGraph:
 	set(g):
 		graph = g
 		_prepare()
-const CYCLE := 100.0
+const CYCLE := 84.0
 static var _plan: PackedVector4Array      # two groups per junction
 
 

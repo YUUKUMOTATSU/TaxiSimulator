@@ -16,7 +16,7 @@ func setup(r: Dictionary) -> void:
 	v.add_theme_constant_override("separation", 7)
 	var ink := Color(0.12, 0.12, 0.15)
 	var t := Style.label("乗 務 日 報", 38, ink)
-	t.add_theme_font_override("font", load("res://assets/fonts/NotoSansJP_700Bold.ttf"))
+	t.add_theme_font_override("font", Style.jp())
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	v.add_child(HSeparator.new())

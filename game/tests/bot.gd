@@ -14,6 +14,8 @@ var _t := 0.0
 var _goal := -1
 var _near := 0.0
 var active := true
+var _wedge := 0.0
+var _back := 0.0
 
 
 func setup(s: Shift) -> void:
@@ -123,6 +125,12 @@ func _physics_process(dt: float) -> void:
 	if _t > 0.1:
 		_t = 0.0
 		shift.traffic._think(ghost, 0.0)
+		for w in shift.people.walkers:
+			var r := w.fig.position - car.global_position
+			if r.length_squared() < 200.0:
+				var a := r.dot(car.forward())
+				if a > 1.0 and absf(r.dot(RoadGraph.left_of(car.forward()))) < 1.7:
+					ghost.stop_at = minf(ghost.stop_at, maxf(a - 3.6, 0.0))
 		if shift.phase in [P.WAIT_PAX, P.BOARD, P.PAYING, P.ALIGHT, P.METER, P.STOPPED]:
 			ghost.stop_at = 0.0
 		elif _goal >= 0:
@@ -159,12 +167,22 @@ func _physics_process(dt: float) -> void:
 	if v0 < 0.3 and want <= 0.05:
 		car.brake = 0.5
 		car.throttle = 0.0
+	# wedged against something: back out and try again
+	_wedge = _wedge + dt if v0 < 0.15 and car.throttle > 0.2 else 0.0
+	if _wedge > 3.0:
+		_back = 2.2
+		_wedge = 0.0
+	if _back > 0.0:
+		_back -= dt
+		car.gear = PlayerCar.Gear.R if _back > 0.4 else PlayerCar.Gear.D
+		car.throttle = 0.35 if _back > 0.4 else 0.0
+		car.brake = 0.0 if _back > 0.4 else 0.6
 	# pure pursuit
 	var look := clampf(3.6 + v0 * 0.55, 4.0, 16.0)
 	var q := path.at(minf(ghost.s + look, path.total())) - (car.global_position - car.forward() * float(car.spec.wheelbase) * 0.5)
 	var a := car.forward().signed_angle_to(Vector3(q.x, 0, q.z).normalized(), Vector3.UP)
 	var ang := atan2(2.0 * float(car.spec.wheelbase) * sin(a), maxf(q.length(), 1.0))
 	var lock := lerpf(deg_to_rad(38), deg_to_rad(5.0), clampf(v0 / 32.0, 0.0, 1.0) ** 0.55)
-	car.steer = clampf(-ang / lock, -1.0, 1.0)
+	car.steer = clampf(-ang / lock, -1.0, 1.0) * (-0.6 if _back > 0.0 else 1.0)
 	car.blinker = {RoadGraph.LEFT: -1, RoadGraph.RIGHT: 1}.get(ghost.turn, 0)
 	stuck = stuck + dt if v0 < 0.2 and shift.phase not in [P.WAIT_PAX, P.BOARD, P.PAYING, P.ALIGHT] else 0.0

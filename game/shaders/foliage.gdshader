@@ -26,9 +26,9 @@ void fragment() {
 	vec3 russet = mix(vec3(0.34, 0.12, 0.03), vec3(0.22, 0.17, 0.04), rnd);
 	vec3 c = mix(green, ginkgo > 0.5 ? gold : russet, autumn * (0.6 + 0.4 * rnd));
 	ALBEDO = c * t.r * (0.55 + 0.75 * shade);
-	ROUGHNESS = 0.65;
-	SPECULAR = 0.25;
-	BACKLIGHT = c * 0.9;
+	ROUGHNESS = 0.8;
+	SPECULAR = 0.12;
+	BACKLIGHT = c * t.r * 0.45;
 	AO = 0.45 + 0.55 * shade;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }

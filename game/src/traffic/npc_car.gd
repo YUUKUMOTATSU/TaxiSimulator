@@ -30,6 +30,8 @@ var _spin := 0.0
 var _lamp := 0.0
 var _pitch := 0.0
 var _far := false
+var _pool: MeshInstance3D
+static var _pool_mesh: PlaneMesh
 
 
 func setup(id: String, livery: String, tint: Color, plate: int) -> void:
@@ -49,6 +51,19 @@ func setup(id: String, livery: String, tint: Color, plate: int) -> void:
 	c.shape = b
 	c.position = Vector3(0, model.spec.height * 0.5, -(model.spec.front + model.spec.rear) * 0.5)
 	add_child(c)
+	if _pool_mesh == null:
+		_pool_mesh = PlaneMesh.new()
+		_pool_mesh.size = Vector2(6.4, 17.0)
+		_pool_mesh.material = Mats.shader("head_pool")
+	_pool = MeshInstance3D.new()
+	_pool.mesh = _pool_mesh
+	_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pool.visibility_range_end = 160.0
+	# the wide far end of the beam lies ahead of the car
+	_pool.position = Vector3(0, 0, -float(model.spec.front) - 8.5)
+	_pool.rotation.y = PI
+	_pool.visible = false
+	add_child(_pool)
 
 
 func apply(dt: float, near: bool) -> void:
@@ -80,4 +95,5 @@ func lamps(dt: float, night: bool, t: float) -> void:
 	var on := 1.0 if fmod(t, 0.72) < 0.36 else 0.0
 	var l := on if turn == RoadGraph.LEFT or parked else 0.0
 	var r := on if turn == RoadGraph.RIGHT or parked else 0.0
+	_pool.visible = night
 	model.set_lights(Vector4(1.0 if night else 0.0, 1.0 if braking else (0.2 if night else 0.0), l, r))

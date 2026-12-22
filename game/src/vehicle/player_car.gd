@@ -54,6 +54,7 @@ var _blink := 0.0
 var _query := PhysicsRayQueryParameters3D.new()
 var _heads: Array[SpotLight3D] = []
 var _hit_cool := 0.0
+var touch := Vector3.ZERO          # last point of contact
 
 
 func setup(p_id: String, livery: String, plate := 0, company := 0) -> void:
@@ -285,6 +286,7 @@ func _feel(dt: float, gt: Transform3D) -> void:
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	for i in state.get_contact_count():
+		touch = state.get_contact_local_position(i)
 		var n := state.get_contact_local_normal(i)
 		var v := absf(state.get_contact_local_velocity_at_position(i).dot(n) - state.get_contact_collider_velocity_at_position(i).dot(n))
 		if v > 0.6 and _hit_cool <= 0.0:

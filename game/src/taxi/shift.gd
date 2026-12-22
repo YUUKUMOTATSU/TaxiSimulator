@@ -300,6 +300,35 @@ func _figure(x: Hailer) -> void:
 	x.fig.face(x.road - x.pos)
 	x.fig.set_pose(randf() * TAU, 0.0)
 	add_child(x.fig)
+	_bring(x.ride, x.pos, x.road - x.pos)
+
+
+## Companions wait beside the passenger.
+func _bring(r: Ride, at: Vector3, dir: Vector3) -> void:
+	var side := dir.normalized().rotated(Vector3.UP, PI / 2)
+	for i in r.seats - 1:
+		var m := Figure.new().make()
+		m.position = at + side * (0.75 * (i + 1)) - dir.normalized() * randf_range(0.0, 0.4)
+		m.face(dir)
+		m.set_pose(randf() * TAU, 0.0)
+		add_child(m)
+		r.mates.append(m)
+
+
+## The figure walks off along the pavement and disappears out of sight.
+func _send_off(f: Figure) -> void:
+	var x := Hailer.new()
+	x.fig = f
+	x.pos = f.position
+	x.road = car.global_position
+	x.state = Look.LEAVE
+	hailers.append(x)
+
+
+func _part(r: Ride) -> void:
+	for m in r.mates:
+		_send_off(m)
+	r.mates.clear()
 
 
 func _hailers(dt: float) -> void:
@@ -320,6 +349,7 @@ func _hailers(dt: float) -> void:
 					said.emit(x.ride.type_name(), Talk.say("refuse"))
 			if x.passed or x.wait <= 0.0 or phase != Phase.CRUISE:
 				x.state = Look.LEAVE
+				_part(x.ride)
 		elif x.state == Look.LEAVE:
 			var away := (x.pos - x.road).normalized()
 			away = away.rotated(Vector3.UP, PI * 0.42)
@@ -421,7 +451,9 @@ func reject() -> void:
 
 func _drop_ride() -> void:
 	if pax and is_instance_valid(pax):
-		pax.queue_free()
+		_send_off(pax)
+	if ride:
+		_part(ride)
 	pax = null
 	ride = null
 	nav.clear()
@@ -448,7 +480,10 @@ func _pickup(dt: float) -> void:
 		pax.position = g.way_point(w, ride.from_s) + l * (g.kerb(w) + (0.8 if g.sidewalk(w >> 1) > 0.8 else -0.4)) + Vector3(0, 0.15 if g.sidewalk(w >> 1) > 0.8 else 0.0, 0)
 		pax.face(-l)
 		add_child(pax)
+		_bring(ride, pax.position, -l)
 		pax.visible = randf() < 0.7
+		for m in ride.mates:
+			m.visible = pax.visible
 		_late = 0.0 if pax.visible else randf_range(8.0, 28.0)
 	if pax and pax.visible and phase == Phase.TO_PICKUP:
 		pax.set_pose(pax.phase, 0.0, move_toward(pax.arm, pax.hail_side() * (0.9 if d < 45.0 else 0.0), dt * 2.0))
@@ -461,6 +496,8 @@ func _pickup(dt: float) -> void:
 			_late -= dt
 			if _late <= 0.0:
 				pax.visible = true
+				for m in ride.mates:
+					m.visible = true
 		else:
 			_begin_board()
 	elif phase == Phase.WAIT_PAX and d > 40.0:
@@ -495,6 +532,13 @@ func seat_transform() -> Transform3D:
 	return Transform3D(Basis(), Vector3(-0.36, y - 1.50, car.spec.eye[2] + 1.02))
 
 
+func _seat(f: Figure, side: float) -> void:
+	f.reparent(car, false)
+	f.transform = seat_transform()
+	f.position.x = 0.36 * side
+	f.set_pose(0.0, 0.0, 0.0, 1.0)
+
+
 func _board(dt: float) -> void:
 	var q := _door_point()
 	q.y = car.global_position.y
@@ -510,11 +554,22 @@ func _board(dt: float) -> void:
 		return
 	assist_hint = ""
 	pax.arm = move_toward(pax.arm, 0.0, dt * 2.0)
+	# the others get in first and slide across
+	var out := RoadGraph.left_of(car.forward())
+	var turn_ := 0
+	for i in ride.mates.size():
+		var m := ride.mates[i]
+		if m.get_parent() == car:
+			continue
+		if m.walk_to(q + out * (0.8 * turn_), dt, 1.7) and turn_ == 0:
+			_seat(m, 1.0 if i == 0 else 0.0)
+		turn_ += 1
+	if turn_:
+		pax.walk_to(q + out * (0.8 * turn_), dt, 1.5)
+		return
 	if not pax.walk_to(q, dt, 1.15 if ride.type == "elder" else 1.7):
 		return
-	pax.reparent(car, false)
-	pax.transform = seat_transform()
-	pax.set_pose(0.0, 0.0, 0.0, 1.0)
+	_seat(pax, -1.0)
 	car.load_kg = 62.0 * ride.seats
 	phase = Phase.METER
 	_no_meter = 0.0
@@ -619,6 +674,12 @@ func finish_meter() -> void:
 	Audio.play("beep", -6.0)
 
 
+func _out(f: Figure) -> void:
+	f.reparent(self, false)
+	f.global_transform = Transform3D(Basis(), _door_point())
+	f.set_pose(0.0, 0.0)
+
+
 func _alight(dt: float) -> void:
 	_no_meter += dt
 	if phase == Phase.PAYING:
@@ -637,25 +698,23 @@ func _alight(dt: float) -> void:
 		if car.door < 0.92 or not stopped():
 			return
 		assist_hint = ""
-		pax.reparent(self, false)
-		pax.global_transform = Transform3D(Basis(), _door_point())
-		pax.set_pose(0.0, 0.0)
+		_out(pax)
 		phase = Phase.ALIGHT
 		_no_meter = 0.0
 		car.load_kg = 0.0
 		var l := RoadGraph.left_of(car.forward())
 		_board_door = pax.position + l * 3.4 + car.forward() * randf_range(-2.0, 3.0) + Vector3(0, 0.15, 0)
 	elif phase == Phase.ALIGHT:
-		var done := pax.walk_to(_board_door, dt, 1.4)
-		if done or _no_meter > 4.0:
+		pax.walk_to(_board_door, dt, 1.4)
+		if ride.mates.size() and _no_meter > 1.1:
+			_no_meter = 0.0
+			var m: Figure = ride.mates.pop_back()
+			_out(m)
+			_send_off(m)
+		if ride.mates.is_empty() and _no_meter > 2.2:
 			if Settings.auto_door:
 				_close_later()
-			var x := Hailer.new()
-			x.fig = pax
-			x.pos = pax.position
-			x.road = car.global_position
-			x.state = Look.LEAVE
-			hailers.append(x)
+			_send_off(pax)
 			pax = null
 			ride = null
 			nav.clear()
