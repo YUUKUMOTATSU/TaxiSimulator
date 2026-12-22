@@ -94,6 +94,7 @@ MAT = {
     "clock_face": L("#fff3d6", 260, .7), "lamp_warm": L("#ffdcae", 9000, 0.0), "lamp_white": L("#fff4e2", 9000, 0.0),
     "sig_green": L("#1fffb0", 4200), "sig_red": L("#ff2612", 4200), "sig_yellow": L("#ffb417", 4200),
     "head_lamp": L("#fff8ee", 9000), "tail_lamp": L("#ff1408", 900), "tail_dim": L("#ff1408", 160), "blinker": L("#ff9012", 1500),
+    "sig_off": S("#17191a", .3, dirt=.05, bump=0),
     "sig_ped_green": L("#1fffb0", 1500), "sig_ped_red": L("#ff2612", 1500), "sign_blue_panel": L("#0f4fb5", 260, .5),
     "sign_pink_matte": S("#d86a8d", .6, dirt=.02),
     # planting

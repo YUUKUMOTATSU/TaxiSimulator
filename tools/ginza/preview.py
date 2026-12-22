@@ -33,14 +33,19 @@ def material(name, night=False, wet=0.0):
     N, K = nt.nodes.new, nt.links.new
     out = N("ShaderNodeOutputMaterial")
     if p["kind"] == "light":
-        e = N("ShaderNodeEmission")
-        e.inputs["Color"].default_value = (*p["color"], 1)
-        e.inputs["Strength"].default_value = p["power"] / 100 * (1.0 if night else p["day"])
+        e = N("ShaderNodeBsdfPrincipled")
+        e.inputs["Base Color"].default_value = (*[c * .75 for c in p["color"]], 1)
+        e.inputs["Roughness"].default_value = .35
+        e.inputs["Emission Color"].default_value = (*p["color"], 1)
+        e.inputs["Emission Strength"].default_value = p["power"] * (1e-2 if night else 2.4e-4 * p["day"])
         K(e.outputs[0], out.inputs[0])
         return m
     if p["kind"] == "glass":
         fr, gl, tr, mx = N("ShaderNodeFresnel"), N("ShaderNodeBsdfGlossy"), N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
-        fr.inputs["IOR"].default_value = 1.52
+        ge, io = N("ShaderNodeNewGeometry"), N("ShaderNodeMix")          # thin sheet: same reflection from either side
+        K(ge.outputs["Backfacing"], io.inputs[0])
+        io.inputs[2].default_value, io.inputs[3].default_value = 1.52, 1 / 1.52
+        K(io.outputs[0], fr.inputs["IOR"])
         gl.inputs["Roughness"].default_value = p["rough"]
         c = p["color"]
         a = p["alpha"]
@@ -236,6 +241,27 @@ def world(hour=15.0, north=40.91, night=False, cloud=0.0):
     o = bpy.data.objects.new("sun", l)
     o.rotation_euler = Vector(d).to_track_quat("Z", "Y").to_euler()
     bpy.context.scene.collection.objects.link(o)
+
+
+def lamps(items):
+    """Real light sources next to the glowing surfaces; lumens as in the exported list."""
+    from mathutils import Vector
+    for i, l in enumerate(items):
+        k = {"point": "POINT", "spot": "SPOT", "rect": "AREA"}[l["kind"]]
+        d = bpy.data.lights.new(f"l{i}", k)
+        d.color = l["color"]
+        d.energy = l["lumens"] / 683 * 6.0
+        if k == "AREA":
+            d.shape, d.size, d.size_y = "RECTANGLE", l["size"][0], l["size"][1]
+        else:
+            d.shadow_soft_size = l.get("radius", .1)
+        if k == "SPOT":
+            d.spot_size, d.spot_blend = math.radians(l["angle"] * 2), .6
+        o = bpy.data.objects.new(f"l{i}", d)
+        o.location = l["pos"]
+        if "dir" in l:
+            o.rotation_euler = Vector(l["dir"]).to_track_quat("-Z", "Y").to_euler()
+        bpy.context.scene.collection.objects.link(o)
 
 
 def camera(eye, at, fov=60, dof=None):

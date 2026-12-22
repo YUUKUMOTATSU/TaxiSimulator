@@ -574,7 +574,7 @@ def furniture():
         for x in np.linspace(16.8, 21.6, 4):
             o.append(("bollard", x, s * (HALF + .45), 0, 1))
     o += [("sign_stop", -98, HALF + .4, -90, 1), ("sign_speed", -70, HALF + .4, -90, 1), ("sign_stop", 98, -HALF - .4, 90, 1), ("sign_speed", 66, -HALF - .4, 90, 1),
-          ("postbox", -52.5, HALF + .75, 0, 1), ("postbox", 60, -HALF - .75, 180, 1)]
+          ("postbox", -50.2, HALF + .72, 180, 1), ("postbox", 58, -HALF - .72, 0, 1)]
     return o
 
 
@@ -603,6 +603,45 @@ def signals():
         a = math.radians(face)
         o.append(dict(prop="signal_ped", x=x + .13 * math.sin(a), y=y - .13 * math.cos(a), z=KERB + 2.75, yaw=face, phase=ph))
     return o
+
+
+def lights():
+    """Night light sources: street lamps, floodlit clock tower, light spilling out of the shops. Lumens, metres."""
+    o = []
+    warm, white = [1, .82, .62], [1, .93, .84]
+    for name, x, y, yaw, _ in furniture():
+        if name == "lamp":
+            for d in (-.8, .8):
+                o.append(dict(kind="point", pos=[x, y + d, KERB + 4.98], color=warm, lumens=5200, radius=.12, reach=22))
+    for s in (1, -1):
+        for x0, x1 in ((-124, -21), (18, 111)):
+            for x in np.arange(x0 + 3, x1, 7.0):
+                if s > 0 and -40 < x < -17:                             # building site: dark
+                    continue
+                o.append(dict(kind="rect", pos=[float(x), s * 13.75, 3.6], dir=[0, -s * .8, -.6], color=white, lumens=3800, size=[5.5, .5], reach=14))
+    ledge = np.array([[20.3, 41], [20.2, 35], [20.1, 29], [20.6, 23.9], [22.7, 20.0], [25.8, 16.9], [29.7, 14.8], [35, 14.05], [41, 13.95]])
+    d = np.gradient(ledge, axis=0)
+    for (x, y), (tx, ty) in zip(ledge, d / np.hypot(*d.T)[:, None]):     # Wako: floodlights standing off the first-floor ledge
+        nx, ny = ty, -tx
+        o.append(dict(kind="spot", pos=[float(x + nx * 1.3), float(y + ny * 1.3), 6.4], dir=[float(-nx * .16), float(-ny * .16), 1], color=[1, .85, .62], lumens=9000, angle=42, radius=.1, reach=34))
+    for a in (0, 90, 180, 270):
+        t = math.radians(a)
+        o.append(dict(kind="spot", pos=[27.9 + 5.4 * math.cos(t), 22.0 + 5.4 * math.sin(t), 32.5], dir=[-math.cos(t) * .45, -math.sin(t) * .45, 1], color=[1, .88, .68], lumens=6000, angle=35, radius=.1, reach=22))
+    for a, b, c, d, *_ in STAIRS:
+        o.append(dict(kind="rect", pos=[(a + b) / 2, (c + d) / 2, 2.6], dir=[0, 0, -1], color=[.95, .98, 1], lumens=3000, size=[4.5, .15], reach=8))
+    return o
+
+
+# lens shown in each phase of the cycle; heads carry the phase they belong to
+CYCLE = [("A", 38), ("Ay", 3), ("r", 3), ("B", 30), ("By", 3), ("r", 3)]
+
+
+def lit(phase, ped, state):
+    """Which lens of a head glows while the crossing is in `state`."""
+    p = phase if phase in "AB" else "A"                                 # the side streets run with Harumi-dori
+    if ped:
+        return "sig_ped_green" if state == p else "sig_ped_red"
+    return "sig_green" if state == p else "sig_yellow" if state == p + "y" else "sig_red"
 
 
 def ped_post():

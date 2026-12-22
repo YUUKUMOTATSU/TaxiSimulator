@@ -369,8 +369,7 @@ def shopfront(P, f, s0, s1, h, rng, name="", font=SANS, size=.42, frame="alu_dar
             e = set_ - .9                                         # recessed entrance
             for q in (u, v):
                 P.b(f, q - .04, q + .04, e, set_ + .05, 0, top - .05, frame, .006)
-            for q0, q1 in ((u, u + .02), (v - .02, v)):
-                pass
+                P.g.quads(f.p([[[q, e, .1], [q, set_, .1], [q, set_, top - .06], [q, e, top - .06]]]), "glass_shop")
             c = (u + v) / 2
             for q0, q1 in ((max(u + .06, c - 1.1), c - .01), (c + .01, min(v - .06, c + 1.1))):
                 glazing(P, f, q0, q1, .03, 2.45, d=e, frame="steel", w=.045, t=.04, glass="glass_shop")
@@ -379,7 +378,9 @@ def shopfront(P, f, s0, s1, h, rng, name="", font=SANS, size=.42, frame="alu_dar
             if top - .1 > 2.8:
                 glazing(P, f, u, v, 2.62, top - .05, d=e, frame=frame, w=.04, glass="glass_shop")
             P.inside(f, [[u, e, top - .06], [v, e, top - .06], [v, set_, top - .06], [u, set_, top - .06]], [0, 0, -1], "room_white")
-            P.b(f, c - .06, c + .06, e + .4, e + .52, top - .08, top - .062, "lit_shop", .002)
+            for q in np.arange(u + .4, v - .3, .9):
+                P.b(f, q - .06, q + .06, e + .4, e + .52, top - .08, top - .062, "lit_shop", .002)
+            P.inside(f, [[u, e, .02], [v, e, .02], [v, d + .02, .02], [u, d + .02, .02]], [0, 0, 1], "granite_light")
             P.b(f, u + .1, v - .1, e + .1, set_ + .4, .002, .016, "cloth_f", .004)
         else:
             glazing(P, f, u, v, .12, top - .05, d=set_, frame=frame, w=.045, glass="glass_shop", rng=rng)

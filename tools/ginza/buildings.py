@@ -251,13 +251,13 @@ def ginza_place(P, ring, rng):
     f, L = edge(b[0], b[1])
     f2, L2 = edge(r[6], r[7])
     shopfront(P, f, 0, L, 5.6, rng, "サッポロ銀座", kind="food", fascia="panel_white", pier="panel_white", ink="black", size=.5)
-    curtain(P, f, 0, L, 5.6, H - 3, 11, rng, bay=1.4, glass="glass_grey", frame="alu", spandrel="panel_white", fin=.22, fin_mat="panel_white")
-    P.m.wall(edge(r[5], r[6])[0], .76, 34, [], "tile_white")
+    curtain(P, f, 0, L, 5.6, 50, 10, rng, bay=1.4, glass="glass_grey", frame="alu", spandrel="panel_white", fin=.22, fin_mat="panel_white")
+    P.m.wall(edge(r[5], r[6])[0], .76, 50, [], "tile_white")
     shopfront(P, f2, 0, L2, 5.0, rng, "CARTIER", font=LATIN, fascia="granite_light", pier="granite_light", ink="gold", size=.6, kind="jewel")
-    punched(P, f2, 0, L2, 5.0, 34, 7, rng, mat="limestone", bay=2.5, ww=.6, wh=.62, frame="bronze")
+    punched(P, f2, 0, L2, 5.0, 50, 11, rng, mat="limestone", bay=2.5, ww=.6, wh=.62, frame="bronze")
     f3, L3 = edge(r[8], r[9])
     shopfront(P, f3, 0, L3, 5.0, rng, "銀座の履物", font=SERIF, kind="goods", size=.5)
-    punched(P, f3, 0, L3, 5.0, 34, 7, rng, mat="tile_grey", clad="wall", bay=2.3, kind="food")
+    punched(P, f3, 0, L3, 5.0, 50, 11, rng, mat="tile_grey", clad="wall", bay=2.3, kind="food")
     plain(P, r, [(7, 8), (9, 10), (10, 11), (11, 12), (12, 13), (13, 14), (14, 15), (15, 16), (16, 17), (17, 18), (18, 19), (19, 20), (20, 21), (21, 22), (22, 0)], 50, "panel_grey")
     roof(P, r[[4, 5, *range(6, 23), 0, 1, 2, 3]], 50, rng, mat="panel_white")
 
@@ -551,12 +551,15 @@ def clear(tree, geoms, me, p, n, reach=9.0):
     return best
 
 
-def build(site, only=None):
-    """Yields finished parts."""
+_prep = {}
+
+
+def prepare(site):
+    if "tree" in _prep:
+        return _prep
     B = site["buildings"]
     G = [shapely.Polygon(b["ring"]).buffer(0) for b in B]
     skip = {1044, 1045, 764, 1046, 1047, 1003, 762}
-    custom = {763: wako, 1048: ginza_place, 719: mitsukoshi, 765: mikimoto, 722: tiffany}
     # drop outlines that sit inside another one
     tree = shapely.STRtree(G)
     for i, g in enumerate(G):
@@ -565,7 +568,32 @@ def build(site, only=None):
                 skip.add(i)
     G = [g if i not in skip or i == 1044 else shapely.Point(1e4, 1e4 + i).buffer(.1) for i, g in enumerate(G)]
     G[1044] = shapely.box(-37.5, 14.6, -18.4, 29.0)
-    tree = shapely.STRtree(G)
+    _prep.update(tree=shapely.STRtree(G), G=G, skip=skip)
+    return _prep
+
+
+def is_near(i, b):
+    c = np.array(b["ring"]).mean(0)
+    return float(np.hypot(max(abs(c[0]) - 130, 0), max(abs(c[1]) - 20, 0))) < 34
+
+
+CUSTOM = {763: "wako", 1048: "ginza_place", 719: "mitsukoshi", 765: "mikimoto", 722: "tiffany"}
+
+
+def jobs(site):
+    """Ids that become meshes of their own, and the rest that is merged by city block."""
+    k = prepare(site)["skip"]
+    own = [i for i, b in enumerate(site["buildings"]) if i not in k and (i in CUSTOM or i in SPEC or is_near(i, b))]
+    s = set(own)
+    return [1044] + own, [i for i in range(len(site["buildings"])) if i not in k and i not in s]
+
+
+def build(site, only=None):
+    """Yields finished parts."""
+    B = site["buildings"]
+    q = prepare(site)
+    tree, G, skip = q["tree"], q["G"], q["skip"]
+    custom = {i: globals()[n] for i, n in CUSTOM.items()}
     far = {}
     if only is None or 1044 in only:
         P = Part("b1044_site")
@@ -594,7 +622,7 @@ def build(site, only=None):
             s = dict(h=h, n=max(n, 2), st=st, mat=TILE[r.integers(len(TILE))] if st == "tile" else ["granite_light", "limestone", "granite_dark"][r.integers(3)] if st == "stone" else ["panel_grey", "alu_dark", "panel_white", "panel_bronze"][r.integers(4)],
                      glass=["glass_grey", "glass_blue", "glass_bronze", "glass"][r.integers(4)], kind=["goods", "fashion", "sweets", "jewel"][r.integers(4)], room=["office", "food", "office", "shop"][r.integers(4)], blade=int(r.integers(4, 8)))
         hero = i in SPEC
-        near = not hero and dist < 34 and h_ok(ring)
+        near = not hero and is_near(i, b)
         key = f"b{i:04d}" if hero or near else f"far_{int(c[0] // 120)}_{int(c[1] // 120)}"
         P = Part(key) if hero or near else far.setdefault(key, Part(key))
         H = s["h"]
@@ -640,10 +668,6 @@ def build(site, only=None):
             yield P.done(), "hero"
     for P in far.values():
         yield P.done(), "far"
-
-
-def h_ok(ring):
-    return True
 
 
 def front_weight(ring, k):

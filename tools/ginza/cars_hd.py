@@ -213,10 +213,12 @@ def emit(m, v, n, t, mat, off=0.0, walls=None):
         m.quads(qd if off > 0 else qd[:, [0, 1, 2, 3]], walls)
 
 
+DETAIL = {"player": dict(step=.017, levels=3, tol=.0045), "traffic": dict(step=.034, levels=3, tol=.0095)}
+
 REMAP = {"piano": "car_trim", "metal": "steel", "leather": "car_trim", "fabric_light": "room_white", "cover": "seat_cover", "acrylic": None, "black_gloss": "car_trim",
          "frame": "car_gap", "rim": "wheel_silver", "wheel_dark": "car_gap", "disc": "steel", "tyre": "tyre", "chrome": "chrome", "dash": "dash", "seat": "seat",
          "paint": "PAINT", "andon": None, "plate": None, "meter": "scr_meter", "nav": "scr_nav", "cluster": "scr_cluster", "rear_ad": "scr_ad", "card": "panel_white",
-         "supersign": "scr_sign", "mirror_l": "mirror", "mirror_r": "mirror"}
+         "supersign": "scr_sign", "mirror_l": "mirror", "mirror_r": "mirror", "lamp_red": "tail_lamp", "panel": "panel_white"}
 
 
 def parts(m, P, paint, g=None):
@@ -277,14 +279,14 @@ def lamps(m, g, S, n, t, flags, kind, paint):
                     m.box(Frame((p[j, 0].mean() + .02, ym, z), (0, 1, 0), (1, 0, 0)), -.045, .045, -.004, .004, -.007, .007, "tail_lamp", .003)
 
 
-def build(name, paint="car_indigo", step=.0125, levels=3, text=("品川 500", "あ", "39-48"), company="東都", wheels=True):
+def build(name, paint="car_indigo", step=.017, levels=3, tol=.0045, text=("品川 500", "あ", "39-48"), company="東都", wheels=True):
     b, art, o = C.MODELS[name]()
     taxi = name in C.TAXIS
     pad = .06
     lo, hi = (b.x_r - pad - .1, -b.hw - .08, b.floor - .04), (b.x_f + pad + .1, b.hw + .08, b.H + .06)
     v, _, t = mesh_sdf(b, lo, hi, step, None, 3)
     S = Skin(b, art, v, t, b.scale)
-    S.refine(levels, .0032 if taxi else .006)
+    S.refine(levels, tol)
     S.cut()
     n = S.normals()
     F = S.flags
@@ -324,9 +326,9 @@ def build(name, paint="car_indigo", step=.0125, levels=3, text=("品川 500", "�
         emit(m, S.v, n, S.t[take(arch | (n[S.t].mean(1)[:, 2] < -.8) & (c[:, 2] < b.floor + .06))], "car_gap")
         emit(m, S.v, n, S.t[rest], paint)
     if taxi:
-        lv, _, lt = mesh_sdf(b.liner, (b.cabin_r - .1, -b.hw, b.cabin_floor - .1), (b.dash_x + .1, b.hw, b.H + .05), .016)
+        lv, _, lt = mesh_sdf(b.liner, (b.cabin_r - .1, -b.hw, b.cabin_floor - .1), (b.dash_x + .1, b.hw, b.H + .05), .02 if tol < .006 else .036)
         L = Skin(b.liner, art, lv, lt, b.scale, ["glass", "door"])
-        L.refine(2, .006)
+        L.refine(2, .008 if tol < .006 else .016)
         L.cut()
         ln, _ = grad(b.liner, L.v)
         k = ~L.flags["glass"]

@@ -362,46 +362,139 @@ def to_blender(m, coll=None):
     return o
 
 
-_fonts = {}
+_fonts, _glyphs = {}, {}
+UPRIGHT = str.maketrans("ー-（）「」…", "｜｜︵︶﹁﹂︙")                       # vertical setting
 
 
-def text(s, font, size, depth=0.02, bevel=0.0, vertical=False, gap=1.08):
-    """Extruded lettering centred on the origin, in the x/z plane facing +y (s, d, z of a Frame)."""
-    import bpy
+class _Pen:
+    """Flattens outlines into closed rings."""
+
+    def __init__(self, k=5):
+        self.k, self.rings, self.p = k, [], []
+
+    def moveTo(self, p):
+        self.p = [p]
+
+    def lineTo(self, p):
+        self.p.append(p)
+
+    def curveTo(self, a, b, c):
+        o = self.p[-1]
+        for i in range(1, self.k + 1):
+            t = i / self.k
+            q = 1 - t
+            self.p.append(tuple(q ** 3 * o[j] + 3 * q * q * t * a[j] + 3 * q * t * t * b[j] + t ** 3 * c[j] for j in (0, 1)))
+
+    def qCurveTo(self, *pts):
+        if pts[-1] is None:                                              # contour without on-curve points
+            pts = list(pts[:-1])
+            s = tuple((pts[0][j] + pts[-1][j]) / 2 for j in (0, 1))
+            self.p = [s]
+            pts.append(s)
+        off, end = pts[:-1], pts[-1]
+        for i, c in enumerate(off):
+            e = end if i == len(off) - 1 else tuple((c[j] + off[i + 1][j]) / 2 for j in (0, 1))
+            o = self.p[-1]
+            for n in range(1, self.k + 1):
+                t = n / self.k
+                self.p.append(tuple((1 - t) ** 2 * o[j] + 2 * t * (1 - t) * c[j] + t * t * e[j] for j in (0, 1)))
+        if not off:
+            self.p.append(end)
+
+    def closePath(self):
+        if len(self.p) > 2:
+            self.rings.append(np.array(self.p, float))
+        self.p = []
+
+    endPath = closePath
+
+
+def _glyph(font, ch):
+    """(advance, [(ring + holes, triangles)]) in em units."""
+    k = (font, ch)
+    if k in _glyphs:
+        return _glyphs[k]
+    import mapbox_earcut as earcut
+    import shapely
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.ttLib import TTFont
+
     if font not in _fonts:
-        _fonts[font] = bpy.data.fonts.load(font)
-    c = bpy.data.curves.new("t", "FONT")
-    c.font = _fonts[font]
-    c.body = "\n".join(s) if vertical else s
-    c.size = size
-    c.space_line = gap
-    c.align_x, c.align_y = "CENTER", "CENTER"
-    c.extrude, c.bevel_depth, c.resolution_u = depth / 2, bevel, 5
-    o = bpy.data.objects.new("t", c)
-    bpy.context.scene.collection.objects.link(o)
-    dg = bpy.context.evaluated_depsgraph_get()
-    dg.update()
-    me = o.evaluated_get(dg).to_mesh()
-    me.calc_loop_triangles()
-    v = np.empty(len(me.vertices) * 3, np.float32)
-    me.vertices.foreach_get("co", v)
-    v = v.reshape(-1, 3).astype(float)
-    t = np.empty(len(me.loop_triangles) * 3, np.int32)
-    me.loop_triangles.foreach_get("vertices", t)
-    t = t.reshape(-1, 3)
-    o.evaluated_get(dg).to_mesh_clear()
-    bpy.data.objects.remove(o)
-    bpy.data.curves.remove(c)
-    p = v[t]                                    # flat shading: split everything
-    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    k = np.linalg.norm(n, axis=1) > 1e-12
-    p, n = p[k], n[k]
-    n = np.repeat(n / np.linalg.norm(n, axis=1)[:, None], 3, 0)
-    p = p.reshape(-1, 3)
-    # curve plane x,y with thickness z  ->  x, z with y outwards
-    q, n = np.c_[p[:, 0], p[:, 2] + depth / 2, p[:, 1]], np.c_[n[:, 0], n[:, 2], n[:, 1]]
-    t = np.arange(len(q)).reshape(-1, 3)[:, ::-1]
-    return q, n, t
+        t = TTFont(font)
+        _fonts[font] = (t, t.getGlyphSet(), t.getBestCmap(), t["head"].unitsPerEm)
+    _, gs, cmap, em = _fonts[font]
+    if ord(ch) not in cmap:
+        _glyphs[k] = (.5, [])
+        return _glyphs[k]
+    g = gs[cmap[ord(ch)]]
+    rec, pen = DecomposingRecordingPen(gs), _Pen()
+    g.draw(rec)
+    rec.replay(pen)
+    pos, neg = [], []
+    for r in pen.rings:
+        r = r / em
+        a = np.sum(r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1]) / 2
+        if abs(a) > 1e-7:
+            (pos if a < 0 else neg).append(shapely.Polygon(r).buffer(0))
+    if sum(q.area for q in pos) < sum(q.area for q in neg):              # PostScript outlines run the other way
+        pos, neg = neg, pos
+    u = shapely.union_all(pos)
+    if neg:
+        u = u.difference(shapely.union_all(neg))
+    o = []
+    for q in shapely.get_parts(u):
+        if q.geom_type != "Polygon" or q.area < 1e-7:
+            continue
+        rings = [np.array(q.exterior.coords)[:-1], *(np.array(h.coords)[:-1] for h in q.interiors)]
+        v = np.vstack(rings)
+        t = np.array(earcut.triangulate_float64(v, np.cumsum([len(r) for r in rings]).astype(np.uint32))).reshape(-1, 3)
+        o.append((rings, v, t))
+    _glyphs[k] = (g.width / em, o)
+    return _glyphs[k]
+
+
+def text(s, font, size, depth=0.02, vertical=False, gap=1.08):
+    """Extruded lettering centred on the origin, in the x/z plane facing +y (s, d, z of a Frame)."""
+    P, N = [], []
+    if vertical:
+        s = s.translate(UPRIGHT)
+        put = [((0 if c != "｜" else 0) - _glyph(font, c)[0] / 2, (len(s) - 1) * gap / 2 - i * gap, c) for i, c in enumerate(s)]
+    else:
+        w = [_glyph(font, c)[0] for c in s]
+        x = np.r_[0, np.cumsum(w)] - sum(w) / 2
+        put = [(x[i], 0, c) for i, c in enumerate(s)]
+    dy = -.36 if all(ord(c) < 0x2000 for c in s) else -.38               # optical middle of the line
+    for ox, oy, ch in put:
+        for rings, v, t in _glyph(font, ch)[1]:
+            q = (v + [ox, oy + dy]) * size
+            f = np.c_[q[:, 0], np.full(len(q), depth), q[:, 1]][t]
+            cr = np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0])[:, 1]
+            f[cr < 0] = f[cr < 0][:, ::-1]
+            P.append(f.reshape(-1, 3))
+            N.append(np.tile([0, 1.0, 0], (len(t) * 3, 1)))
+            for r in rings:
+                a = (r + [ox, oy + dy]) * size
+                b = np.roll(a, -1, 0)
+                e = b - a
+                l = np.hypot(*e.T)
+                ok = l > 1e-9
+                a, b, e = a[ok], b[ok], e[ok] / l[ok][:, None]
+                nn = np.c_[e[:, 1], np.zeros(len(e)), -e[:, 0]]          # exterior rings run counter-clockwise after orient below
+                sg = np.sum(r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1])
+                if (sg < 0) != (r is not rings[0]):
+                    nn = -nn
+                A0, B0 = np.c_[a[:, 0], np.zeros(len(a)), a[:, 1]], np.c_[b[:, 0], np.zeros(len(a)), b[:, 1]]
+                A1, B1 = A0 + [0, depth, 0], B0 + [0, depth, 0]
+                tr = np.concatenate((np.stack((A0, B0, B1), 1), np.stack((A0, B1, A1), 1)))
+                n2 = np.concatenate((nn, nn))
+                c = np.einsum("ij,ij->i", np.cross(tr[:, 1] - tr[:, 0], tr[:, 2] - tr[:, 0]), n2)
+                tr[c < 0] = tr[c < 0][:, ::-1]
+                P.append(tr.reshape(-1, 3))
+                N.append(np.repeat(n2, 3, 0))
+    if not P:
+        return np.zeros((0, 3)), np.zeros((0, 3)), np.zeros((0, 3), int)
+    q = np.vstack(P)
+    return q, np.vstack(N), np.arange(len(q)).reshape(-1, 3)
 
 
 def put_text(m, f, s, font, size, mat, **kw):
