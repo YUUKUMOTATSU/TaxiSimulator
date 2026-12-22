@@ -19,6 +19,12 @@
 
     function Say($Text, $Color = 'Cyan') { Write-Host "== $Text" -ForegroundColor $Color }
 
+    # Windows PowerShell stops at the first line a program writes to stderr (git shows its progress there) when output is redirected.
+    function Call($Exe, [string[]]$Arguments) {
+        $ErrorActionPreference = 'Continue'
+        & $Exe @Arguments | Out-Host
+    }
+
     function Find-Git {
         $Hit = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($Hit) { return $Hit.Source }
@@ -47,7 +53,7 @@
     }
 
     function Install($Id, [string[]]$More = @()) {
-        & winget install --id $Id --exact --source winget @More | Out-Host
+        Call 'winget' (@('install', '--id', $Id, '--exact', '--source', 'winget') + $More)
         # The exit code is not used: winget also reports "restart needed" and "already installed" as failures.
     }
 
@@ -91,11 +97,11 @@
     }
     $Check = Join-Path $Folder 'unreal\build.ps1'
     if ($Git -and -not (Test-Path $Folder)) {
-        & $Git clone --branch $Branch https://github.com/YUUKUMOTATSU/TaxiSimulator.git $Folder | Out-Host
+        Call $Git @('clone', '--branch', $Branch, 'https://github.com/YUUKUMOTATSU/TaxiSimulator.git', $Folder)
     }
     if (Test-Path $Check) { Say "Project: $Folder" 'Green' } else { $Todo += "The project is not in $Folder : if that folder holds something else, set `$env:TAXI_FOLDER to another one" }
 
-    if (Test-Path $Check) { & powershell -NoProfile -ExecutionPolicy Bypass -File $Check -Check | Out-Host }
+    if (Test-Path $Check) { Call 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Check, '-Check') }
     Write-Host ''
     if ($Todo.Count) { Say 'Not finished:' 'Yellow'; $Todo | ForEach-Object { Write-Host "   $_" -ForegroundColor Yellow } }
     else { Say 'All done here. Left for you: sign in to the Epic Games Launcher and install Unreal Engine 5.8.' 'Green' }
