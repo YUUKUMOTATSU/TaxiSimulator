@@ -5,6 +5,10 @@ Goal: one short stretch of Ginza that looks real, with one JPN TAXI, by day and 
 Written on Linux without the engine. What was checked there: `tests/sim_test.cpp` passes; the editor scripts type-check against the UE 5.6 Python stub; the material HLSL compiles; the exported glTF files validate.
 **Never yet done: compiling the C++ against real UE headers, running `build_level.py`, looking at the result in Unreal, trying a real DualSense.** Expect to fix API differences first.
 
+## Compiler
+
+Epic lists MSVC 14.50.35723 or later as recommended for 5.8 and 14.51 as not supported (14.51 dropped `<hash_map>`, which nvtesslib includes). `build.ps1 -Check` looks for 14.44.35211 to 14.50. Users report that UnrealBuildTool may still look for Visual Studio 2022 when only 2026 is installed; then set Source Code Editor to Visual Studio 2026 in the editor preferences.
+
 ## Order of work
 
 1. `build.ps1 -Check`, then `-Step assets`, `-Step compile`. Fix compile errors in `Source/TokyoTaxi`.

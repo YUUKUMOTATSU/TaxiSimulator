@@ -9,7 +9,9 @@
 
 - Windows 10 22H2 或 11，内存 32 GB，显卡 8 GB 显存（RTX 或 RX 6000 以上），空余 40 GB（不含虚幻本身）
 - 虚幻引擎 5.8（Epic Games Launcher 安装）
-- Visual Studio，勾选工作负载“使用 C++ 的游戏开发”
+- Visual Studio 2026（Community 免费版即可）：
+  - 工作负载：使用 C++ 的游戏开发（Game development with C++）
+  - 单个组件：MSVC Build Tools v14.50 for x64/x86、.NET Framework 4.8 SDK。虚幻 5.8 不支持更新的 MSVC 14.51，所以 14.50 要手动勾选
 - Git；Python 3.11 以上可选，没有时用虚幻自带的
 
 先只检查电脑，不改任何东西：

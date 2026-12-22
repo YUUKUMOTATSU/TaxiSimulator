@@ -48,11 +48,26 @@ function Find-Engine {
     return $null
 }
 
+# Unreal 5.8 takes MSVC 14.44.35211 up to 14.50; 14.51 removed a header that it still needs.
 function Find-Compiler {
+    $Found = [pscustomobject]@{ Name = 'not found'; Ok = $false }
     $Where = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (-not (Test-Path $Where)) { return $null }
-    $Name = & $Where -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property displayName
-    if ($Name) { return "$Name" }
+    if (-not (Test-Path $Where)) { return $Found }
+    $All = foreach ($Dir in @(& $Where -products * -property installationPath)) {
+        $Tools = Join-Path $Dir 'VC\Tools\MSVC'
+        if (Test-Path $Tools) { Get-ChildItem $Tools -Directory | Where-Object Name -match '^\d+\.\d+\.\d+$' | ForEach-Object { [version]$_.Name } }
+    }
+    $All = @($All | Sort-Object -Unique)
+    if ($All.Count) { $Found.Name = 'MSVC ' + ($All -join ', ') }
+    $Found.Ok = @($All | Where-Object { $_ -ge [version]'14.44.35211' -and $_ -lt [version]'14.51' }).Count -gt 0
+    return $Found
+}
+
+function Find-NetFx {
+    foreach ($Key in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Microsoft SDKs\NETFXSDK', 'HKLM:\SOFTWARE\Microsoft\Microsoft SDKs\NETFXSDK') {
+        $Hit = Get-ChildItem $Key -ErrorAction SilentlyContinue | Select-Object -Last 1
+        if ($Hit) { return $Hit.PSChildName }
+    }
     return $null
 }
 
@@ -72,6 +87,7 @@ function Test-Pc {
     $Free = [math]::Round($Drive.Free / 1GB)
     $Ue = Find-Engine
     $Vs = Find-Compiler
+    $Net = Find-NetFx
     $Rows = @(
         [pscustomobject]@{ Item = 'Windows'; Found = "$($Os.Caption) build $($Os.BuildNumber)"; Ok = [int]$Os.BuildNumber -ge 19045; Need = 'Windows 10 22H2 or 11' }
         [pscustomobject]@{ Item = 'CPU'; Found = "$($Cpu.Name.Trim()), $($Cpu.NumberOfLogicalProcessors) threads"; Ok = $true; Need = '' }
@@ -79,10 +95,11 @@ function Test-Pc {
         [pscustomobject]@{ Item = 'Graphics'; Found = ($Gpu | ForEach-Object { "$($_.Name), $($_.Gb) GB" }) -join '; '; Ok = $Gpu.Count -gt 0 -and $Gpu[0].Gb -ge 7.5; Need = 'RTX or RX 6000 and up, 8 GB' }
         [pscustomobject]@{ Item = "Free on $($Drive.Name):"; Found = "$Free GB"; Ok = $Free -ge 40; Need = '40 GB besides Unreal itself' }
         [pscustomobject]@{ Item = 'Unreal'; Found = "$(if ($Ue) { $Ue } else { 'not found' })"; Ok = [bool]$Ue; Need = 'Unreal Engine 5.8 from the Epic Games Launcher' }
-        [pscustomobject]@{ Item = 'C++ compiler'; Found = "$(if ($Vs) { $Vs } else { 'not found' })"; Ok = [bool]$Vs; Need = 'Visual Studio, workload "Game development with C++"' }
+        [pscustomobject]@{ Item = 'C++ compiler'; Found = $Vs.Name; Ok = $Vs.Ok; Need = 'Visual Studio 2026: "Game development with C++" plus MSVC Build Tools v14.50 for x64/x86' }
+        [pscustomobject]@{ Item = '.NET SDK'; Found = "$(if ($Net) { $Net } else { 'not found' })"; Ok = [bool]$Net; Need = 'Visual Studio, individual component ".NET Framework 4.8 SDK"' }
     )
     $Rows | Format-Table Item, Found, Ok, Need -AutoSize -Wrap | Out-Host
-    return [bool]($Ue -and $Vs)
+    return [bool]($Ue -and $Vs.Ok)
 }
 
 function Step-Assets {
