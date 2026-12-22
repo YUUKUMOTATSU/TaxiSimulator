@@ -542,12 +542,15 @@ func _seat(f: Figure, side: float) -> void:
 func _board(dt: float) -> void:
 	var q := _door_point()
 	q.y = car.global_position.y
-	if not stopped():
-		if pax.position.distance_to(q) > 22.0:
-			said.emit(ride.type_name(), Talk.say("refuse"))
-			Game.p.ratings.append(2.0)
-			_drop_ride()
+	if pax.position.distance_to(q) > 22.0:
+		said.emit(ride.type_name(), Talk.say("refuse"))
+		Game.p.ratings.append(2.0)
+		_drop_ride()
 		return
+	if not stopped():
+		return
+	if Settings.auto_door:
+		car.door_open = true
 	if car.door < 0.9 and pax.position.distance_to(q) < 1.6:
 		assist_hint = "door_open"
 		pax.set_pose(pax.phase, 0.0, move_toward(pax.arm, 0.0, dt * 3.0))
@@ -590,7 +593,8 @@ func _board(dt: float) -> void:
 
 func _close_later() -> void:
 	await get_tree().create_timer(0.9).timeout
-	if is_instance_valid(car) and car.door_open:
+	# the next passenger may already be on the way in
+	if is_instance_valid(car) and car.door_open and phase not in [Phase.BOARD, Phase.ALIGHT]:
 		car.door_open = false
 		Audio.play("door_slide" if car.spec.door == "slide" else "door_shut", -5.0)
 

@@ -159,7 +159,7 @@ func refresh() -> void:
 	sun.light_energy = smoothstep(-0.03, 0.22, s.y) * lerpf(3.4, 0.12, over)
 	moon.light_energy = 0.04 * night
 	moon.visible = night > 0.5
-	env.ambient_light_energy = lerpf(lerpf(0.75, 1.0, over), 0.42, night)
+	env.ambient_light_energy = lerpf(lerpf(0.75, 1.0, over), 0.55, night)
 	env.background_energy_multiplier = 1.0
 	env.tonemap_exposure = lerpf(1.0, 1.7, night)
 	env.fog_light_color = Color(0.60, 0.68, 0.78).lerp(Color(0.055, 0.046, 0.045), night).lerp(Color(0.72, 0.50, 0.38), (1.0 - absf(s.y - 0.05) * 6.0) * 0.6 if absf(s.y - 0.05) < 0.16 else 0.0)

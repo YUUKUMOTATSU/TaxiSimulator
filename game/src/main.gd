@@ -19,6 +19,12 @@ func _ready() -> void:
 	_ui.layer = 5
 	get_tree().auto_accept_quit = false
 	Settings.changed.connect(_settings_changed)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("drive="):          # straight onto the road with a throwaway career
+			Game.file = "user://demo.json"
+			Game.p = Game.fresh("Demo", a.trim_prefix("drive="))
+			drive(Game.p.region)
+			return
 	show_title()
 
 
@@ -115,6 +121,7 @@ func drive(region: String) -> void:
 	if _load:
 		_load.queue_free()
 		_load = null
+	print("on duty: ", region, ", ", shift.traffic.cars.size(), " cars")
 	if int(Game.p.tutorial) == 0:
 		Game.p.tutorial = 1
 		_tips()

@@ -240,4 +240,4 @@ func _place_lamps() -> void:
 			var h: float = near[i][1].y - terrain.height(near[i][1].x, near[i][1].z)
 			l.spot_range = h * 2.5
 			var fade := 1.0 - smoothstep(65.0, 95.0, sqrt(near[i][0]))
-			l.light_energy = (26.0 if h > 7.0 else 9.0) * sky.night * fade
+			l.light_energy = (18.0 if h > 7.0 else 6.5) * sky.night * fade

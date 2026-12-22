@@ -30,7 +30,9 @@ func go(w: int, at: float) -> void:
 func ride_out(label: String) -> void:
 	var P := Shift.Phase
 	ok(await until(func() -> bool: return s.phase == P.METER, 40.0), label + ": passenger seated, party of %d" % (s.ride.seats if s.ride else -1))
-	if s.ride == null:
+	if s.phase != P.METER:
+		print("     phase %s door %.2f open %s speed %.3f stopped %s pax %s car %s door at %s y ground %.2f way %d" % [P.keys()[s.phase], s.car.door, s.car.door_open, s.car.speed, s.stopped(),
+			s.pax.position if s.pax else null, s.car.global_position, s._door_point(), s.city.ground(s.car.global_position), s.loc.way])
 		return
 	ok(s.car.car.get_child_count() >= 0 and s.pax.get_parent() == s.car, label + ": figure sits in the car")
 	s.press_meter()
@@ -78,7 +80,12 @@ func run(a: PackedStringArray) -> int:
 	s._hail_t = 1e6
 	s._offer_t = 1e6
 	var x: Shift.Hailer = null
-	for i in 400:
+	var spot := 0
+	for i in 1200:
+		if i % 150 == 0:              # not every street has room for somebody to wait
+			var b: Dictionary = s.city.meta.stands[spot]
+			spot += 1
+			s.put(Locator.way_of(b), Locator.s_of(s.city.graph, b))
 		s.car.linear_velocity = s.car.forward() * 4.0
 		if s._spawn_hailer():
 			x = s.hailers[-1]

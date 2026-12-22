@@ -59,6 +59,96 @@ vec3 palette(int style, float r, float s) {
 	return mix(vec3(0.44, 0.44, 0.44), vec3(0.70, 0.68, 0.64), r);
 }
 
+// Interior of a shop seen through its window. kind: 0 shelves, 1 izakaya, 2 boutique, 3 cafe.
+vec3 goods(float a, float y, float pitch, float id) {
+	float row = floor(y / pitch), fy = fract(y / pitch);
+	if (fy < 0.10) return vec3(0.55);
+	float block = floor(a / 0.42), item = floor(a / 0.07);
+	float r = hash2(vec2(block, row + id)), v = hash2(vec2(item, row + id));
+	vec3 hue = clamp(abs(fract(r * 5.3 + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+	vec3 g = mix(vec3(0.55), hue, 0.15 + 0.35 * hash1(r * 19.0)) * (0.18 + 0.36 * v);
+	float tall = 0.45 + 0.42 * hash2(vec2(block, row));
+	if (fy > tall) return vec3(0.07);
+	if (abs(fy - 0.10 - tall * 0.4) < 0.07) g = mix(g, vec3(0.75), 0.7);
+	return g * step(0.10, fract(a / 0.07));
+}
+
+vec3 shop_room(vec2 p, vec2 size, float depth, vec3 dir, float id, int kind) {
+	vec3 inv = 1.0 / max(abs(dir), vec3(1e-4));
+	float tx = (dir.x > 0.0 ? size.x - p.x : p.x) * inv.x;
+	float ty = (dir.y > 0.0 ? size.y - p.y : p.y) * inv.y;
+	float tz = depth * inv.z;
+	float t = min(tx, min(ty, tz));
+	// furniture standing in two rows
+	for (int k = 0; k < 2; k++) {
+		float z = 1.1 + 1.9 * float(k);
+		float tk = z * inv.z;
+		if (tk > t) break;
+		vec2 h = p + dir.xy * tk;
+		if (kind == 0) {
+			float top = 1.35;
+			float gap = step(0.9, mod(h.x + id + float(k) * 1.3, 3.1));
+			if (h.y < top && gap > 0.5) {
+				return goods(h.x, h.y, 0.30, id + float(k) * 7.0) * (1.0 - 0.12 * float(k));
+			}
+		} else if (kind == 1 || kind == 3) {
+			float u = mod(h.x + id * 1.7 + float(k), 1.7);
+			bool table = u < 1.0 && h.y > 0.68 && h.y < 0.73;
+			bool leg = abs(u - 0.5) < 0.03 && h.y < 0.68;
+			bool chair = abs(u - 1.25) < 0.19 && h.y < 0.85 && h.y > 0.40;
+			// a guest at some of the tables
+			float who = hash2(vec2(floor((h.x + id * 1.7 + float(k)) / 1.7), id + float(k)));
+			bool guest = who < 0.45 && (length((h - vec2(h.x - u + 1.25, 1.22)) * vec2(1.0, 0.8)) < 0.10 || abs(u - 1.25) < 0.20 - 0.25 * max(h.y - 0.95, 0.0) && h.y > 0.6 && h.y < 1.12);
+			if (guest) return (h.y > 1.12 ? (h.y > 1.24 ? vec3(0.03) : vec3(0.45, 0.30, 0.22)) : mix(vec3(0.05, 0.06, 0.10), vec3(0.45, 0.42, 0.38), step(0.6, fract(who * 17.0))));
+			if (table || leg || chair) return kind == 1 ? vec3(0.24, 0.13, 0.06) : vec3(0.16, 0.14, 0.12);
+			// lamps over the tables
+			float drop = kind == 1 ? 1.95 : 1.85;
+			if (length((h - vec2(h.x - u + 0.5, drop)) * vec2(1.0, 1.3)) < 0.15) return kind == 1 ? vec3(2.6, 1.0, 0.35) : vec3(2.6, 2.0, 1.2);
+		} else {
+			float u = mod(h.x + id + float(k) * 0.8, 1.9);
+			if (u < 1.3 && h.y < 1.45 && h.y > 0.55) {
+				float col = floor(u / 0.05);
+				vec3 cloth = mix(vec3(0.06, 0.07, 0.10), vec3(0.62, 0.56, 0.48), hash2(vec2(floor(col / 3.0), id)));
+				return h.y > 1.42 ? vec3(0.5) : cloth * (0.7 + 0.3 * hash2(vec2(col, 3.0))) * step(0.62 + 0.25 * hash2(vec2(floor(col / 6.0), id)), h.y) + vec3(0.02);
+			}
+		}
+	}
+	vec3 h = vec3(p, 0.0) + dir * t;
+	float fall = 1.0 - 0.45 * h.z / depth;
+	if (t == ty) {
+		if (dir.y > 0.0) {
+			if (kind == 0) { vec2 g = abs(fract(h.xz / vec2(2.4, 1.2)) - 0.5); return mix(vec3(0.62), vec3(2.6), step(g.x, 0.42) * step(g.y, 0.10)) * fall; }
+			vec2 g = fract(h.xz / 1.1) - 0.5;
+			vec3 base = kind == 1 ? vec3(0.14, 0.08, 0.045) : (kind == 2 ? vec3(0.66) : vec3(0.09));
+			return mix(base, vec3(2.6, 2.2, 1.6), step(length(g), 0.07)) * fall;
+		}
+		vec2 g = fract(h.xz / (kind == 1 ? vec2(3.0, 0.14) : vec2(0.6)));
+		vec3 f = kind == 0 ? vec3(0.62, 0.61, 0.58) : (kind == 1 ? vec3(0.22, 0.13, 0.07) : (kind == 2 ? vec3(0.42, 0.34, 0.26) : vec3(0.26, 0.24, 0.22)));
+		return f * (0.86 + 0.14 * step(0.04, min(g.x, g.y))) * fall;
+	}
+	float a = t == tz ? h.x : h.z + 7.0;
+	if (kind == 0) {
+		// chillers along the walls
+		if (h.y < 2.0) {
+			return mix(goods(a, h.y, 0.34, id), vec3(0.70), 0.06) * step(0.04, fract(a / 0.8)) * 0.9 * fall;
+		}
+		return vec3(0.68) * fall;
+	}
+	if (kind == 1) {
+		// boards, paper menus and bottles
+		vec3 w = vec3(0.30, 0.18, 0.09) * (0.75 + 0.35 * hash1(floor(a / 0.16) + id));
+		vec2 m = vec2(fract(a / 0.42), h.y);
+		if (h.y > 1.55 && h.y < 2.05 && abs(m.x - 0.5) < 0.17) w = vec3(0.78, 0.70, 0.52) * (0.6 + 0.4 * step(0.35, abs(fract(h.y * 16.0) - 0.5) + abs(m.x - 0.5)));
+		if (h.y > 0.95 && h.y < 1.30 && t == tz) w = mix(w, vec3(0.10, 0.22, 0.12) + 0.4 * hash1(floor(a / 0.09)) * vec3(0.9, 0.7, 0.4), step(0.25, fract(a / 0.09)));
+		return w * fall;
+	}
+	vec3 w = kind == 2 ? vec3(0.72, 0.71, 0.69) : mix(vec3(0.30, 0.18, 0.13), vec3(0.24, 0.28, 0.26), hash1(id));
+	if (kind == 3) w *= 0.8 + 0.2 * step(0.06, fract(h.y / 0.075)) * step(0.05, fract(a / 0.21 + 0.5 * mod(floor(h.y / 0.075), 2.0)));
+	vec2 fr = vec2(fract(a / 1.6), h.y);
+	if (abs(fr.x - 0.5) < 0.22 && fr.y > 1.2 && fr.y < 1.95) w = kind == 2 ? vec3(0.20) + 0.3 * hash1(floor(a / 1.6) + id) : vec3(0.05);
+	return w * fall;
+}
+
 // Box room behind an opening. p enters at the glass plane, size of the room, dir (z into the wall).
 vec3 room(vec2 p, vec2 size, float depth, vec3 dir, float id, bool shop, out float bright) {
 	vec3 q = vec3(p, 0.0);
@@ -240,12 +330,33 @@ void fragment() {
 			glass = pane * (1.0 - frame);
 			c = mix(c, vec3(0.12, 0.12, 0.125), pane * frame);
 			if (glass > 0.01) {
-				float b;
+				float roll = hash2(vec2(seed * 3.1, 5.3));
+				int kind = roll < 0.30 ? 0 : (roll < 0.60 ? 1 : (roll < 0.80 ? 2 : 3));
+				if (style == OFFICE || style == TOWER) kind = 2;
+				vec3 warm = kind == 0 ? vec3(0.96, 1.0, 1.0) : (kind == 1 ? vec3(0.80, 0.62, 0.46) : (kind == 2 ? vec3(1.0, 0.95, 0.88) : vec3(1.1, 0.90, 0.70)));
 				float rid = floor(x / 5.4);
 				vec2 rp = vec2(x - rid * 5.4, p.y);
-				room_c = far ? vec3(0.8) : room(rp, vec2(5.4, max(sh, 2.6)), 6.0, normalize(rw), seed + rid, true, b);
-				room_c *= mix(vec3(1.0, 0.94, 0.84), vec3(0.94, 1.0, 1.0), r1);
-				emit += room_c * glass * mix(0.16, 0.70, night) * (style == OFFICE || style == TOWER ? 0.6 : 1.0);
+				room_c = far ? vec3(0.55) : shop_room(rp, vec2(5.4, max(sh, 2.6)), 6.0, normalize(rw), floor(hash1(seed + rid) * 40.0), kind);
+				room_c *= warm;
+				emit += room_c * glass * mix(0.16, 0.72, night);
+				// what hangs in front of or sticks to the glass
+				if (kind == 1 && p.y > sh - 0.62 && p.y < sh - 0.05 && fract(rp.x / 5.4) < 0.42) {
+					float strip = fract(rp.x / 0.45);
+					vec3 noren = mix(vec3(0.05, 0.07, 0.20), vec3(0.42, 0.05, 0.04), step(0.5, hash1(seed + 3.0)));
+					float dye = 1.0 - smoothstep(0.10, 0.12, length((vec2(strip - 0.5, (p.y - sh + 0.33) / 0.45))));
+					vec3 cloth = mix(noren, vec3(0.75, 0.72, 0.66), dye * 0.9);
+					float on = step(0.03, strip) * pane;
+					c = mix(c, cloth, on); emit = mix(emit, cloth * 0.10 * night * warm, on); glass *= 1.0 - on;
+				}
+				vec2 pc = vec2(floor(p.x / 0.9), 0.0);
+				float has = hash2(pc + seed);
+				vec2 pq = vec2(fract(p.x / 0.9) * 0.9 - 0.2, p.y - 0.35 - 0.5 * hash1(has * 31.0));
+				float sheet = box1(pq.x, 0.0, 0.42, px) * box1(pq.y, 0.0, 0.58, px) * step(has, kind == 0 ? 0.42 : 0.16);
+				if (sheet > 0.01) {
+					vec3 ink = vec3(hash1(has * 7.0), hash1(has * 11.0), hash1(has * 13.0));
+					ink = mix(vec3(0.85), ink * 0.8, step(0.24, pq.y)) * (0.75 + 0.25 * step(0.4, fract(pq.y * 14.0)));
+					c = mix(c, ink, sheet * glass); emit = mix(emit, ink * 0.12 * night, sheet * step(0.01, glass)); glass *= 1.0 - sheet;
+				}
 			}
 		}
 	} else if (balcony) {

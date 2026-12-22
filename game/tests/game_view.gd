@@ -52,6 +52,17 @@ func _menus() -> void:
 	await _snap("business", 8)
 	main._settings()
 	await _snap("settings", 4)
+	for x in main._ui.get_children():
+		if x is SettingsScreen:
+			(x as SettingsScreen)._tabs.current_tab = 2
+	await _snap("keys", 4)
+	for x in main._ui.get_children():
+		if x is SettingsScreen:
+			x.queue_free()
+	var r := ReportScreen.new()
+	r.setup({"hours": 9.4, "trips": 14, "km": 182.3, "paid_km": 96.1, "sales": 48600, "wage": 0, "tips": 700, "fuel": 1830, "tolls": 0, "insurance": 1500, "fines": 9000, "staff": [["佐藤 健一", 41200, 14800]], "interest": 0, "suspended": 0})
+	main._swap(r)
+	await _snap("report", 4)
 
 
 func _drive() -> void:
@@ -66,6 +77,22 @@ func _drive() -> void:
 	if args.has("rain"):
 		s.force_weather = Vector2(1.0, float(args.rain))
 		s._sync_sky(true)
+	if args.has("ll"):
+		var q: PackedStringArray = args.ll.split(",")
+		var m := s.city.meta
+		var at := Vector3((float(q[0]) - float(m.origin[0])) * float(m.scale[0]), 0, -(float(q[1]) - float(m.origin[1])) * float(m.scale[1]))
+		var dir := Vector3(sin(deg_to_rad(float(q[2]))), 0, -cos(deg_to_rad(float(q[2]))))
+		var r := s.city.graph.nearest(Vector3(at.x, s.city.ground(at), at.z), 120.0, RoadGraph.MAIN, RoadGraph.INTERNAL | RoadGraph.DECK)
+		var w: int = r.e * 2
+		if s.city.graph.way_dir(w, r.s).dot(dir) < 0.0 and not s.city.graph.oneway(r.e):
+			w += 1
+		s.put(w, r.s if w & 1 == 0 else s.city.graph.length(r.e) - r.s)
+		s.traffic.clear()
+		s.people.clear()
+		for i in 600:
+			await get_tree().process_frame
+			if s.city.has_collision_at(s.car.global_position) and s.city.loaded_near():
+				break
 	Ride.scale = float(args.get("scale", "1"))
 	if args.has("street"):
 		s._offer_t = 999.0

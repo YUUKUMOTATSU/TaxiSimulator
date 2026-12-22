@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" rx="26" fill="#141a33"/><path d="M22 78l8-6 10-22q3-6 10-6h30q7 0 11 6l11 21 8 5q4 2 4 7v13H18V84q0-4 4-6z" fill="#2c3a86"/><path d="M42 68l7-15q1-3 5-3h9v18zM69 50h11q4 0 6 3l8 15H69z" fill="#cfe3ff"/><rect x="50" y="32" width="28" height="12" rx="5" fill="#ffb52e"/><circle cx="40" cy="96" r="11" fill="#0a0c14"/><circle cx="40" cy="96" r="5" fill="#c8ccd6"/><circle cx="92" cy="96" r="11" fill="#0a0c14"/><circle cx="92" cy="96" r="5" fill="#c8ccd6"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<rect width="256" height="256" rx="52" fill="#10141f"/>
+<rect x="84" y="44" width="88" height="34" rx="9" fill="#fff7e0"/><rect x="96" y="54" width="64" height="14" rx="4" fill="#1b3f8f"/>
+<path d="M58 132 82 90q5-9 16-9h60q11 0 16 9l24 42q16 5 16 22v36q0 8-8 8H50q-8 0-8-8v-36q0-17 16-22z" fill="#f5bd2d"/>
+<path d="M76 130 92 100q3-5 9-5h54q6 0 9 5l16 30z" fill="#1d2840"/>
+<rect x="42" y="166" width="172" height="8" fill="#c8281e"/>
+<circle cx="70" cy="152" r="10" fill="#fffbe8"/><circle cx="186" cy="152" r="10" fill="#fffbe8"/>
+<rect x="100" y="178" width="56" height="16" rx="3" fill="#1f7a4a"/>
+<rect x="56" y="196" width="30" height="20" rx="6" fill="#05070b"/><rect x="170" y="196" width="30" height="20" rx="6" fill="#05070b"/>
+</svg>

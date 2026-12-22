@@ -1,0 +1,34 @@
+name: test and build
+on:
+  push:
+  workflow_dispatch:
+env:
+  GODOT_VERSION: 4.8-stable
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot and export templates
+        run: |
+          B=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION
+          curl -sSLo g.zip $B/Godot_v${GODOT_VERSION}_linux.x86_64.zip
+          curl -sSLo t.tpz $B/Godot_v${GODOT_VERSION}_export_templates.tpz
+          mkdir -p ~/bin && unzip -q g.zip -d ~/bin && mv ~/bin/Godot_* ~/bin/godot
+          D=~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+          mkdir -p "$D" && unzip -qj t.tpz templates/version.txt 'templates/windows_release_x86_64*' templates/linux_release.x86_64 -d "$D"
+          rm g.zip t.tpz && echo "$HOME/bin" >> "$GITHUB_PATH"
+      - name: Import
+        run: godot --headless --path game --import || true
+      - name: Tests
+        run: tools/test.sh
+      - name: Export
+        run: |
+          mkdir -p build/windows build/linux
+          godot --headless --path game --export-release Windows ../build/windows/TokyoTaxi.exe
+          godot --headless --path game --export-release Linux ../build/linux/TokyoTaxi.x86_64
+      - uses: actions/upload-artifact@v4
+        with: { name: TokyoTaxi-windows, path: build/windows }
+      - uses: actions/upload-artifact@v4
+        with: { name: TokyoTaxi-linux, path: build/linux }

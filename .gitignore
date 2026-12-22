@@ -1,8 +1,9 @@
 .godot/
-build/
+
 __pycache__/
 *.pyc
 .venv/
 raw/
 export_credentials.cfg
 .DS_Store
+/build/
