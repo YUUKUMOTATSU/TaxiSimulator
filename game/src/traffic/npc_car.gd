@@ -21,6 +21,7 @@ var target_gap := 999.0
 var gap_v := 0.0
 var stop_at := 999.0
 var honk := 0.0
+var push := 0.0                 # seconds left of ignoring crossing traffic to clear a gridlock
 var taxi := false
 var braking := false
 var fwd := Vector3.FORWARD

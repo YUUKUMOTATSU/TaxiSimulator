@@ -24,7 +24,8 @@ var _t := 0.0
 var _spawn_t := 0.0
 var _tick := 0
 var _plate := 0
-var _pway := -1
+var room := 5.0                 # lane kilometres nearby, weighted by importance
+var _room_t := -1.0
 signal honked(at: Vector3)
 
 
@@ -97,7 +98,10 @@ func near(p: Vector3, r: float) -> Array[NpcCar]:
 
 # ---------------------------------------------------------------- population
 func _population() -> void:
-	target = int(74.0 * density * Settings.traffic)
+	if _t > _room_t:
+		_room_t = _t + 2.0
+		_measure()
+	target = int(minf(78.0, room * 13.0) * density * Settings.traffic)
 	if cars.size() >= target:
 		return
 	var o := player.global_position
@@ -138,6 +142,18 @@ func _population() -> void:
 			continue
 		_add_car(w, k, s, cl)
 		return
+
+
+## Lane kilometres within reach, so quiet districts stay quiet.
+func _measure() -> void:
+	var o := player.global_position
+	room = 0.0
+	for e in g.edges_near(o, SPAWN_OUT):
+		if not g.flags(e) & RoadGraph.MAIN or g.flags(e) & RoadGraph.INTERNAL:
+			continue
+		var c := g.cls(e)
+		if g.point(e, g.length(e) * 0.5).distance_squared_to(o) < SPAWN_OUT * SPAWN_OUT:
+			room += g.length(e) * (g.lanes(e * 2) + g.lanes(e * 2 + 1)) / 1000.0 * [1.0, 1.2, 1.2, 1.1, 0.8, 0.35, 0.16, 0.05, 0.0][c]
 
 
 func _free(q: Vector3, r: float) -> bool:
@@ -266,6 +282,8 @@ func _think(c: NpcCar, _d: float) -> void:
 							c.hold = 0.0
 			elif g.cls(m.way >> 1) > RoadGraph.TERTIARY and to < 14.0 and not _clear(c, m):
 				c.stop_at = minf(c.stop_at, to - 0.3)
+			if ctl != 1 and busy_crossings.get(m.way >> 1, 0) > 0 and to > brake_d * 0.8 - 1.0 and c.wait < 25.0:
+				c.stop_at = minf(c.stop_at, to - 0.5)
 		elif c.passed.size() > 6:
 			c.passed.clear()
 		# inside the junction: give way before crossing oncoming traffic or people
@@ -283,6 +301,9 @@ func _think(c: NpcCar, _d: float) -> void:
 	# --- vehicles ahead on the same path
 	c.target_gap = 999.0
 	c.gap_v = 0.0
+	c.push -= 0.1
+	if c.wait > 9.0 and c.stop_at > 1.5 and c.push < -3.0:
+		c.push = 5.0
 	var reach := clampf(c.v * 3.2 + 10.0, 12.0, 60.0)
 	var pos := c.global_position
 	var f := c.fwd
@@ -305,6 +326,11 @@ func _obstacle(c: NpcCar, pos: Vector3, f: Vector3, reach: float, q: Vector3, qf
 		return
 	var along := r.dot(f)
 	if along < -1.0 or along > reach:
+		return
+	if c.push > 0.0 and f.dot(qf) < 0.75 and q != player.global_position:
+		return
+	# two right-turners facing each other pass left to left
+	if f.dot(qf) < -0.35 and c.turn == RoadGraph.RIGHT and absf(r.dot(RoadGraph.left_of(f))) > 1.2:
 		return
 	# compare with the path rather than the heading so that curves work
 	var need := (c.width + qw) * 0.5 + 0.25

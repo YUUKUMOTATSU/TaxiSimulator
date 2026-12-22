@@ -21,6 +21,7 @@ var target_rain := 0.0
 
 
 func _ready() -> void:
+	add_to_group("city_env")
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

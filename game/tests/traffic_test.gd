@@ -18,7 +18,11 @@ func run(args: PackedStringArray) -> int:
 	var t := Traffic.new()
 	add_child(t)
 	t.setup(c, pl)
-	pl.position.y -= 40.0
+	pl.position.y -= 50.0
+	var pp := People.new()
+	add_child(pp)
+	pp.setup(c, t, pl)
+	var states := [0, 0, 0, 0]
 	var overlaps := 0
 	var moved := 0.0
 	var samples := 0
@@ -28,6 +32,8 @@ func run(args: PackedStringArray) -> int:
 		Signals.time += 1.0 / 120.0
 		await get_tree().physics_frame
 		if i % 120 == 0 and i > 600:
+			for u in pp.walkers:
+				states[u.state] += 1
 			for a in t.cars:
 				samples += 1
 				moved += a.v
@@ -42,4 +48,5 @@ func run(args: PackedStringArray) -> int:
 							overlaps += 1
 	print("cars %d  mean speed %.1f km/h  overlaps/sample %.4f  stuck %.3f  cpu %.2f ms per 60 Hz step" % [
 		t.cars.size(), moved / maxf(samples, 1) * 3.6, float(overlaps) / maxf(samples, 1), float(stuck) / maxf(samples, 1), (Time.get_ticks_msec() - t0) / 2400.0])
+	print("people %d  walk %d goto %d wait %d cross %d  place %.2f" % [pp.walkers.size(), states[0], states[1], states[2], states[3], pp.place])
 	return 0 if t.cars.size() > 30 and moved / maxf(samples, 1) > 1.5 else 1

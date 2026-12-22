@@ -34,7 +34,8 @@ func _add(p: Vector3) -> void:
 
 
 ## Straight part of a way from s0 to its junction, on lane k.
-func add_way(w: int, k: int, s0 := -1.0) -> void:
+## With k0 the car starts on that lane and moves over to k once it is under way.
+func add_way(w: int, k: int, s0 := -1.0, k0 := -1) -> void:
 	way = w
 	lane = k
 	var e := w >> 1
@@ -42,10 +43,12 @@ func add_way(w: int, k: int, s0 := -1.0) -> void:
 	var b := maxf(g.length(e) - g.trim_end(w), a + 0.5)
 	spans.append(Vector3(total(), g.speed(e) / 3.6, w))
 	var o := g.lane_offset(w, k)
+	var o0 := g.lane_offset(w, k0) if k0 >= 0 else o
+	var over := clampf((b - a) * 0.6, 8.0, 45.0)
 	var n := maxi(1, int(ceil((b - a) / 7.0)))
 	for i in n + 1:
 		var s := lerpf(a, b, float(i) / n)
-		_add(g.way_point(w, s) + RoadGraph.left_of(g.way_dir(w, s)) * o)
+		_add(g.way_point(w, s) + RoadGraph.left_of(g.way_dir(w, s)) * lerpf(o0, o, smoothstep(4.0, 4.0 + over, s - a)))
 
 
 ## Ways reachable from the end of w, looking through junction interiors.
@@ -71,7 +74,7 @@ static func exits(graph: RoadGraph, w: int) -> PackedInt32Array:
 
 
 ## Joins the current end to lane k of way x with a smooth curve.
-func connect_to(x: int, k: int, turn: int) -> void:
+func connect_to(x: int, k: int, turn: int, k_end := -1) -> void:
 	var a := pts[-1]
 	var e := way >> 1
 	var da := g.way_dir(way, g.length(e) - g.trim_end(way) - 0.2)
@@ -88,7 +91,7 @@ func connect_to(x: int, k: int, turn: int) -> void:
 		_add(a.bezier_interpolate(c0, c1, b, float(i) / n))
 	m.leave = total()
 	marks.append(m)
-	add_way(x, k, sb)
+	add_way(x, k if k_end < 0 else k_end, sb, k)
 
 
 ## Drops geometry that is already behind; returns the distance removed.

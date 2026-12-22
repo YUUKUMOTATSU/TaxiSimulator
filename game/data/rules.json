@@ -1,0 +1,17 @@
+{
+  "_note": "Ordinary car penalties (反則金 / 違反点数). caught = chance that a patrol sees it.",
+  "signal": {"yen": 9000, "pts": 2, "caught": 0.75, "zh": "闯红灯", "ja": "信号無視"},
+  "stop": {"yen": 7000, "pts": 2, "caught": 0.4, "zh": "未在停止线停车", "ja": "指定場所一時不停止"},
+  "crossing": {"yen": 9000, "pts": 2, "caught": 0.55, "zh": "妨碍行人通行", "ja": "横断歩行者等妨害"},
+  "wrong_way": {"yen": 9000, "pts": 2, "caught": 0.6, "zh": "逆行", "ja": "通行区分違反（逆走）"},
+  "no_light": {"yen": 6000, "pts": 1, "caught": 0.5, "zh": "夜间未开灯", "ja": "無灯火"},
+  "door": {"yen": 6000, "pts": 1, "caught": 0.3, "zh": "车门未关行驶", "ja": "ドア開放走行"},
+  "speed_15": {"yen": 9000, "pts": 1, "caught": 0.10, "zh": "超速（不足 15 km/h）", "ja": "速度超過（15km/h未満）"},
+  "speed_20": {"yen": 12000, "pts": 1, "caught": 0.28, "zh": "超速（15–20 km/h）", "ja": "速度超過（15以上20未満）"},
+  "speed_25": {"yen": 15000, "pts": 2, "caught": 0.40, "zh": "超速（20–25 km/h）", "ja": "速度超過（20以上25未満）"},
+  "speed_30": {"yen": 18000, "pts": 3, "caught": 0.55, "zh": "超速（25–30 km/h）", "ja": "速度超過（25以上30未満）"},
+  "speed_red": {"yen": 80000, "pts": 6, "caught": 0.7, "zh": "超速 30 km/h 以上（红票）", "ja": "速度超過（30以上・赤切符）"},
+  "speed_h35": {"yen": 25000, "pts": 3, "caught": 0.5, "zh": "高速超速（30–35 km/h）", "ja": "高速 速度超過（30以上35未満）"},
+  "speed_h40": {"yen": 35000, "pts": 3, "caught": 0.6, "zh": "高速超速（35–40 km/h）", "ja": "高速 速度超過（35以上40未満）"},
+  "accident": {"yen": 300000, "pts": 9, "caught": 1.0, "zh": "人身事故", "ja": "人身事故"}
+}

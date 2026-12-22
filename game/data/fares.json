@@ -1,0 +1,13 @@
+{
+  "_note": "Upper-limit ordinary car tariffs. Tokyo: 特別区・武三交通圏 from 2026-04-20. Chiba: 千葉県 千葉地区 from 2026-03-16.",
+  "tokyo": {
+    "zone": "特別区・武三", "base_yen": 500, "base_m": 1000, "add_yen": 100, "add_m": 232, "slow_kmh": 10, "slow_s": 85,
+    "night_from": 22, "night_to": 5, "night_rate": 1.2, "pickup_yen": 500, "reserve_yen": 500, "wheelchair_yen": 0,
+    "toll": {"per_km": 29.52, "terminal": 150, "min": 300, "max": 1950, "name": "首都高速"}
+  },
+  "chiba": {
+    "zone": "千葉地区", "base_yen": 500, "base_m": 1060, "add_yen": 100, "add_m": 221, "slow_kmh": 10, "slow_s": 80,
+    "night_from": 22, "night_to": 5, "night_rate": 1.2, "pickup_yen": 300, "reserve_yen": 400, "wheelchair_yen": 0,
+    "toll": {"per_km": 24.6, "terminal": 150, "min": 290, "max": 1950, "name": "京葉道路"}
+  }
+}
