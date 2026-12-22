@@ -1,0 +1,45 @@
+#pragma once
+// Procedural car, rain and indicator sound; mono, one sample at a time.
+#include <cmath>
+
+namespace sim
+{
+struct Synth
+{
+	double Rate = 48000;
+	// targets, written by the game thread
+	double Speed = 0, Pull = 0, Rain = 0, Wet = 0, Inside = 1, Slip = 0;
+	bool Blink = false, Horn = false;
+	double Beep = 0;                             // seconds of meter tone left
+
+	double Ph[8] = {}, Sm[6] = {}, Lp[8] = {}, Tick = 0, Click = 0;
+	unsigned Seed = 22222;
+
+	double Noise() { Seed = Seed * 1664525u + 1013904223u; return (Seed >> 8) / 8388608.0 - 1.0; }
+	double Osc(int I, double Hz) { Ph[I] += Hz / Rate; if (Ph[I] > 1) Ph[I] -= 1; return std::sin(6.28318530718 * Ph[I]); }
+	double Low(int I, double X, double Hz) { Lp[I] += (X - Lp[I]) * (1 - std::exp(-6.28318530718 * Hz / Rate)); return Lp[I]; }
+	double Smooth(int I, double To, double Hz = 6) { Sm[I] += (To - Sm[I]) * (Hz / Rate) * 6.283; return Sm[I]; }
+
+	double Next()
+	{
+		const double V = Smooth(0, Speed), P = Smooth(1, Pull), R = Smooth(2, Rain, 1), W = Smooth(3, Wet, 1), In = Smooth(4, Inside), Sl = Smooth(5, Slip);
+		// LPG engine cuts in under load or above town speed, electric whine otherwise
+		const double Load = P > 0 ? P : 0, On = 1 / (1 + std::exp(-(Load * 3 + V / 9 - 2.0) * 3));
+		const double Rev = 21 + V * 1.35 + Load * 22;
+		double O = On * (0.30 * Osc(0, Rev) + 0.22 * Osc(1, Rev * 2) + 0.10 * Osc(2, Rev * 3) + 0.05 * Osc(3, Rev * 4.02)) * (0.35 + 0.65 * Load);
+		O += 0.035 * (Load + 0.15) * Osc(4, 180 + V * 52) * std::exp(-V / 14);
+		const double N = Noise();
+		const double Road = Low(0, N, 90 + V * 26);
+		O += Road * V * (0.030 + 0.012 * W) + (N - Low(1, N, 2600)) * V * W * 0.0045 + (Low(2, N, 700) - Low(3, N, 120)) * V * V * 0.00035;
+		O += R * ((N - Low(4, N, 1500)) * 0.035 + (Noise() > 0.9993 ? 0.5 * In : 0));       // drops on the roof
+		O += Sl * 0.25 * Osc(5, 640 + 60 * N) * 0.6;
+		if (Blink) { Tick += 1 / Rate; if (Tick > 0.36) { Tick -= 0.36; Click = 1; } } else Tick = 0.36;
+		Click *= std::exp(-1 / (Rate * 0.0025));
+		O += Click * 0.35 * N * In;
+		if (Horn) O += 0.32 * (Osc(6, 415) + Osc(7, 523) > 0 ? 1 : -1) * 0.5;
+		else if (Beep > 0) { Beep -= 1 / Rate; O += 0.10 * Osc(6, 2000); }
+		O = Low(5, O, In > 0.5 ? 1900 : 9000);
+		return O / (1 + std::fabs(O));
+	}
+};
+}

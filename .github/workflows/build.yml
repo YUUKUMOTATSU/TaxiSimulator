@@ -32,3 +32,20 @@ jobs:
         with: { name: TokyoTaxi-windows, path: build/windows }
       - uses: actions/upload-artifact@v4
         with: { name: TokyoTaxi-linux, path: build/linux }
+  ginza:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: pip install -q -r tools/ginza/requirements.txt pyright unreal-stub==0.3 slangpy
+      - name: Vehicle, meter, traffic, sound, pad
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -I unreal/TokyoTaxi/Source/TokyoTaxi unreal/tests/sim_test.cpp -o sim_test && ./sim_test
+      - name: Editor scripts and shader code
+        run: python unreal/tests/check_python.py && python unreal/tests/check_hlsl.py
+      - name: Street models
+        run: |
+          export GINZA_FONTS="$PWD/fonts"
+          python tools/ginza/fetch.py --fonts "$GINZA_FONTS"
+          python tools/ginza/export.py --out ginza_out

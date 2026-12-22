@@ -1,0 +1,112 @@
+// g++ -std=c++20 -O2 -Wall -Wextra -o sim_test sim_test.cpp && ./sim_test
+#include <cstdio>
+#include <vector>
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/DualSense.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Meter.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Synth.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Traffic.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Vehicle.h"
+using namespace sim;
+
+static int Bad = 0;
+#define CHECK(C, ...) do { const bool Ok = (C); std::printf("%s ", Ok ? "ok  " : "FAIL"); std::printf(__VA_ARGS__); std::printf("\n"); if (!Ok) ++Bad; } while (0)
+
+static double Drive(Car& C, CarInput In, double Seconds, double Dt = 1 / 60.) { double T = 0; for (; T < Seconds; T += Dt) C.Step(In, Dt); return T; }
+
+static void Cars()
+{
+	{ Car C; CarInput I; I.Throttle = 1; double T = 0; while (C.Kmh() < 100 && T < 60) { C.Step(I, 1 / 60.); T += 1 / 60.; } CHECK(T > 11 && T < 18, "0-100 km/h in %.1f s", T);
+	  I = {}; I.Brake = 1; const double X = C.X; double Q = 0; while (C.U > 0.01 && Q < 20) { C.Step(I, 1 / 60.); Q += 1 / 60.; } CHECK(C.X - X > 38 && C.X - X < 50, "stops from 100 km/h in %.1f m", C.X - X); CHECK(std::abs(C.V) < 0.05 && std::abs(C.Yaw) < 1e-6, "straight while braking"); }
+	{ Car C; C.G = Gear::D; CarInput I; Drive(C, I, 12); CHECK(C.Kmh() > 3 && C.Kmh() < 8, "creeps at %.1f km/h", C.Kmh()); I.Brake = 0.25; Drive(C, I, 1.0); CHECK(std::abs(C.U) < 1e-3, "a light brake holds it"); }
+	{ Car C; C.G = Gear::D; CarInput I; I.Steer = 1; I.Throttle = 0.12; double Mn = 1e9, Mx = -1e9; for (int K = 0; K < 60 * 40; ++K) { I.Throttle = C.U < 1.3 ? 0.12 : 0; C.Step(I, 1 / 60.); if (K > 600) { Mn = std::min(Mn, C.Y); Mx = std::max(Mx, C.Y); } }
+	  CHECK((Mx - Mn) / 2 > 3.4 && (Mx - Mn) / 2 < 5.6, "full lock radius %.1f m at the middle of the car", (Mx - Mn) / 2); }
+	{ Car C; C.G = Gear::D; C.U = 11; CarInput I; I.Steer = 1; I.Keys = true; I.Throttle = 0.25; double A = 0; for (int K = 0; K < 240; ++K) { C.Step(I, 1 / 60.); A = std::max(A, std::abs(C.Ay)); } CHECK(A > 3 && A < 7, "keyboard bend at 40 km/h pulls %.1f m/s2", A); CHECK(C.Yaw > 0.8, "and turns left"); CHECK(C.Roll > 0.01 && C.Roll < 0.1, "body rolls %.3f rad", C.Roll); }
+	{ Car C; C.G = Gear::D; C.U = 20; C.Grip = 0.68; CarInput I; I.Steer = 0.35; for (int K = 0; K < 300; ++K) C.Step(I, 1 / 60.); CHECK(std::abs(C.V) < 6 && std::abs(C.R) < 1.2, "wet slide stays bounded (v %.2f r %.2f)", C.V, C.R); }
+	{ Car C; CarInput I; I.Throttle = 0.5; Drive(C, I, 2); I = {}; I.Brake = 1; Drive(C, I, 4); CHECK(C.G == Gear::R && C.U < -1, "brake at rest reverses (%.1f km/h)", C.Kmh()); I = {}; I.Throttle = 1; Drive(C, I, 5); CHECK(C.G == Gear::D && C.U > 1, "throttle goes forward again"); }
+	{ Car A, B; CarInput I; I.Throttle = 0.7; I.Steer = 0.08; Drive(A, I, 6, 1 / 30.); Drive(B, I, 6, 1 / 144.); CHECK(std::hypot(A.X - B.X, A.Y - B.Y) < 1.5, "30 and 144 fps agree within %.2f m", std::hypot(A.X - B.X, A.Y - B.Y)); }
+	{ Car C; C.U = 10; const double L = C.Hit(-1, 0); CHECK(std::abs(L - 10) < 1e-9 && C.U <= 0 && C.U > -2, "wall takes %.1f m/s", L); }
+}
+
+static void Fares()
+{
+	Meter M; M.Set(Flag::Hired);
+	for (int I = 0; I < 1000; ++I) M.Run(1, 0.1, 36, 12);
+	CHECK(M.Fare() == 500, "500 yen up to 1000 m");
+	M.Run(1, 0.1, 36, 12); CHECK(M.Fare() == 600, "600 yen after 1001 m");
+	for (int I = 0; I < 232; ++I) M.Run(1, 0.1, 36, 12);
+	CHECK(M.Fare() == 700, "700 yen after 1233 m");
+	Meter Q; Q.Set(Flag::Hired); for (int I = 0; I < 1000 * 10 + 85 * 10; ++I) I < 10000 ? Q.Run(0.1, 0.01, 36, 12) : Q.Run(0, 0.1, 0, 12);
+	CHECK(Q.Fare() == 600, "waiting 85 s counts as one step (%d)", Q.Fare());
+	Meter N; N.Set(Flag::Hired); for (int I = 0; I < 1000; ++I) N.Run(1, 0.1, 36, 23); CHECK(N.Fare() == 600 && N.Night, "night rate: %d yen at 1000 m", N.Fare());
+	N.Set(Flag::Pay); N.Run(500, 1, 40, 23); CHECK(N.Fare() == 600, "stops counting at the end of the ride"); N.Set(Flag::Vacant); N.Set(Flag::Hired); CHECK(N.Fare() == 500, "resets for the next guest");
+}
+
+static void Flow()
+{
+	Signals S; S.Cycle = {{"A", 38}, {"Ay", 3}, {"r", 3}, {"B", 30}, {"By", 3}, {"r", 3}};
+	bool Both = false, Walk = false; for (int I = 0; I < 800; ++I) { S.Step(0.1); Both |= S.Car("A") != Lamp::Red && S.Car("B") != Lamp::Red; Walk |= S.Walk("A") != 0 && S.Car("B") != Lamp::Red; }
+	CHECK(!Both && !Walk, "crossing directions never share a green"); CHECK(S.Car("Cx") == S.Car("B") && S.Car("D") == S.Car("A"), "side streets follow");
+	Traffic T;
+	auto Add = [&](double Y, double D, std::vector<Stop> St) { Lane L; L.X0 = -330 * D; L.X1 = 330 * D; L.Y0 = L.Y1 = Y * D; L.Stops = St; T.Lanes.push_back(L); };
+	Add(5.55, 1, {{306.1, "A"}, {441.4, "C"}}); Add(1.95, 1, {{306.1, "A"}, {441.4, "C"}}); Add(5.55, -1, {{304.7, "A"}}); Add(1.95, -1, {{304.7, "A"}});
+	for (int I = 0; I < 24; ++I) { Npc C; C.Lane = I % 4; C.S = 20 + (I / 4) * 45; C.V = 8; C.Temper = 0.9 + 0.2 * T.Rand(); C.Model = I; if (I % 6 == 5) C.Front = C.Rear = 5.3; T.Cars.push_back(C); }
+	int Crash = 0, Ran = 0, Loops = 0; double Fast = 0, Moved = 0, Worst = 0;
+	std::vector<Blocker> B(1); B[0] = {0, 5.4, 0, 0, 0, 2.2, 2.2, 0.85};
+	for (int K = 0; K < 60 * 600; ++K)
+	{
+		const double Tm = K / 60.;
+		B[0].X = Tm < 200 ? 40 : 1e5;                                  // the player blocks a lane for a while
+		S.Step(1 / 60.);
+		std::vector<double> Old; for (Npc& C : T.Cars) Old.push_back(C.S + C.Front);
+		T.Step(1 / 60., S, B);
+		for (size_t I = 0; I < T.Cars.size(); ++I)
+		{
+			Npc& C = T.Cars[I]; Fast = std::max(Fast, C.V); Moved += C.V / 60; Loops += C.Teleported; Worst = std::min(Worst, C.A);
+			if (!C.Teleported) for (Stop& P : T.Lanes[C.Lane].Stops) if (Old[I] < P.S && C.S + C.Front >= P.S && S.Car(P.Phase) == Lamp::Red) ++Ran;
+			for (size_t J = I + 1; J < T.Cars.size(); ++J) { Npc& O = T.Cars[J]; if (O.Lane == C.Lane && std::min(C.S + C.Front, O.S + O.Front) > std::max(C.S - C.Rear, O.S - O.Rear) + 0.01) ++Crash; }
+			if (Tm < 200 && T.Lanes[C.Lane].Y0 == 5.55) { const double X = T.Lanes[C.Lane].X0 + C.S; if (std::abs(X - 40) < C.Front + 2.2 - 0.01) ++Crash; }
+		}
+	}
+	CHECK(Crash == 0, "no overlaps in 10 minutes (%d)", Crash); CHECK(Ran == 0, "nobody runs a red light (%d)", Ran); CHECK(Loops > 60, "cars circulate (%d laps)", Loops);
+	CHECK(Fast < 13, "top speed %.0f km/h", Fast * 3.6); CHECK(Moved / 24 / 600 > 2.5, "mean speed %.0f km/h", Moved / 24 / 600 * 3.6); CHECK(Worst > -7.6, "hardest braking %.1f m/s2", Worst);
+}
+
+static void Autopilot()
+{
+	Signals S; S.Cycle = {{"A", 38}, {"Ay", 3}, {"r", 3}, {"B", 30}, {"By", 3}, {"r", 3}};
+	Traffic T; Lane L; L.X0 = -330; L.X1 = 330; L.Y0 = L.Y1 = 5.55; L.Stops = {{306.1, "A"}}; T.Lanes = {L};
+	Npc N; N.S = 200; N.V = 5; N.Temper = 0.7; T.Cars = {N};
+	Car C; C.X = -300; C.Y = 4.2; C.G = Gear::D; double Off = 0, Gap = 1e9; bool Red = false; double T0 = 0;
+	S.T = 45;
+	while (C.X < 60 && T0 < 200)
+	{
+		CarInput I; const Blocker Me{C.X, C.Y, C.Yaw, C.U, 0, 2.2, 2.2, 0.85};
+		T.Pilot(Me, C.U, S, I.Throttle, I.Brake, I.Steer);
+		const double Old = C.X; C.Step(I, 1 / 60.); S.Step(1 / 60.); T.Step(1 / 60., S, {Me}); T0 += 1 / 60.;
+		if (C.X > -270) Off = std::max(Off, std::abs(C.Y - 5.55));
+		if (T.Cars[0].S > C.X + 330) Gap = std::min(Gap, T.Cars[0].S - 2.2 - (C.X + 332.2));
+		Red |= Old + 2.2 < -23.9 && C.X + 2.2 >= -23.9 && S.Car("A") == Lamp::Red;
+	}
+	CHECK(C.X >= 60 && Off < 0.3 && Gap > 1 && !Red, "autopilot drives the block in %.0f s, %.2f m off the lane, closest %.1f m", T0, Off, Gap);
+}
+
+static void Pads()
+{
+	uint8_t D[78] = {}; D[0] = 1; D[1] = 255; D[2] = 0; D[3] = D[4] = 128; D[5] = 255; D[6] = 51; D[8] = 0x20 | 2; D[9] = 2; D[10] = 1;
+	Pad P; CHECK(Parse(D, 64, P) && P.Lx > 0.99f && P.Ly > 0.99f && P.Rx == 0 && P.L2 == 1 && std::abs(P.R2 - 0.2f) < 1e-3 && P.Cross && !P.Circle && P.Right && !P.Up && P.R1 && P.Ps, "USB report");
+	uint8_t E[78] = {}; E[0] = 0x31; for (int I = 1; I < 64; ++I) E[I + 1] = D[I];
+	Pad Q; CHECK(Parse(E, 78, Q) && Q.Lx == P.Lx && Q.R2 == P.R2 && Q.Cross && Q.Right, "Bluetooth report");
+	uint8_t O[78]; const int N = Compose(O, true, 3, 0.5f, 0.2f, 0, 40, 90, 0.5f);
+	const uint8_t Seed = 0xA2; uint32_t C = ~Crc32(Crc32(~0u, &Seed, 1), O, 74); CHECK(N == 78 && O[74] == (C & 255) && O[77] == C >> 24, "Bluetooth checksum");
+	CHECK(~Crc32(~0u, (const uint8_t*)"123456789", 9) == 0xCBF43926u, "CRC-32 reference value"); CHECK(Compose(O, false, 0, 0, 0, 0, 0, 0, 0) == 48, "USB output length");
+}
+
+static void Sound()
+{
+	Synth S; double Pk = 0, E0 = 0, E1 = 0;
+	for (int I = 0; I < 48000; ++I) { const double V = S.Next(); Pk = std::max(Pk, std::abs(V)); if (I > 24000) E0 += V * V; }
+	S.Speed = 14; S.Pull = 0.8; S.Rain = 1; S.Wet = 1; S.Blink = true; S.Beep = 0.1; for (int I = 0; I < 96000; ++I) { const double V = S.Next(); Pk = std::max(Pk, std::abs(V)); if (I > 72000) E1 += V * V; }
+	CHECK(Pk < 1 && Pk > 0.05, "peak %.2f", Pk); CHECK(E1 > E0 * 20, "driving is louder than standing (%.4f, %.4f rms)", std::sqrt(E0 / 24000), std::sqrt(E1 / 24000));
+}
+
+int main() { Cars(); Fares(); Flow(); Autopilot(); Pads(); Sound(); std::printf(Bad ? "%d checks failed\n" : "all checks passed\n", Bad); return Bad != 0; }

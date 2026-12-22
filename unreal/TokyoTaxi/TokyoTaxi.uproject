@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "Game",
+	"Description": "Tokyo taxi simulator, Ginza slice",
+	"Modules": [
+		{ "Name": "TokyoTaxi", "Type": "Runtime", "LoadingPhase": "Default", "AdditionalDependencies": ["Engine"] }
+	],
+	"Plugins": [
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] }
+	]
+}

@@ -1,0 +1,28 @@
+#pragma once
+#include <atomic>
+#include "CoreMinimal.h"
+#include "Components/SynthComponent.h"
+#include "Sim/Synth.h"
+#include "TaxiSynth.generated.h"
+
+/** Engine, tyres, rain, indicator, horn and meter tone, generated on the audio thread. */
+UCLASS()
+class UTaxiSynth : public USynthComponent
+{
+	GENERATED_BODY()
+public:
+	UTaxiSynth(const FObjectInitializer& Initializer);
+
+	// written by the game thread, read by the audio thread
+	std::atomic<float> Speed{0}, Pull{0}, Rain{0}, Wet{0}, Inside{1}, Slip{0};
+	std::atomic<bool> bBlink{false}, bHorn{false};
+	std::atomic<int32> Beeps{0};
+
+protected:
+	virtual bool Init(int32& SampleRate) override;
+	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
+
+private:
+	sim::Synth S;
+	int32 Done = 0;
+};

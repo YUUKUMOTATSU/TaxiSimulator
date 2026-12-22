@@ -1,0 +1,7 @@
+numpy
+scipy
+shapely
+scikit-image
+mapbox_earcut
+fonttools
+pillow

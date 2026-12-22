@@ -1,0 +1,69 @@
+# 银座片区（虚幻引擎 5.8）
+
+一小段真实的银座中央通：四丁目十字路口前后约 660 米，一辆可以开的 JPN TAXI，白天、傍晚、夜晚和下雨。
+建筑位置、轮廓、楼层数来自 OpenStreetMap；外观、招牌、车辆由 `tools/ginza` 生成。
+
+## 在 Windows 上搭建
+
+需要：
+
+- Windows 10 22H2 或 11，内存 32 GB，显卡 8 GB 显存（RTX 或 RX 6000 以上），空余 40 GB（不含虚幻本身）
+- 虚幻引擎 5.8（Epic Games Launcher 安装）
+- Visual Studio，勾选工作负载“使用 C++ 的游戏开发”
+- Git；Python 3.11 以上可选，没有时用虚幻自带的
+
+先只检查电脑，不改任何东西：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Check
+```
+
+全部搭建并启动游戏：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unreal\build.ps1
+```
+
+分步执行用 `-Step`：`assets` 生成模型和贴图，`compile` 编译，`level` 搭建关卡，`play` 启动，`tour` 自动驾驶并截图测帧率，`package` 打包成独立程序。
+完整日志在 `unreal\logs`。
+
+## 操作
+
+| 动作 | 键盘 | PS5 手柄 |
+|---|---|---|
+| 油门 / 刹车 | W / S | R2 / L2 |
+| 转向 | A D | 左摇杆 |
+| 环视 / 向后看 | 鼠标 / V | 右摇杆 / R3 |
+| 视角（追尾、引擎盖、驾驶舱） | C | ↑ |
+| 计价器（空車 → 賃走 → 支払） | T | △ |
+| 回送 | B | CREATE |
+| 左后自动门 | G | □ |
+| 前进 / 倒车 | R，或停稳后按住刹车 | → |
+| 手刹 | 空格 | ✕ |
+| 转向灯 | Q / E | L1 / R1 |
+| 大灯 / 喇叭 | F / H | ← / L3 |
+| 白天 → 傍晚 → 夜晚 | N | 触摸板 |
+| 下雨 | K | ↓ |
+| 自动驾驶 | P | OPTIONS |
+| 放回路上 / 收起说明 / 隐藏界面 | 退格 / F1 / F2 | |
+
+开到路段尽头会淡出，再从对向车道开回来。
+
+## 目录
+
+```
+build.ps1                     检查电脑、生成、编译、搭建、启动
+TokyoTaxi/Source/.../Sim/     车辆、计价器、车流、声音、手柄协议（不依赖引擎，可单独测试）
+TokyoTaxi/Source/.../         出租车、街道运行、界面（虚幻 C++）
+TokyoTaxi/Content/Python/     自动建材质、导入模型、摆放关卡、截图
+tests/                        不装虚幻也能跑的检查
+```
+
+模型、贴图、关卡都由脚本生成，不进仓库。
+
+## 还没有的
+
+行人、乘客与接单流程、店内人员；街道以外的区域。车名与店名归各自权利人，公开发布前需要授权或改名。
+
+贴图：[Poly Haven](https://polyhaven.com/license)（CC0）。字体：Noto Sans JP、Shippori Mincho、Cormorant Garamond、Montserrat（SIL OFL 1.1）。
+地图数据 © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors（ODbL）。
