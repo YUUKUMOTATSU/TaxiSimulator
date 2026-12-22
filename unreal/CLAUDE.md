@@ -13,6 +13,8 @@ Written on Linux without the engine. What was checked there: `tests/sim_test.cpp
 
 Epic lists MSVC 14.50.35723 or later as recommended for 5.8 and 14.51 as not supported (14.51 dropped `<hash_map>`, which nvtesslib includes). `build.ps1 -Check` looks for 14.44.35211 to 14.50. Users report that UnrealBuildTool may still look for Visual Studio 2022 when only 2026 is installed; then set Source Code Editor to Visual Studio 2026 in the editor preferences.
 
+`setup.ps1` leaves two toolsets side by side: 14.50.35717 and the newest one (14.52 in December 2026). If the compile log shows that UnrealBuildTool took the newest, pin 14.50 in `BuildConfiguration.xml` (`WindowsPlatform`, `CompilerVersion`).
+
 ## Order of work
 
 1. `build.ps1 -Check`, then `-Step assets`, `-Step compile`. Fix compile errors in `Source/TokyoTaxi`.
