@@ -234,7 +234,7 @@ func _drive(sp: float, tot: float) -> float:
 		out = pedal * minf(data.force * (1.0 - 0.3 * damage), p / v)
 		# torque converter creep
 		if brake < 0.05 and not handbrake:
-			out += maxf(0.0, 1.0 - sp / 2.0) * tot * 0.32
+			out += maxf(0.0, 1.0 - sp / 2.2) * tot * 0.55
 	# engine braking
 	if throttle < 0.02 and gear == Gear.D and speed > 3.0:
 		out -= tot * 0.28
