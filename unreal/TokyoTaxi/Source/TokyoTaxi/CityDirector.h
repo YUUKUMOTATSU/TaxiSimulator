@@ -38,6 +38,7 @@ public:
 	EGinzaTime GetTime() const { return Time; }
 	double Hour() const;
 	bool IsRaining() const { return bRain; }
+	bool Touring() const { return bTour; }
 	bool LampsOn() const { return Time != EGinzaTime::Day || bRain; }
 	float Wetness() const { return Wet; }
 	float RainNow() const { return Rain; }
@@ -64,6 +65,7 @@ private:
 		USpotLightComponent* Beam = nullptr;
 		double Tyre = 0.32;
 		float TailNow = -1;
+		bool bHidden = false;                                // the camera is inside this car
 	};
 
 	void Load();
@@ -84,7 +86,7 @@ private:
 	float Rain = 0, Wet = 0;
 
 	// automatic picture tour (-GinzaTour)
-	bool bTour = false;
+	bool bTour = false, bTourShot = false;
 	int32 TourStep = -1, TourFrames = 0;
 	double TourClock = 0;
 

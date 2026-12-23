@@ -45,6 +45,9 @@ function Find-Engine {
         $Hit = (Get-Content $List -Raw | ConvertFrom-Json).InstallationList | Where-Object AppName -eq "UE_$Want" | Select-Object -First 1
         if ($Hit -and (Test-Path $Hit.InstallLocation)) { return $Hit.InstallLocation }
     }
+    # the launcher of late 2026 only lists its engines here, under their version number
+    $Dir = (Get-ItemProperty "HKCU:\SOFTWARE\Epic Games\Unreal Engine\Builds" -ErrorAction SilentlyContinue).$Want
+    if ($Dir -and (Test-Path $Dir)) { return $Dir }
     return $null
 }
 

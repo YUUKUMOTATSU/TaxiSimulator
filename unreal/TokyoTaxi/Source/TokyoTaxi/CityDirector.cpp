@@ -228,6 +228,8 @@ void ACityDirector::PlaceTraffic(double Dt)
 {
 	const bool bLamps = LampsOn();
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(GinzaTraffic), true, this);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APlayerCameraManager* View = PC ? PC->PlayerCameraManager : nullptr;
 	for (const sim::Npc& N : Traffic.Cars)
 	{
 		FRig& R = Rigs[N.Model];
@@ -252,6 +254,18 @@ void ACityDirector::PlaceTraffic(double Dt)
 			Ginza::Glow(R.Head, bLamps ? 1.f : 0.f);
 		}
 		if (R.Beam->IsVisible() != bLamps) { R.Beam->SetVisibility(bLamps); R.TailNow = -1; }
+
+		// at a red light the chase camera ends up inside the car behind: do not draw that car as long as it is
+		if (!View) continue;
+		const FVector Eye = R.Chassis->GetComponentTransform().InverseTransformPosition(View->GetCameraLocation()), Half = R.Box->GetUnscaledBoxExtent();
+		const double Edge = R.bHidden ? 45 : 30;                         // a little more to come back, so that it does not flicker
+		const bool bInside = Eye.X > -N.Rear * 100 - Edge && Eye.X < N.Front * 100 + Edge && FMath::Abs(Eye.Y) < Half.Y + Edge && Eye.Z < Half.Z * 2.5 + Edge;
+		if (bInside == R.bHidden) continue;
+		R.bHidden = bInside;
+		UE_LOG(LogGinza, Verbose, TEXT("car %d %s, camera at %s"), N.Model, bInside ? TEXT("hidden") : TEXT("shown"), *Eye.ToCompactString());
+		TArray<USceneComponent*> Parts;
+		R.Chassis->GetChildrenComponents(false, Parts);
+		for (USceneComponent* C : Parts) if (UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(C)) Mesh->SetVisibility(!bInside);
 	}
 }
 
@@ -422,13 +436,17 @@ void ACityDirector::Tour(float Dt)
 		return;
 	}
 	const double Hold = TourStep < 0 ? 12.0 : TourStep % 3 == 0 ? 11.0 : 6.0;                 // new light: give Lumen and the shaders time
-	if (TourClock < Hold) return;
-	if (TourStep >= 0)
+	if (!bTourShot && TourClock < Hold) return;
+	if (TourStep >= 0 && !bTourShot)
 	{
 		const FString Name = FString::Printf(TEXT("%s_%s"), Names[TourStep / 3], Views[TourStep % 3]);
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (Name + TEXT(".png")), true, false);
 		UE_LOG(LogGinza, Display, TEXT("tour %s: %.1f fps, %.0f km/h"), *Name, TourFrames / TourClock, Me->Kmh());
+		bTourShot = true;
+		return;
 	}
+	if (FScreenshotRequest::IsScreenshotRequested()) return;             // the picture is taken when this frame is drawn; change the view after that
+	bTourShot = false;
 	TourClock = 0;
 	TourFrames = 0;
 	if (++TourStep >= 12) return;                                        // the last picture still has to be written

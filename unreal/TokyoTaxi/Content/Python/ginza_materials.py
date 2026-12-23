@@ -96,10 +96,11 @@ return (at + dir * UV.y * len - P) * 100.0;
 """, 3, ["P", "UV", "T", "Cam", "Drift"])
 
 DROPS = (NOISE + """
-float2 g = 0.0;
+// metres on the pane, from the mesh itself: the texture coordinates of a curved windscreen are squeezed sideways, which turned drops into bars
+float2 uv = (abs(N.x) > abs(N.y) ? P.yz : P.xz) * 0.01, g = 0.0;
 for (int k = 0; k < 2; ++k)
 {
-	float2 u = UV * (55.0 + 38.0 * k) + k * 9.1, c = floor(u);
+	float2 u = uv * (55.0 + 38.0 * k) + k * 9.1, c = floor(u);
 	float a = q.H(float3(c, k + 1.5)), b = q.H(float3(c, k + 5.5)), e = q.H(float3(c, floor(T * 0.35 + a * 7.0) + k));
 	float2 d = frac(u) - 0.5 - (float2(a, b) - 0.5) * 0.5;
 	float r = 0.10 + 0.22 * e;
@@ -107,7 +108,7 @@ for (int k = 0; k < 2; ++k)
 	g += step(l, 1.0) * step(0.45, e) * d / r * sqrt(saturate(l));
 }
 return normalize(float3(g * Rain * Drops * 0.8, 1.0));
-""", 3, ["UV", "T", "Rain", "Drops"])
+""", 3, ["P", "N", "T", "Rain", "Drops"])
 
 SNIPPETS = dict(SURFACE=SURFACE, NORMAL=NORMAL, RETINT=RETINT, FILL=FILL, GLOW=GLOW, LEAF=LEAF, WIND=WIND, RAIN=RAIN, DROPS=DROPS)
 
@@ -122,7 +123,8 @@ class Graph:
         path = f"{ROOT}/{name}"
         if EAL.does_asset_exist(path):
             self.m = EAL.load_asset(path)
-            MEL.delete_all_material_expressions(self.m)
+            while MEL.get_num_material_expressions(self.m):                  # one call skips nodes: the engine deletes from the list it walks
+                MEL.delete_all_material_expressions(self.m)
         else:
             self.m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, ROOT, unreal.Material, unreal.MaterialFactoryNew())
         for k, v in props.items():
@@ -287,7 +289,9 @@ def glass(name):
     e = g.node(unreal.MaterialExpressionMultiply)
     g.link(g.color("Color"), e, "A"), g.link(g.scalar("Glow", 0), e, "B")
     g.out(e, MP.MP_EMISSIVE_COLOR)
-    g.out(g.code(DROPS, UV=(g.node(unreal.MaterialExpressionTextureCoordinate), ""), T=(g.time(), ""), Rain=(g.weather("Rain"), ""), Drops=(g.scalar("Drops", 0), "")), MP.MP_NORMAL)
+    n = g.node(unreal.MaterialExpressionTransform, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+    g.link(g.node(unreal.MaterialExpressionVertexNormalWS), n, "")
+    g.out(g.code(DROPS, P=(g.node(unreal.MaterialExpressionLocalPosition), ""), N=(n, ""), T=(g.time(), ""), Rain=(g.weather("Rain"), ""), Drops=(g.scalar("Drops", 0), "")), MP.MP_NORMAL)
     return g.done()
 
 

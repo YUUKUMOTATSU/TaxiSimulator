@@ -53,7 +53,7 @@ def pipeline():
     c.set_editor_property("use_full_precision_u_vs", True)
     c.set_editor_property("force_all_mesh_as_type", unreal.InterchangeForceMeshType.IFMT_STATIC_MESH)
     m = p.get_editor_property("mesh_pipeline")
-    m.set_editor_property("combine_static_meshes", True)
+    m.set_editor_property("combine_static_meshes_behavior", unreal.InterchangeCombineStaticMeshesBehavior.ALL)
     m.set_editor_property("collision", False)
     m.set_editor_property("generate_lightmap_u_vs", False)
     t = p.get_editor_property("material_pipeline")
@@ -112,7 +112,7 @@ def meshes(out, data, mats):
                 if bar.should_cancel():
                     raise RuntimeError("cancelled")
                 bar.enter_progress_frame(1, f"{m['mesh']} ({m['tris']:,} triangles)")
-                finish(bring(p, os.path.join(out, "meshes", m["mesh"] + ".glb"), m["mesh"], nanite(m)), m, mats)
+                finish(bring(p, os.path.join(out, "meshes", m["mesh"] + ".glb"), m["mesh"], nanite(m)), m, mats, True)
                 if i % 25 == 24:
                     log(f"{i + 1}/{len(todo)} meshes, {time.time() - t:.0f} s")
                     unreal.SystemLibrary.collect_garbage()
@@ -126,14 +126,14 @@ def nanite(m):
     return not m["glass"] and m["kind"] in ("city", "street", "props", "car")
 
 
-def finish(mesh, m, mats):
-    b = mesh.get_bounding_box()
+def finish(mesh, m, mats, fresh=False):
+    b = mesh.get_bounding_box()                                          # exact only right after the import: later it also holds the vertices of Nanite's coarse levels
     want = (m["min"][0], -m["max"][1], m["min"][2], m["max"][0], -m["min"][1], m["max"][2])
     got = (b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z)
-    if any(abs(g - w * 100) > 3 for g, w in zip(got, want)):
+    if fresh and any(abs(g - w * 100) > 3 for g, w in zip(got, want)):
         unreal.log_warning(f"[ginza] {m['mesh']}: bounds {got} differ from the source {want}")
-    slots = mesh.get_editor_property("static_materials")
-    for i, s in enumerate(slots):
+    slots = []
+    for i, s in enumerate(mesh.get_editor_property("static_materials")):   # every s is a copy: collect them and write the list back
         n = str(s.get_editor_property("material_slot_name"))
         if n not in mats:                                                # fall back to the order of the primitives
             n = m["mats"][i] if i < len(m["mats"]) else n
@@ -142,7 +142,11 @@ def finish(mesh, m, mats):
             s.set_editor_property("material_interface", mats[n])
         else:
             unreal.log_warning(f"[ginza] {m['mesh']}: no material for slot {n}")
+        slots.append(s)
     mesh.set_editor_property("static_materials", slots)
+    lost = [str(s.get_editor_property("material_slot_name")) for i, s in enumerate(slots) if mesh.get_material(i) != s.get_editor_property("material_interface")]
+    if lost:
+        raise RuntimeError(f"{m['mesh']}: materials did not stick: {lost}")
     if m["kind"] == "collision":
         mesh.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     EAL.save_loaded_asset(mesh)

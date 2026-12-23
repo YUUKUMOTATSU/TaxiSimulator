@@ -10,13 +10,15 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "TokyoTaxi", "Content", "Python", "ginza_materials.py")
-WIDTH = dict(Base=3, P=3, Tex=3, Color=3, A=3, B=3, Cam=3, Drift=3, UV=2)
+WIDTH = dict(Base=3, P=3, N=3, Tex=3, Color=3, A=3, B=3, Cam=3, Drift=3, UV=2)
 
 
 def library():
     root = os.environ.get("SLANG_DIR") or os.path.dirname(importlib.util.find_spec("slangpy").origin)
-    f = glob.glob(os.path.join(root, "**", "libslang-compiler.so*"), recursive=True) + glob.glob(os.path.join(root, "**", "slang*.dll"), recursive=True)
-    return ctypes.CDLL(sorted(f, key=len)[0])
+    f = glob.glob(os.path.join(root, "**", "libslang-compiler.so*"), recursive=True) + glob.glob(os.path.join(root, "**", "slang-compiler.dll"), recursive=True)
+    f = sorted(f, key=len)[0]
+    os.environ["PATH"] = os.path.dirname(f) + os.pathsep + os.environ.get("PATH", "")   # Windows: the compiler loads its other parts from there
+    return ctypes.CDLL(f)
 
 
 def compile_hlsl(src):

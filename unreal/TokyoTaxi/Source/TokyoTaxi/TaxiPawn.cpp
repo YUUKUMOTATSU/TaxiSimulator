@@ -209,6 +209,7 @@ uint32 ATaxiPawn::Read(sim::CarInput& In, float Dt)
 	In.HandBrake |= P.Cross;
 	LookX += P.Rx * 150 * Dt; LookY += P.Ry * 90 * Dt;
 	if (LookX != 0 || LookY != 0) IdleLook = 0; else IdleLook += Dt;
+	if (City && City->Touring()) LookX = LookY = 0;                      // a mouse that moves during the tour must not turn the pictures
 	LookYaw = FMath::Clamp(LookYaw + LookX, -160.0, 160.0);
 	LookPitch = FMath::Clamp(LookPitch + LookY, -45.0, 40.0);
 	if (IdleLook > 2.5 && FMath::Abs(Car.U) > 2) { LookYaw = FMath::FInterpTo(LookYaw, 0.0, Dt, 3.0); LookPitch = FMath::FInterpTo(LookPitch, 0.0, Dt, 3.0); }

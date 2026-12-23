@@ -2,6 +2,8 @@
 #include "CanvasItem.h"
 #include "CityDirector.h"
 #include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Styling/CoreStyle.h"
@@ -27,7 +29,8 @@ void ATaxiGameMode::StartPlay()
 void ATaxiHud::Say(const FString& Text, double X, double Y, int32 Size, const FLinearColor& Color, bool bBold)
 {
 	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", FMath::Max(6, FMath::RoundToInt32(Size * Unit)));
-	FCanvasTextItem Item(FVector2D(X * Unit, Y * Unit), FText::FromString(Text), Font, Color);
+	FCanvasTextItem Item(FVector2D(X * Unit, Y * Unit), FText::FromString(Text), GEngine->GetMediumFont(), Color);
+	Item.SlateFontInfo = Font;                                           // 5.8 draws nothing without a UFont, but takes face and size from here
 	Item.EnableShadow(FLinearColor(0, 0, 0, 0.75f));
 	Canvas->DrawItem(Item);
 }
