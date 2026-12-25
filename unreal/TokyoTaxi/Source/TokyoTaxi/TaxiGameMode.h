@@ -21,7 +21,7 @@ class ATaxiHud : public AHUD
 public:
 	virtual void DrawHUD() override;
 
-private:
+protected:
 	void Say(const FString& Text, double X, double Y, int32 Size, const FLinearColor& Color, bool bBold = false);
 	double Unit = 1;
 };

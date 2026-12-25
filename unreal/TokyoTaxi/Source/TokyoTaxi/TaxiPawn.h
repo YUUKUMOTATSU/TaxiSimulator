@@ -43,23 +43,24 @@ public:
 	bool DoorOpen() const { return DoorWant > 0.5f; }
 	bool bShowHud = true, bShowHelp = true;
 
-private:
+protected:                                                          // AExamPawn drives the same car with other controls, on another ground
 	enum EAct : uint32
 	{
 		ActView = 1, ActMeter = 2, ActDoor = 4, ActOff = 8, ActGear = 16, ActLeft = 32, ActRight = 64, ActLamps = 128, ActHorn = 256, ActBack = 512,
 		ActTime = 1024, ActRain = 2048, ActPilot = 4096, ActReset = 8192, ActHud = 16384, ActHelp = 32768,
 	};
 	void BuildCar();
-	uint32 Read(sim::CarInput& In, float Dt);
-	void Press(uint32 Edge);
-	void Drive(const sim::CarInput& In, float Dt);
+	virtual uint32 Read(sim::CarInput& In, float Dt);
+	virtual void Press(uint32 Edge);
+	virtual void Drive(const sim::CarInput& In, float Dt);
+	void PollPad(const APlayerController* PC);
 	void Place(float Dt);
 	void Ground(float Dt, bool bSnapNow);
 	void Lamps(float Dt);
 	void ShowMeter();
-	void Camera(float Dt);
+	virtual void Camera(float Dt);
 	void Teleport(double X, double Y, double Yaw);
-	double GroundZ(double X, double Y, double From) const;
+	virtual double GroundZ(double X, double Y, double From) const;
 
 	sim::Car Car;
 	sim::Meter Meter;

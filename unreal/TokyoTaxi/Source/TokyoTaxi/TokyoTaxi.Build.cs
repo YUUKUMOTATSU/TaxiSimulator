@@ -5,7 +5,7 @@ public class TokyoTaxi : ModuleRules
 	public TokyoTaxi(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "AudioMixer", "Json", "Slate", "SlateCore" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "AudioMixer", "Json", "MeshDescription", "StaticMeshDescription", "RenderCore", "Slate", "SlateCore" });
 		PrivateIncludePaths.Add(ModuleDirectory);
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{

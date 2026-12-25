@@ -7,16 +7,19 @@
   .\unreal\build.ps1                 do every step that is not done yet
   .\unreal\build.ps1 -Step level     repeat one step: assets, compile, level, play, tour, package
   .\unreal\build.ps1 -Area mihama    the same for Chiba's Mihama ward (Makuhari) instead of Ginza
+  .\unreal\build.ps1 -Area exam      the driving school: compile and play; -Step tour lets it test itself. Needs the car from Ginza
 #>
 param(
     [switch]$Check,
     [ValidateSet('', 'assets', 'compile', 'level', 'play', 'tour', 'package')][string]$Step = '',
-    [ValidateSet('ginza', 'mihama')][string]$Area = 'ginza',
+    [ValidateSet('ginza', 'mihama', 'exam')][string]$Area = 'ginza',
     [string]$Engine = '',
     [string]$Only = ''                      # mesh names, comma separated: import just these again (with -Step level)
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
+$Exam = $Area -eq 'exam'
+if ($Exam) { $Area = 'ginza' }              # the school has no level of its own: C++ builds it when the game starts; car and materials are Ginza's
 $Project = Join-Path $PSScriptRoot 'TokyoTaxi\TokyoTaxi.uproject'
 $Import = Join-Path $PSScriptRoot 'TokyoTaxi\Import'                      # fonts, textures, and what belongs to Ginza
 $Out = if ($Area -eq 'ginza') { $Import } else { Join-Path $Import $Area }
@@ -155,15 +158,25 @@ function Step-Level {
 
 function Step-Play([string[]]$Extra) {
     $Exe = Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor.exe'
-    Start-Process $Exe -ArgumentList (@("`"$Project`"", "/Game/$Level/$Level", '-game', '-windowed', '-ResX=1920', '-ResY=1080', '-log') + $Extra) -Wait
+    $Map = if ($Exam) { '/Engine/Maps/Entry?game=/Script/TokyoTaxi.ExamGameMode' } else { "/Game/$Level/$Level" }
+    Start-Process $Exe -ArgumentList (@("`"$Project`"", $Map, '-game', '-windowed', '-ResX=1920', '-ResY=1080', '-log') + $Extra) -Wait
 }
 
 function Step-Tour {
+    if ($Exam) { Step-ExamCheck; return }
     $Shots = Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Shots'
     if ($Area -ne 'ginza') { $Shots = Join-Path $Shots $Level }
     Step-Play @('-GinzaTour', '-unattended')
     Select-String -Path (Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\TokyoTaxi.log') -Pattern 'LogGinza' | ForEach-Object { Write-Host "   $($_.Line)" }
     Say "pictures: $Shots" 'Green'
+}
+
+function Step-ExamCheck {
+    Step-Play @('-ExamCheck', '-unattended')
+    $Lines = @(Select-String -Path (Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\TokyoTaxi.log') -Pattern 'exam check' | ForEach-Object Line)
+    $Lines | ForEach-Object { Write-Host "   $_" }
+    if (-not ($Lines -match 'passed') -or ($Lines -match 'FAIL')) { throw 'the exam mode did not pass its own check; see TokyoTaxi\Saved\Logs\TokyoTaxi.log' }
+    Say "pictures: $(Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Shots\Exam')" 'Green'
 }
 
 function Step-Package {

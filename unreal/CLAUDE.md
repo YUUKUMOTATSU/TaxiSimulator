@@ -14,6 +14,18 @@ First compiled, built and driven on UE 5.8.4 in December 2026. Still untried: a 
 `tools/ginza/area.py` lists them: origin, bearing of the main road, size, taxi tariff. An area is a `site.json` (made by `extract.py --area NAME`) and three modules, `NAME_street.py`, `NAME_buildings.py`, `NAME_traffic.py`; kit, facades, cars, materials and the exporter are shared. A street module may come in several `PIECES`, bring its own `collision()`, and name fixed `SIGHTS` that the tour photographs at the end.
 In Unreal every area has its own `Meshes` folder and `Content/Data/level_NAME.json`; the materials of all areas are in `/Game/Ginza/Materials`. The game reads the area from the name of the map (`Ginza::Area`).
 
+## Driving school exam (`-Area exam`)
+
+A second mode with the same car: practising the first-stage test (修了検定) on a closed course. `build.ps1 -Area exam` compiles and starts it, `-Step tour` lets it drive its own check (about a minute, pictures in `Saved/Shots/Exam`); it needs the car and materials of `ginza`.
+
+- No level asset. `AExamGameMode` runs on the engine's empty map; `AExamYard` builds ground, kerbs, slopes, lines and sky from `Content/Exam/<name>.json` when the game starts (`-ExamYard=name`).
+- `Sim/Yard.h` is that course as the wheels feel it, `Sim/Gauges.h` what an examiner would read off the car (which wheel is on which kerb and for how far, rolling back, slope), `Sim/Controls.h` hands and feet. All free of engine types; `tests/exam_test.cpp` checks them. The wheels ask `Sim::Yard`, not the mesh.
+- `Car.Manual` is what separates the modes: the selector stays where it is put, and the engine creeps against a light brake. `Car.Road` adds the push of slopes and kerbs. Both are off in the taxi.
+- Kerb states: *touch* = the tyre is against the kerb (within `KerbTouch`), *up* = lifted by `KerbUp` of the kerb's height; it stays *up* until the tyre is back on the road.
+- Tuning numbers are in `Config/DefaultExam.ini`, sizes and places in the JSON; neither needs compiling.
+- Order of work: 0 values and wheels (done) → 1 course, school car, mirrors → 2 scoring → 3 one whole test → 4 practice and replay → 5 variety. One step at a time, each with its own checks.
+- This repository is public: keep the real school's name, address and course photos out of it.
+
 ## Setting up the PC
 
 `setup.ps1` installs Git, Visual Studio 2026 with the needed parts and the Epic Games Launcher through winget, then clones the project; every part is skipped when present. `.github/workflows/windows.yml` runs it on real Windows. Unreal itself has to be installed by the owner from the launcher (Epic account). `build.ps1 -Step assets` works before Unreal is there.

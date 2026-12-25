@@ -152,11 +152,28 @@ void ATaxiPawn::Tick(float DtIn)
 	if (bPad) Pad.Feel(GetWorld()->GetRealTimeSeconds(), FMath::Min(1.f, Bump), Car.Slipping ? 0.35f : FMath::Min(0.12f, (float)FMath::Abs(Car.U) * 0.003f), Bar, 0.35f);
 }
 
+void ATaxiPawn::PollPad(const APlayerController* PC)
+{
+	bPad = Pad.Poll(GetWorld()->GetRealTimeSeconds(), PadNow);
+	if (bPad || !PC) return;
+	PadNow = sim::Pad();                                                 // any XInput pad
+	const auto Axis = [PC](FKey K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < 0.1f ? 0.f : V; };
+	PadNow.Lx = Axis(EKeys::Gamepad_LeftX); PadNow.Rx = Axis(EKeys::Gamepad_RightX); PadNow.Ry = Axis(EKeys::Gamepad_RightY);
+	PadNow.L2 = Axis(EKeys::Gamepad_LeftTriggerAxis); PadNow.R2 = Axis(EKeys::Gamepad_RightTriggerAxis);
+	PadNow.Cross = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom); PadNow.Circle = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Right);
+	PadNow.Square = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left); PadNow.Triangle = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Top);
+	PadNow.L1 = PC->IsInputKeyDown(EKeys::Gamepad_LeftShoulder); PadNow.R1 = PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder);
+	PadNow.L3 = PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick); PadNow.R3 = PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick);
+	PadNow.Up = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Up); PadNow.Down = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Down);
+	PadNow.Left = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Left); PadNow.Right = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Right);
+	PadNow.Create = PC->IsInputKeyDown(EKeys::Gamepad_Special_Left); PadNow.Options = PC->IsInputKeyDown(EKeys::Gamepad_Special_Right);
+}
+
 uint32 ATaxiPawn::Read(sim::CarInput& In, float Dt)
 {
 	uint32 A = 0;
 	const APlayerController* PC = GetController<APlayerController>();
-	bPad = Pad.Poll(GetWorld()->GetRealTimeSeconds(), PadNow);
+	PollPad(PC);
 	double LookX = 0, LookY = 0;
 	if (PC)
 	{
@@ -175,20 +192,6 @@ uint32 ATaxiPawn::Read(sim::CarInput& In, float Dt)
 		float Mx = 0, My = 0;
 		PC->GetInputMouseDelta(Mx, My);
 		LookX = Mx * 1.6; LookY = My * 1.6;
-		if (!bPad)                                                       // any XInput pad
-		{
-			PadNow = sim::Pad();
-			const auto Axis = [PC](FKey K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < 0.1f ? 0.f : V; };
-			PadNow.Lx = Axis(EKeys::Gamepad_LeftX); PadNow.Rx = Axis(EKeys::Gamepad_RightX); PadNow.Ry = Axis(EKeys::Gamepad_RightY);
-			PadNow.L2 = Axis(EKeys::Gamepad_LeftTriggerAxis); PadNow.R2 = Axis(EKeys::Gamepad_RightTriggerAxis);
-			PadNow.Cross = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom); PadNow.Circle = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Right);
-			PadNow.Square = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left); PadNow.Triangle = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Top);
-			PadNow.L1 = PC->IsInputKeyDown(EKeys::Gamepad_LeftShoulder); PadNow.R1 = PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder);
-			PadNow.L3 = PC->IsInputKeyDown(EKeys::Gamepad_LeftThumbstick); PadNow.R3 = PC->IsInputKeyDown(EKeys::Gamepad_RightThumbstick);
-			PadNow.Up = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Up); PadNow.Down = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Down);
-			PadNow.Left = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Left); PadNow.Right = PC->IsInputKeyDown(EKeys::Gamepad_DPad_Right);
-			PadNow.Create = PC->IsInputKeyDown(EKeys::Gamepad_Special_Left); PadNow.Options = PC->IsInputKeyDown(EKeys::Gamepad_Special_Right);
-		}
 	}
 	const sim::Pad& P = PadNow;
 	const FButton Buttons[] = {{P.Up, ActView}, {P.Triangle, ActMeter}, {P.Square, ActDoor}, {P.Create, ActOff}, {P.Right, ActGear}, {P.L1, ActLeft}, {P.R1, ActRight}, {P.Left, ActLamps},

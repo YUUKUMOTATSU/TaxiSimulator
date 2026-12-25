@@ -25,7 +25,17 @@ struct CarInput
 	bool HandBrake = false, Keys = false;       // Keys: digital steering, smoothed and limited with speed
 };
 
-enum class Gear { P, R, D };
+enum class Gear { P, R, N, D };
+
+// What one wheel stands on. Lift is the part of the height that comes from a kerb, in metres.
+struct Tread
+{
+	double Z = 0, Lift = 0;                                 // Z includes Lift
+	double Gap = 1e9;                                       // from the tyre to the nearest kerb; below 0: it touches or is up
+	int Kerb = -1;                                          // which kerb that is
+	double High = 0;                                        // and how high it stands
+};
+struct Ground { virtual ~Ground() = default; virtual Tread Under(double X, double Y, double Yaw) const = 0; };
 
 struct Car
 {
@@ -39,14 +49,51 @@ struct Car
 	bool Braking = false, Slipping = false;
 	Gear G = Gear::P;
 	double Hold = 0;
+	bool Manual = false;                                    // the driver moves the selector, and the engine creeps against a light brake
+	const Ground* Road = nullptr;                           // slopes and kerbs that push the car; null: flat
 
 	double Kmh() const { return U * 3.6; }
 	double Speed() const { return std::hypot(U, V); }
 	double WheelTurn() const { return Steer * S.SteerRatio; }
 
+	// Where a wheel (front left, front right, rear left, rear right) is once the car has rolled Ds further along its path. Returns how far the wheel itself goes per metre.
+	double WheelAt(int I, double Ds, double& Wx, double& Wy, double& Wa) const
+	{
+		const double Bend = std::tan(Steer) / S.WheelBase, Rear = S.WheelBase - S.Front;
+		const double Lx = I < 2 ? S.Front : -Rear, Ly = (I % 2 ? -0.5 : 0.5) * S.Track;
+		const double Tx = 1 - Bend * Ly, Ty = Bend * (Rear + Lx), Px = Lx + Tx * Ds, Py = Ly + Ty * Ds, C = std::cos(Yaw), N = std::sin(Yaw);
+		Wx = X + Px * C - Py * N; Wy = Y + Px * N + Py * C;
+		Wa = Yaw + Bend * Ds + (I < 2 ? Steer : 0);
+		return std::hypot(Tx, Ty);
+	}
+	Tread Under(int I, double Ds = 0) const
+	{
+		double Wx, Wy, Wa;
+		WheelAt(I, Ds, Wx, Wy, Wa);
+		return Road ? Road->Under(Wx, Wy, Wa) : Tread();
+	}
+	// Push of slopes and kerbs along the path, N: every wheel lifts its share of the weight.
+	double Downhill() const
+	{
+		if (!Road) return 0;
+		const double E = 0.002;
+		double F = 0;
+		for (int I = 0; I < 4; ++I)
+		{
+			const Tread P = Under(I, E), Q = Under(I, -E);
+			const double Flat = (P.Z - P.Lift - Q.Z + Q.Lift) / (2 * E);
+			double Kerb = (P.Lift - Q.Lift) / (2 * E);
+			// the tyre swallows the blow on the way up, and off the kerb the wheel sinks slowly instead of pushing the car away
+			Kerb *= Kerb * U < 0 ? Clamp((0.2 - std::abs(U)) / 0.1, 0, 1) : 1 + 2 * std::min(std::abs(U), 1.0);
+			F -= S.Mass * 9.81 * (I < 2 ? S.WheelBase - S.Front : S.Front) / S.WheelBase / 2 * (Flat + Kerb);
+		}
+		return F;
+	}
+
 	// Automatic selector: pressing the brake at rest for a moment engages reverse, the throttle engages drive.
 	void Select(double& Thr, double& Brk, double Dt)
 	{
+		if (Manual) return;
 		const bool Rest = std::abs(U) < 0.25;
 		if (G == Gear::P && Thr > 0.05) G = Gear::D;
 		if (G == Gear::D && Rest && Brk > 0.3 && Thr < 0.05) { Hold += Dt; if (Hold > 0.55) { G = Gear::R; Hold = 0; } }
@@ -76,22 +123,23 @@ struct Car
 		// longitudinal force
 		const double Dir = G == Gear::R ? -1 : 1;
 		double F = 0;
-		if (G != Gear::P)
+		if (G == Gear::R || G == Gear::D)
 		{
 			const double Lam = G == Gear::R ? 0.45 : 1.0;
 			F = Dir * Thr * Lam * std::min(S.Traction, S.Power / std::max(Sp, 1.0));
-			if (Thr < 0.02 && Brk < 0.02) F += Dir * S.Creep * Clamp((1.7 - U * Dir) / 1.7, 0, 1);
+			if (Thr < 0.02 && (Manual || Brk < 0.02)) F += Dir * S.Creep * Clamp((1.7 - U * Dir) / 1.7, 0, 1);
 			if (Thr < 0.02) F -= U * 22.0 + (Sp > 2 ? (U > 0 ? 1 : -1) * 170.0 : 0);        // regeneration when coasting
 		}
 		if (G == Gear::R && U < -7.5) F = std::max(F, 0.0);
 		Pull = Clamp(F / S.Traction, -1, 1);
+		F += Downhill();
 		const double Mu = 0.95 * Grip, Gv = 9.81, W = S.Mass * Gv;
 		double Bf = Brk * Mu * W * 0.98 + (In.HandBrake || G == Gear::P ? 0.33 * Mu * W : 0);
 		Braking = Brk > 0.02;
 		Bf += S.Rolling * W + 0.5 * 1.2 * S.DragArea * U * U;
 		double Fx = F;
-		const double Stop = std::abs(U) * S.Mass / Dt + (U > 0 ? -F : F);                    // brakes can hold, never push
-		if (Sp < 1e-4 && std::abs(F) <= Bf) Fx = 0;
+		const double Stop = std::abs(U) * S.Mass / Dt + (U > 0 ? F : -F);                    // brakes can hold, never push
+		if (Sp < 1e-4 && std::abs(F) <= Bf) Fx = U = 0;
 		else if (Sp < 1e-4) Fx = F - (F > 0 ? 1 : -1) * Bf;
 		else Fx = F - (U > 0 ? 1 : -1) * std::min(Bf, std::max(Stop, 0.0));
 

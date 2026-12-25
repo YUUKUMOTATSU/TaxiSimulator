@@ -71,11 +71,34 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area mihama
 
 开到路段尽头会淡出，再从对向车道开回来。
 
+## 驾校考试模式
+
+用同一辆车练第一阶段的技能考试（修了検定）。目前是第 0 步：一块验证场地，能试蠕行、坡道后溜和车轮压路缘，屏幕上实时显示速度、挡位、踏板、坡度、后溜距离和每个车轮的状态。要先搭好银座，因为车和材质用的是同一套。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
+```
+
+加 `-Step tour` 会自动跑一遍检查并截图，结果在 `Saved\Shots\Exam`。
+
+| 动作 | 手柄 | 键盘 |
+|---|---|---|
+| 方向 / 保持角度 | 左摇杆 / 按住左摇杆 | A D / Shift |
+| 油门 / 刹车 / 轻刹车 | RT / LT / 轻按 LT | W / S / X |
+| 换挡 P R N D | 十字键上下 | 1 2 3 4 |
+| 手刹 | A | 空格 |
+| 转向灯 | LB / RB | Q / E |
+| 转头 | 右摇杆 | 鼠标 |
+| 视角（驾驶座、车后、引擎盖、俯视） | 返回键 | C |
+| 换场地 / 重来 | 菜单键 | T / 退格 |
+
+场地尺寸在 `TokyoTaxi/Content/Exam/*.json`，手感数值在 `TokyoTaxi/Config/DefaultExam.ini`，改完重新启动就生效。
+
 ## 目录
 
 ```
 build.ps1                     检查电脑、生成、编译、搭建、启动
-TokyoTaxi/Source/.../Sim/     车辆、计价器、车流、声音、手柄协议（不依赖引擎，可单独测试）
+TokyoTaxi/Source/.../Sim/     车辆、计价器、车流、声音、手柄协议、考试场地与逐轮判断（不依赖引擎，可单独测试）
 TokyoTaxi/Source/.../         出租车、街道运行、界面（虚幻 C++）
 TokyoTaxi/Content/Python/     自动建材质、导入模型、摆放关卡、截图
 tests/                        不装虚幻也能跑的检查
