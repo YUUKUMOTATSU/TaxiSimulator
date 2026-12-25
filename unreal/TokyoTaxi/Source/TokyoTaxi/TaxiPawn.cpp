@@ -85,7 +85,7 @@ void ATaxiPawn::BuildCar()
 	AmberRight = Ginza::Lamp(Glass, TEXT("amber_lens_r"));
 	Andon = Ginza::Lamp(Sign, TEXT("sign_white_soft"));
 
-	for (int32 I = 0; I < 10; ++I) DigitMesh.Add(Ginza::LoadMesh(FString::Printf(TEXT("digit_%d"), I)));
+	for (int32 I = 0; I < 10; ++I) DigitMesh.Add(Ginza::LoadMesh(this, FString::Printf(TEXT("digit_%d"), I)));
 	for (int32 I = 0; I < 5; ++I)                                        // I counts from the right; the driver's right is +Y
 	{
 		Digits[I] = Ginza::AddMesh(this, Chassis, TEXT("digit_0"), Ginza::Pos(0.7835, 0.05, 1.03) + FVector(0, 4.4 - 2.2 * I, 0));
@@ -128,6 +128,7 @@ void ATaxiPawn::Tick(float DtIn)
 	Super::Tick(DtIn);
 	const float Dt = FMath::Min(DtIn, 1.f / 15);
 	if (!City) City = ACityDirector::Get(GetWorld());
+	if (City) Meter.T = City->Tariff;
 	sim::CarInput In;
 	const uint32 Now = Read(In, DtIn);
 	Press(Now & ~Held);

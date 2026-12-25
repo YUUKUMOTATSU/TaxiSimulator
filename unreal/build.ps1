@@ -1,22 +1,26 @@
 <#
 .SYNOPSIS
-  Checks this PC and builds the Ginza level: generates the meshes, compiles the C++ module, fills the Unreal project.
+  Checks this PC and builds one level (Ginza, or Mihama with -Area mihama): generates the meshes, compiles the C++ module, fills the Unreal project.
 
 .EXAMPLE
   .\unreal\build.ps1 -Check          only look at the PC, change nothing
   .\unreal\build.ps1                 do every step that is not done yet
   .\unreal\build.ps1 -Step level     repeat one step: assets, compile, level, play, tour, package
+  .\unreal\build.ps1 -Area mihama    the same for Chiba's Mihama ward (Makuhari) instead of Ginza
 #>
 param(
     [switch]$Check,
     [ValidateSet('', 'assets', 'compile', 'level', 'play', 'tour', 'package')][string]$Step = '',
+    [ValidateSet('ginza', 'mihama')][string]$Area = 'ginza',
     [string]$Engine = '',
     [string]$Only = ''                      # mesh names, comma separated: import just these again (with -Step level)
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
 $Project = Join-Path $PSScriptRoot 'TokyoTaxi\TokyoTaxi.uproject'
-$Import = Join-Path $PSScriptRoot 'TokyoTaxi\Import'
+$Import = Join-Path $PSScriptRoot 'TokyoTaxi\Import'                      # fonts, textures, and what belongs to Ginza
+$Out = if ($Area -eq 'ginza') { $Import } else { Join-Path $Import $Area }
+$Level = @{ ginza = 'Ginza'; mihama = 'Mihama' }[$Area]
 $Venv = Join-Path $PSScriptRoot '.venv'
 $Py = Join-Path $Venv 'Scripts\python.exe'
 $Logs = Join-Path $PSScriptRoot 'logs'
@@ -133,7 +137,7 @@ function Step-Assets {
     $env:GINZA_FONTS = Join-Path $Import 'fonts'
     Run 'fonts' $Py @((Join-Path $Root 'tools\ginza\fetch.py'), '--fonts', $env:GINZA_FONTS)
     try { Run 'textures' $Py @((Join-Path $Root 'tools\ginza\fetch.py'), '--textures', (Join-Path $Import 'textures')) } catch { Write-Warning "$_ (going on with plain colours where a photo is missing)" }
-    Run 'meshes' $Py @((Join-Path $Root 'tools\ginza\export.py'), '--out', $Import)
+    Run 'meshes' $Py @((Join-Path $Root 'tools\ginza\export.py'), '--out', $Out, '--area', $Area)
 }
 
 function Step-Compile {
@@ -141,7 +145,7 @@ function Step-Compile {
 }
 
 function Step-Level {
-    $env:GINZA_OUT = $Import
+    $env:GINZA_OUT = $Out
     $env:GINZA_ONLY = $Only
     $Script = (Join-Path $PSScriptRoot 'TokyoTaxi\Content\Python\build_level.py') -replace '\\', '/'
     # the full editor rather than a commandlet: Nanite and material building need the renderer
@@ -151,11 +155,12 @@ function Step-Level {
 
 function Step-Play([string[]]$Extra) {
     $Exe = Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor.exe'
-    Start-Process $Exe -ArgumentList (@("`"$Project`"", '/Game/Ginza/Ginza', '-game', '-windowed', '-ResX=1920', '-ResY=1080', '-log') + $Extra) -Wait
+    Start-Process $Exe -ArgumentList (@("`"$Project`"", "/Game/$Level/$Level", '-game', '-windowed', '-ResX=1920', '-ResY=1080', '-log') + $Extra) -Wait
 }
 
 function Step-Tour {
     $Shots = Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Shots'
+    if ($Area -ne 'ginza') { $Shots = Join-Path $Shots $Level }
     Step-Play @('-GinzaTour', '-unattended')
     Select-String -Path (Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\TokyoTaxi.log') -Pattern 'LogGinza' | ForEach-Object { Write-Host "   $($_.Line)" }
     Say "pictures: $Shots" 'Green'
@@ -177,9 +182,9 @@ switch ($Step) {
     'tour' { Step-Tour }
     'package' { Step-Package }
     default {
-        if (-not (Test-Path (Join-Path $Import 'level.json'))) { Step-Assets }
+        if (-not (Test-Path (Join-Path $Out 'level.json'))) { Step-Assets }
         Step-Compile
-        if (-not (Test-Path (Join-Path $PSScriptRoot 'TokyoTaxi\Content\Ginza\Ginza.umap'))) { Step-Level }
+        if (-not (Test-Path (Join-Path $PSScriptRoot "TokyoTaxi\Content\$Level\$Level.umap"))) { Step-Level }
         Step-Play @()
     }
 }

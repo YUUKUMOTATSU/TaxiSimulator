@@ -1,9 +1,18 @@
 # Unreal slice: notes for whoever continues on Windows
 
-Goal: one short stretch of Ginza that looks real, with one JPN TAXI, by day and on a rainy night. Widen the area only after the owner is happy with this one.
+Goal: a few short stretches of the Tokyo area that look real, with one JPN TAXI, by day and on a rainy night. The owner was happy with Ginza and asked for Chiba's Mihama ward next.
 
-Written on Linux without the engine. What was checked there: `tests/sim_test.cpp` passes; the editor scripts type-check against the UE 5.6 Python stub; the material HLSL compiles; the exported glTF files validate.
-**Never yet done: compiling the C++ against real UE headers, running `build_level.py`, looking at the result in Unreal, trying a real DualSense.** Expect to fix API differences first.
+First compiled, built and driven on UE 5.8.4 in December 2026. Still untried: a real DualSense, packaging.
+
+## Areas
+
+| `-Area` | Level | What | Code |
+|---|---|---|---|
+| `ginza` (default) | `/Game/Ginza/Ginza` | Chuo-dori around the 4-chome crossing | `tools/ginza` |
+| `mihama` | `/Game/Mihama/Mihama` | Makuhari: Kokusai-odori from the convention centre past Kaihin-Makuhari Station to the business towers | `tools/mihama` |
+
+`tools/ginza/area.py` lists them: origin, bearing of the main road, size, taxi tariff. An area is a `site.json` (made by `extract.py --area NAME`) and three modules, `NAME_street.py`, `NAME_buildings.py`, `NAME_traffic.py`; kit, facades, cars, materials and the exporter are shared. A street module may come in several `PIECES`, bring its own `collision()`, and name fixed `SIGHTS` that the tour photographs at the end.
+In Unreal every area has its own `Meshes` folder and `Content/Data/level_NAME.json`; the materials of all areas are in `/Game/Ginza/Materials`. The game reads the area from the name of the map (`Ginza::Area`).
 
 ## Setting up the PC
 
@@ -17,21 +26,25 @@ Epic lists MSVC 14.50.35723 or later as recommended for 5.8 and 14.51 as not sup
 
 ## Order of work
 
-1. `build.ps1 -Check`, then `-Step assets`, `-Step compile`. Fix compile errors in `Source/TokyoTaxi`.
+Add `-Area mihama` to any step for that area.
+
+1. `build.ps1 -Check`, then `-Step assets`, `-Step compile`.
 2. `-Step level`. The log prints `[ginza]` lines; a warning "bounds differ" means the import axes are wrong (see `orientation()`).
-3. `-Step tour` drives by itself and saves 12 pictures to `TokyoTaxi/Saved/Shots`, with frame rates in the log. Look at every picture.
+3. `-Step tour` drives by itself and saves 12 pictures, then one of each `SIGHTS` view, to `TokyoTaxi/Saved/Shots` (`Shots/Mihama`), with frame rates in the log. Look at every picture.
 4. Tune, in this order: exposure limits and sun (`Moods` in `CityDirector.cpp`), light panel power (`tools/ginza/materials.py`), wet road (`SURFACE`, `NORMAL` in `ginza_materials.py`), glass.
 
-After a change to `ginza_materials.py` or `build_level.py` run `-Step level`; meshes that exist are kept. `-Only name,name` re-imports single meshes after `-Step assets`.
+After a change to `ginza_materials.py` or `build_level.py` run `-Step level`; meshes whose content did not change are kept. `-Only name,name` re-imports single meshes after `-Step assets`.
 
 ## Conventions
 
-- Slice frame: metres, origin at the centre of the Ginza 4-chome crossing, x along Chuo-dori to the north-east (40.91° east of north), y left, z up. Drive on the left. Unreal: `X = 100x, Y = -100y, Z = 100z`, yaw negated (`GinzaUnits.h`, `pos()` and `yaw()` in `build_level.py`).
+- Slice frame: metres, origin at a crossing, x along the main road (Ginza: 4-chome, Chuo-dori to the north-east, 40.91° east of north; Mihama: 41.37°), y left, z up. Drive on the left. Unreal: `X = 100x, Y = -100y, Z = 100z`, yaw negated (`GinzaUnits.h`, `pos()` and `yaw()` in `build_level.py`).
+- A lane is a polyline (`X0,Y0`, `Via`, `X1,Y1`); ask `Yaw(S)` for its heading at a distance. A signal phase is a letter for the direction and, where an area has several crossings, a digit for the crossing, whose clock is shifted by `Signals::Offset`.
+- Props with 100 copies or more are placed as instances (`AGinzaInstances`), one actor per 120 m square; everything else is an actor of its own.
 - `Sim/*.h` stay free of engine types, in metres and radians, so that `tests/sim_test.cpp` can run anywhere.
 - Material slots carry the names from `tools/ginza/materials.py`; the instance is `MI_<name>`. Lamps change through the `Glow` parameter of a dynamic instance (`Ginza::Lamp`, `Ginza::Glow`).
 - Emission is in cd/m², lights in lumens, exposure in EV100.
 - The pawn moves its box by sweep; there is no Chaos vehicle. Wheels find the road through `ECC_Visibility` against `col_ground`.
-- Everything under `Content/Ginza`, `Content/Data`, `Import` is generated. Change the generator, not the asset.
+- Everything under `Content/Ginza`, `Content/Mihama`, `Content/Data`, `Import` is generated. Change the generator, not the asset.
 
 ## Speed
 

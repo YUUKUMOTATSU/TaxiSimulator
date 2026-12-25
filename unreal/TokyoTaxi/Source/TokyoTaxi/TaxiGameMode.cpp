@@ -63,7 +63,7 @@ void ATaxiHud::DrawHUD()
 	if (Me->HasPilot()) Say(TEXT("自动驾驶"), W - 200, H - 50, 12, Green);
 
 	static const TCHAR* Times[] = {TEXT("下午 14:00"), TEXT("傍晚 16:27"), TEXT("晚上 20:30")};
-	if (City) Say(FString::Printf(TEXT("银座中央通 · %s · %s"), Times[(int32)City->GetTime()], City->IsRaining() ? TEXT("雨") : TEXT("晴")), 34, 26, 15, White);
+	if (City) Say(FString::Printf(TEXT("%s · %s · %s"), *City->GetTitle(), Times[(int32)City->GetTime()], City->IsRaining() ? TEXT("雨") : TEXT("晴")), 34, 26, 15, White);
 	if (!Me->bShowHelp) return;
 	static const TCHAR* Help[] =
 	{

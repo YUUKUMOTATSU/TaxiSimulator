@@ -15,9 +15,9 @@ def S(color, rough=0.6, metal=0.0, tex=None, scale=1.0, dirt=0.25, bump=0.3, tin
                 tint=tint, coat=coat)
 
 
-def L(color, power, day=1.0):
-    """Light-emitting surface; power in cd/m2 at night."""
-    return dict(kind="light", color=srgb(color), power=power, day=day)
+def L(color, power, day=1.0, base=None, rough=None):
+    """Light-emitting surface; power in cd/m2 at night. base: how light it looks when it only reflects (0.75 when left out); rough: 0.35 when left out."""
+    return dict(kind="light", color=srgb(color), power=power, day=day, **{k: v for k, v in (("base", base), ("rough", rough)) if v is not None})
 
 
 def G(color="#ffffff", rough=0.0, alpha=0.08):
@@ -113,4 +113,20 @@ MAT = {
     "scr_meter": L("#ff4a20", 60), "scr_nav": L("#3b6ea8", 90), "scr_cluster": L("#9fc4ff", 50), "scr_ad": L("#d8e6ff", 90), "scr_sign": L("#ff3018", 700), "mirror": S("#e8ebec", .02, 1.0, dirt=0, bump=0),
     "seat": S("#8d8b87", .8, dirt=.05), "seat_cover": S("#ecebe6", .85, dirt=.03), "dash": S("#232427", .6, dirt=.05), "tyre": S("#151516", .82, dirt=.35, bump=.4),
     "wheel_silver": S("#a4a8ab", .28, .9, dirt=.15, bump=.02), "plate_green": S("#1c6a3f", .45, dirt=.1, bump=0), "plate_text": S("#f1f3ee", .5, dirt=.05, bump=0),
+    # Makuhari: paving, planting, big-building fronts, railway
+    "pave_walk": S("#a89f92", .74, tex="floor_pavement", scale=2.0, tint=.8, dirt=.4, bump=.9), "pave_brick": S("#8a6f60", .76, tex="pavement_06", scale=1.8, tint=.8, dirt=.4, bump=.9),
+    "pave_plaza": S("#b7b2a6", .62, tex="grey_tiles", scale=2.2, tint=.9, dirt=.35, bump=.6), "pave_deck": S("#9c9a94", .7, tex="floor_pavement", scale=2.0, tint=.9, dirt=.35, bump=.6),
+    "pave_yard": S("#8f8c85", .82, tex="concrete_wall_008", scale=2.7, tint=.85, dirt=.5), "grass": S("#5f6d38", .95, tex="leafy_grass", scale=2.0, tint=.55, dirt=.4, bump=.9),
+    "water": S("#16282b", .05, dirt=0, bump=.02), "ballast": S("#77716a", .95, dirt=.5, bump=.5), "sand": S("#b9a986", .95, dirt=.2),
+    "panel_black": S("#1a1b1e", .42, dirt=.12, bump=.05), "panel_red": S("#b01622", .35, dirt=.1, bump=.05), "panel_brown": S("#3d3533", .5, dirt=.15, bump=.05),
+    "panel_sand": S("#cfc3ae", .55, dirt=.25, bump=.05), "panel_pink": S("#d3c4b8", .6, dirt=.3, bump=.05), "panel_silver": S("#c4c9cc", .42, .55, dirt=.2, bump=.05), "panel_blue": S("#3f86c4", .42, dirt=.2, bump=.05),
+    "stone_brown": S("#8c7a68", .6, tex="asphalt_floor", scale=2.3, tint=.92, dirt=.3), "train_silver": S("#b9bdc0", .3, .9, dirt=.15, bump=.03), "train_red": S("#a3123f", .35, dirt=.1, bump=.02),
+    "glass_sky": G("#86a9bb", alpha=.5), "glass_teal": G("#5f8f92", alpha=.55), "glass_ink": G("#41586a", alpha=.6),
+    "leaf_dark": dict(kind="leaf", color=srgb("#2c4720"), color2=srgb("#526b2c"), rough=.42), "leaf_gold": dict(kind="leaf", color=srgb("#b98a24"), color2=srgb("#8a8b34"), rough=.5),
+    "palm": dict(kind="leaf", color=srgb("#4c6a2c"), color2=srgb("#7c8540"), rough=.5), "palm_dry": dict(kind="leaf", color=srgb("#8a7350"), color2=srgb("#6f5b3d"), rough=.8),
+    "hedge_core": S("#1c2b14", .95, dirt=.1),
+    # lit rooms seen from the street: at night walls and ceilings shine by themselves, because the lamps in them are too small to light them from afar
+    "glow_wall": L("#e9dcc6", 60, 0.0), "glow_ceiling": L("#f3efe6", 105, 0.0), "glow_warm": L("#ffd7a6", 70, 0.0), "guide_blue": L("#0c3a8c", 240, .1, rough=.85),
+    # whole windows with light behind them: dark by day
+    "win_on": L("#fff1dc", 420, 0.0, .06), "win_warm": L("#ffd3a0", 320, 0.0, .06), "win_dim": L("#ffd9ae", 90, 0.0, .06), "win_train": L("#f2f6ff", 700, 0.0, .05),
 }

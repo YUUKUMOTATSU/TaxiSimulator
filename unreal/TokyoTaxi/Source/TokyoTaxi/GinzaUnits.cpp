@@ -1,16 +1,25 @@
 #include "GinzaUnits.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
 
 DEFINE_LOG_CATEGORY(LogGinza);
 
 namespace Ginza
 {
-UStaticMesh* LoadMesh(const FString& Name)
+FString Area(const UObject* Context)
 {
-	const FString Path = FString::Printf(TEXT("/Game/Ginza/Meshes/%s.%s"), *Name, *Name);
+	const UWorld* World = Context ? Context->GetWorld() : nullptr;
+	const FString Map = World ? UWorld::RemovePIEPrefix(FPackageName::GetShortName(World->GetOutermost()->GetName())) : FString();
+	return FPackageName::DoesPackageExist(FString::Printf(TEXT("/Game/%s/%s"), *Map, *Map)) ? Map : FString(TEXT("Ginza"));
+}
+
+UStaticMesh* LoadMesh(const UObject* Context, const FString& Name)
+{
+	const FString Path = FString::Printf(TEXT("/Game/%s/Meshes/%s.%s"), *Area(Context), *Name, *Name);
 	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Mesh) UE_LOG(LogGinza, Warning, TEXT("missing mesh %s - run unreal/build.ps1"), *Path);
 	return Mesh;
@@ -18,7 +27,7 @@ UStaticMesh* LoadMesh(const FString& Name)
 
 UStaticMeshComponent* AddMesh(AActor* Owner, USceneComponent* Parent, const FString& Name, const FVector& At, const FRotator& Rot)
 {
-	UStaticMesh* Mesh = LoadMesh(Name);
+	UStaticMesh* Mesh = LoadMesh(Owner, Name);
 	if (!Mesh) return nullptr;
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner);
 	C->SetMobility(EComponentMobility::Movable);

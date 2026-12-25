@@ -9,6 +9,8 @@ import re
 import subprocess
 import sys
 
+# in the engine (5.8) or in this project's own module, but not in the stub, which stops at 5.6
+NEWER = {"combine_static_meshes_behavior", "InterchangeCombineStaticMeshesBehavior", "shape_preservation", "NaniteShapePreservation", "GinzaInstances"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "TokyoTaxi", "Content", "Python")
 
@@ -64,6 +66,7 @@ def main():
     for d in json.loads(r.stdout)["generalDiagnostics"]:
         if d["severity"] == "error" and not soft.search(d["message"]):
             bad.append(f"{os.path.basename(d['file'])}:{d['range']['start']['line'] + 1} {d['message']}")
+    bad = [b for b in bad if not NEWER & set(re.findall(r"\w+", b))]
     print(*bad, sep="\n")
     print(len(bad), "problems")
     return bool(bad)

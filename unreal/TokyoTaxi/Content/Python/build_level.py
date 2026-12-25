@@ -1,9 +1,10 @@
-"""Turns the output of tools/ginza/export.py into /Game/Ginza/Ginza.
+"""Turns the output of tools/ginza/export.py into /Game/Ginza/Ginza, or into the level of another area (/Game/Mihama/Mihama).
 
 Run by unreal/build.ps1 (UnrealEditor-Cmd ... -run=pythonscript) or from the editor's Python console:
     import build_level; build_level.main()
 Environment: GINZA_OUT = folder with meshes/, level.json, materials.json (default <project>/Import).
              GINZA_ONLY = comma separated mesh names to re-import; everything else is kept.
+Meshes whose content changed since their last import are imported again (GINZA_OUT/imported.json).
 """
 import json
 import math
@@ -15,9 +16,8 @@ import unreal
 
 import ginza_materials
 
-MESH = "/Game/Ginza/Meshes"
-TEMP = "/Game/Ginza/_in"
-LEVEL = "/Game/Ginza/Ginza"
+NAME, MESH, TEMP, LEVEL = "Ginza", "/Game/Ginza/Meshes", "/Game/Ginza/_in", "/Game/Ginza/Ginza"      # set again by main() for other areas
+LEAVES = ("leaf", "palm", "hedge")
 EAL = unreal.EditorAssetLibrary
 
 
@@ -40,7 +40,7 @@ def yaw(deg):
 
 # ------------------------------------------------------------------- meshes
 def pipeline():
-    path = "/Game/Ginza/_in/Pipeline"
+    path = f"{TEMP}/Pipeline"
     if EAL.does_asset_exist(path):
         EAL.delete_asset(path)
     p = EAL.duplicate_asset("/Interchange/Pipelines/DefaultAssetsPipeline", path)
@@ -101,7 +101,16 @@ def orientation(p, out):
 
 def meshes(out, data, mats):
     only = {x for x in os.environ.get("GINZA_ONLY", "").split(",") if x}
-    todo = [m for m in data["meshes"] if m["mesh"] != "probe" and (m["mesh"] in only if only else not EAL.does_asset_exist(f"{MESH}/{m['mesh']}"))]
+    book, done = os.path.join(out, "imported.json"), {}
+    if os.path.exists(book):
+        done = json.load(open(book))
+
+    def old(m):
+        return not EAL.does_asset_exist(f"{MESH}/{m['mesh']}") or done.get(m["mesh"], m.get("hash")) != m.get("hash")
+    todo = [m for m in data["meshes"] if m["mesh"] != "probe" and (m["mesh"] in only if only else old(m))]
+    for m in data["meshes"]:
+        if m not in todo and m["mesh"] != "probe" and not only:
+            done[m["mesh"]] = m.get("hash")
     if todo:
         p = pipeline()
         orientation(p, out)
@@ -113,10 +122,19 @@ def meshes(out, data, mats):
                     raise RuntimeError("cancelled")
                 bar.enter_progress_frame(1, f"{m['mesh']} ({m['tris']:,} triangles)")
                 finish(bring(p, os.path.join(out, "meshes", m["mesh"] + ".glb"), m["mesh"], nanite(m)), m, mats, True)
+                done[m["mesh"]] = m.get("hash")
                 if i % 25 == 24:
                     log(f"{i + 1}/{len(todo)} meshes, {time.time() - t:.0f} s")
                     unreal.SystemLibrary.collect_garbage()
         EAL.delete_directory(TEMP)
+    names = {m["mesh"] for m in data["meshes"]}
+    for path in [] if only else EAL.list_assets(MESH, False):            # meshes of an earlier export that no longer exist
+        n = path.split("/")[-1].split(".")[0]
+        if n not in names:
+            EAL.delete_asset(path)
+            done.pop(n, None)
+            log("removed", n)
+    json.dump(done, open(book, "w"))
     for m in data["meshes"]:                                             # materials may have changed on their own
         if m["mesh"] != "probe" and m not in todo:
             finish(EAL.load_asset(f"{MESH}/{m['mesh']}"), m, mats)
@@ -147,12 +165,54 @@ def finish(mesh, m, mats, fresh=False):
     lost = [str(s.get_editor_property("material_slot_name")) for i, s in enumerate(slots) if mesh.get_material(i) != s.get_editor_property("material_interface")]
     if lost:
         raise RuntimeError(f"{m['mesh']}: materials did not stick: {lost}")
+    if fresh and nanite(m) and NAME != "Ginza" and any(x.startswith(LEAVES) for x in m["mats"]):
+        s = mesh.get_editor_property("nanite_settings")                  # else the crowns get thin with distance
+        s.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.PRESERVE_AREA)
+        mesh.set_editor_property("nanite_settings", s)
     if m["kind"] == "collision":
         mesh.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     EAL.save_loaded_asset(mesh)
 
 
 # -------------------------------------------------------------------- level
+CROWD = 100                                                              # from this many copies on, a prop is placed as instances
+BLOCK = 120.0                                                            # metres; the copies are split into squares so that far ones can be skipped
+
+
+def many(act, name, items):
+    """One actor per square with all copies of a prop in it."""
+    mesh, squares = EAL.load_asset(f"{MESH}/{name}"), {}
+    for i in items:
+        squares.setdefault((math.floor(i["pos"][0] / BLOCK), math.floor(i["pos"][1] / BLOCK)), []).append(i)
+    for (u, v), g in sorted(squares.items()):
+        a = act.spawn_actor_from_class(unreal.GinzaInstances, pos(((u + .5) * BLOCK, (v + .5) * BLOCK, 0)), unreal.Rotator())
+        a.set_actor_label(f"{name}_{u}_{v}")
+        a.set_folder_path("Props/Many")
+        c = a.get_component_by_class(unreal.InstancedStaticMeshComponent)
+        c.set_static_mesh(mesh)
+        c.set_collision_profile_name("NoCollision")
+        c.set_editor_property("world_position_offset_disable_distance", 9000)      # wind far away costs shadows and is not seen
+        if name.endswith("_glass"):
+            c.set_editor_property("cast_shadow", False)
+        c.add_instances([unreal.Transform(pos(i["pos"]), yaw(i["yaw"]), unreal.Vector(i["scale"], i["scale"], i["scale"])) for i in g], False, True)
+        if c.get_instance_count() != len(g):
+            raise RuntimeError(f"{name}: {c.get_instance_count()} of {len(g)} copies were placed")
+
+
+def unlit(name):
+    """The lamp material `name` with its light off."""
+    root = ginza_materials.ROOT
+    path = f"{root}/MI_{name}_dark"
+    if EAL.does_asset_exist(path):
+        return EAL.load_asset(path)
+    m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(f"MI_{name}_dark", root, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    unreal.MaterialEditingLibrary.set_material_instance_parent(m, EAL.load_asset(f"{root}/MI_{name}"))
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m, "Glow", 0.0)
+    unreal.MaterialEditingLibrary.update_material_instance(m)
+    EAL.save_loaded_asset(m)
+    return m
+
+
 def level(data):
     les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
     act = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -183,10 +243,20 @@ def level(data):
             c.set_collision_profile_name("BlockAll")
             c.set_editor_property("visible", False)
             c.set_editor_property("cast_shadow", False)
+    groups = {}
     for i in data["instances"]:
         for n in (i["prop"], i["prop"] + "_glass"):
             if n in names:
-                put(n, i["pos"], i["yaw"], i["scale"], "Props")
+                groups.setdefault(n, []).append(i)
+    for n, g in groups.items():
+        if len(g) >= CROWD:
+            many(act, n, g)
+            continue
+        for i in g:
+            _, c = put(n, i["pos"], i["yaw"], i["scale"], "Props")
+            if n.endswith("_body"):                                      # a parked vehicle: its lamps are off
+                for k in ("head_lamp", "tail_lamp"):
+                    c.set_material_by_name(k, unlit(k))
 
     def light(cls, l, k):
         d = l.get("dir", [0, 0, -1])
@@ -265,17 +335,21 @@ def sun_rotation(data, hour):
 
 
 def main():
+    global NAME, MESH, TEMP, LEVEL
     out, t = folder(), time.time()
     data = json.load(open(os.path.join(out, "level.json"), encoding="utf-8"))
+    NAME = data.get("level", "Ginza")
+    MESH, TEMP, LEVEL = f"/Game/{NAME}/Meshes", f"/Game/{NAME}/_in", f"/Game/{NAME}/{NAME}"
     dest = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Data")
     os.makedirs(dest, exist_ok=True)
-    shutil.copyfile(os.path.join(out, "level.json"), os.path.join(dest, "level.json"))
+    shutil.copyfile(os.path.join(out, "level.json"), os.path.join(dest, "level.json" if NAME == "Ginza" else f"level_{NAME.lower()}.json"))      # ACityDirector::Load looks for the same names
     mats = ginza_materials.build(out)
     log(len(mats), "materials,", f"{time.time() - t:.0f} s")
     meshes(out, data, mats)
     log(len(data["meshes"]) - 1, "meshes,", f"{time.time() - t:.0f} s")
     level(data)
-    EAL.save_directory("/Game/Ginza", True, True)
+    for d in {"Ginza", NAME}:                                            # the materials of every area are in /Game/Ginza
+        EAL.save_directory(f"/Game/{d}", True, True)
     log("level saved,", f"{time.time() - t:.0f} s")
 
 

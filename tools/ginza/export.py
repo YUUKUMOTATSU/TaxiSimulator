@@ -1,11 +1,12 @@
 """Writes the slice for Unreal: glTF meshes, material table and the level description.
 
-    python export.py --out DIR [--cache DIR]
+    python export.py --out DIR [--cache DIR] [--area mihama]
 
 glTF files are y-up in metres (see `gl`); `probe.glb` lets the importer check how the axes arrive.
-The level description stays in slice metres (x along Chuo-dori to the north-east, y to the left, z up).
+The level description stays in slice metres (x along the main road, y to the left, z up).
 """
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -20,12 +21,12 @@ from scipy.sparse.csgraph import connected_components
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import area                                                              # noqa: E402
 import assets                                                            # noqa: E402
-import buildings                                                         # noqa: E402
-import street                                                            # noqa: E402
-import traffic                                                           # noqa: E402
 from kit import Frame, Mesh                                              # noqa: E402
 from materials import MAT                                                # noqa: E402
+
+buildings, street, traffic = assets.buildings, assets.street, assets.traffic
 
 
 def gl(v):
@@ -94,7 +95,7 @@ def write(path, m, pivot=(0, 0, 0)):
         f.write(struct.pack("<II", len(buf), 0x004E4942))
         f.write(buf)
     os.replace(path + ".tmp", path)
-    return dict(mesh=m.name, tris=int(len(t)), min=np.round(v.min(0), 4).tolist(), max=np.round(v.max(0), 4).tolist(), mats=[q["name"] for q in mats])
+    return dict(mesh=m.name, hash=hashlib.sha1(buf + j).hexdigest()[:12], tris=int(len(t)), min=np.round(v.min(0), 4).tolist(), max=np.round(v.max(0), 4).tolist(), mats=[q["name"] for q in mats])
 
 
 def collision(site):
@@ -169,8 +170,8 @@ def rain(n=5200, R=11.0, H=9.0):
     r = np.random.default_rng(5)
     m = Mesh("rain")
     a, d = r.uniform(0, 2 * math.pi, n), R * np.sqrt(r.uniform(.004, 1, n))
-    c = np.c_[d * np.cos(a), d * np.sin(a), r.uniform(0, H, n)]
-    p = r.uniform(0, 1, n)
+    c = np.round(np.c_[d * np.cos(a), d * np.sin(a), r.uniform(0, H, n)] * 50) / 50       # on a 2 cm grid: the RAIN shader finds the middle of a streak by rounding
+    p = np.floor(r.uniform(0, 1, n) * 2048) / 2048                             # exact in the half floats that texture coordinates are stored in
     w, l = r.uniform(.0009, .0018, n), .16 + .18 * np.modf(p * 7.13)[0]        # same length as in the RAIN shader
     t = np.c_[-np.sin(a), np.cos(a), np.zeros(n)] * w[:, None]
     up = np.array([0, 0, 1.0]) * l[:, None]
@@ -193,7 +194,7 @@ def one(a):
     r = []
     for m in ms:
         pivot = (0, 0, 0)
-        if kind == "city" or (kind == "props" and m.name.startswith(("subway", "koban"))):
+        if kind == "city" or (kind == "street" and m.name != "street") or (kind == "props" and m.name.startswith(("subway", "koban"))):
             v = m.V[0]
             pivot = tuple(float(q) for q in np.round([(v[:, 0].min() + v[:, 0].max()) / 2, (v[:, 1].min() + v[:, 1].max()) / 2, 0], 2))
         q = write(os.path.join(out, m.name + ".glb"), m, pivot)
@@ -202,11 +203,24 @@ def one(a):
     return r, info.get("spec")
 
 
+def standing(cars):
+    """Vehicles that never move: body, glass and wheels as plain instances."""
+    spec, o = {c["id"]: c for c in cars}, []
+    for i, x, y, yaw in getattr(traffic, "standing", list)():
+        c, a = spec[i], math.radians(yaw)
+        o.append(dict(prop=f"{i}_body", pos=[x, y, 0], yaw=yaw, scale=1))
+        for sx in (1, -1):
+            for sy in (1, -1):
+                u, v = sx * c["wheelbase"] / 2, sy * c["track"] / 2
+                o.append(dict(prop=f"{i}_wheel", pos=[round(x + u * math.cos(a) - v * math.sin(a), 3), round(y + u * math.sin(a) + v * math.cos(a), 3), c["tyre"]], yaw=yaw if sy > 0 else yaw + 180, scale=1))
+    return o
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--out", required=True)
     a.add_argument("--cache")
-    a.add_argument("--fast", action="store_true", help="skip meshes that are already there")
+    a.add_argument("--area", help="see area.py")
     a = a.parse_args()
     t = time.time()
     mesh = os.path.join(a.out, "meshes")
@@ -218,20 +232,26 @@ def main():
             man += r
             if spec:
                 cars.append(spec)
-    site = json.load(open(os.path.join(HERE, "site.json"), encoding="utf-8"))
-    for m in (*collision(site), probe(), *displays(), rain()):
+    site = json.load(open(area.SITE, encoding="utf-8"))
+    for m in (*(street.collision(site) if hasattr(street, "collision") else collision(site)), probe(), *displays(), rain()):
         k = m.name.split("_")[0]
         man.append(dict(write(os.path.join(mesh, m.name + ".glb"), m), kind={"col": "collision", "probe": "probe"}.get(k, "part"), pivot=[0, 0, 0], glass=k == "rain"))
     keep = {m["mesh"] + ".glb" for m in man}
+    if len(keep) < len(man):
+        seen = [m["mesh"] for m in man]
+        raise SystemExit(f"two meshes share a name and one overwrote the other: {sorted({n for n in seen if seen.count(n) > 1})}")
     for f in os.listdir(mesh):
         if f.endswith(".glb") and f not in keep:
             os.remove(os.path.join(mesh, f))
-    inst = [dict(prop=n, pos=[round(float(x), 3), round(float(y), 3), street.KERB], yaw=round(float(yaw), 1), scale=round(float(s), 3)) for n, x, y, yaw, s in street.furniture()]
+    local = assets.PIECES is not None                                     # these modules read the map again
+    inst = [dict(prop=n, pos=[round(float(x), 3), round(float(y), 3), round(float(z[0]), 3) if z else street.KERB], yaw=round(float(yaw), 1), scale=round(float(s), 3)) for n, x, y, yaw, s, *z in (street.furniture(site) if local else street.furniture())]
+    inst += standing(cars)
     heads = []
     for o in street.signals():
         d = dict(prop=o["prop"], pos=[round(o["x"], 3), round(o["y"], 3), round(o["z"], 3)], yaw=o["yaw"])
         (heads if "phase" in o else inst).append(dict(d, phase=o["phase"]) if "phase" in o else dict(d, scale=1))
-    level = dict(north=40.91, latitude=35.671224, longitude=139.76503, kerb=street.KERB, meshes=man, instances=inst, signals=heads, cycle=street.CYCLE, lights=street.lights(),
+    A = area.AREA
+    level = dict(area=area.NAME, level=A["level"], title=A["title"], tariff=A["tariff"], night=A.get("night", []), offset=getattr(traffic, "OFFSETS", []), north=A["north"], latitude=A["lat"], longitude=A["lon"], kerb=street.KERB, meshes=man, instances=inst, signals=heads, cycle=street.CYCLE, lights=street.lights(site) if local else street.lights(), sights=getattr(street, "SIGHTS", []),
                  lanes=traffic.lanes(), parked=traffic.parked(), cars=cars)
     json.dump(level, open(os.path.join(a.out, "level.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     used = sorted({k for m in man for k in m["mats"]} | {"sig_off"})

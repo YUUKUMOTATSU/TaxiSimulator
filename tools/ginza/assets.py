@@ -1,6 +1,6 @@
 """Builds every mesh of the slice in parallel and keeps the result on disk.
 
-    python assets.py --cache DIR            build what is missing or out of date
+    python assets.py --cache DIR [--area mihama]            build what is missing or out of date
 """
 import argparse
 import hashlib
@@ -15,19 +15,24 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import buildings                                                         # noqa: E402
+import area                                                              # noqa: E402
 import cars_hd                                                           # noqa: E402
-import street                                                            # noqa: E402
 from facade import rng_of                                                # noqa: E402
 from kit import Mesh                                                     # noqa: E402
 
-SRC = {"city": ("kit.py", "facade.py", "buildings.py", "site.json"), "street": ("kit.py", "facade.py", "street.py", "site.json"),
+buildings, street, traffic = (area.module(n) for n in ("buildings", "street", "traffic"))
+OWN = {k: os.path.join(area.AREA["folder"], area.AREA[k] + ".py") for k in ("buildings", "street")}
+SRC = {"city": ("kit.py", "facade.py", "buildings.py", area.SITE), "street": ("kit.py", "facade.py", "street.py", area.SITE),
        "props": ("kit.py", "facade.py", "street.py"), "car": ("kit.py", "cars_hd.py", "../vehicles/cars.py", "../vehicles/carlib.py")}
+if area.NAME != "ginza":                                                 # the other areas borrow parts from these modules and add their own
+    SRC = {"city": (*SRC["city"], OWN["buildings"], OWN["street"]), "street": (*SRC["street"], OWN["street"]), "props": (*SRC["props"], OWN["street"]), "car": SRC["car"]}
 # model, paint, number plate, company; the first one is the player's
 CARS = [("jpntaxi", "car_indigo", ("品川 500", "あ", "39-48"), "東都"), ("jpntaxi", "car_black", ("練馬 500", "え", "27-16"), "山手"), ("comfort", "car_yellow", ("足立 500", "い", "12-85"), "朝日"),
         ("crown", "car_black", ("品川 300", "あ", "81-20"), "銀星"), ("alphard", "car_white", ("品川 330", "さ", "52-07"), "東都"), ("alphard", "car_black", ("世田谷 330", "す", "70-01"), "東都"),
         ("prius", "car_silver", ("練馬 301", "た", "44-19"), ""), ("compact", "car_red", ("足立 502", "ね", "63-30"), ""), ("kei", "car_white", ("品川 581", "と", "15-92"), ""),
         ("hiace", "car_white", ("足立 400", "な", "28-74"), ""), ("bus", "car_green", ("品川 200", "か", "19-05"), ""), ("truck", "car_blue", ("足立 100", "は", "36-61"), "")]
+CARS = getattr(traffic, "CARS", CARS)
+PIECES = getattr(street, "PIECES", None)                                 # functions of a street module that comes in several parts
 
 
 def stamp(kind):
@@ -67,13 +72,17 @@ def work(job):
     kind, key, path = job
     t = time.time()
     if _site is None:
-        _site = json.load(open(os.path.join(HERE, "site.json"), encoding="utf-8"))
+        _site = json.load(open(area.SITE, encoding="utf-8"))
     out = []
     if kind == "city":
         for P, k in buildings.build(_site, set(key)):
             out += [(P.m, k), (P.g, k)]
     elif kind == "street":
-        out = [(street.ground(_site, rng_of("street")).m, "street")]
+        if PIECES:
+            for P in getattr(street, key)(_site):
+                out += [(P.m, "street"), (P.g, "street")]
+        else:
+            out = [(street.ground(_site, rng_of("street")).m, "street")]
     elif kind == "props":
         for P in street.props():
             out += [(P.m, "prop"), (P.g, "prop")]
@@ -93,7 +102,7 @@ def work(job):
 
 
 def plan(cache, cars=True):
-    site = json.load(open(os.path.join(HERE, "site.json"), encoding="utf-8"))
+    site = json.load(open(area.SITE, encoding="utf-8"))
     own, rest = buildings.jobs(site)
     q = [("city", [i], f"b{i:04d}") for i in own]
     blocks = {}
@@ -101,7 +110,8 @@ def plan(cache, cars=True):
         c = np.array(site["buildings"][i]["ring"]).mean(0)
         blocks.setdefault((int(c[0] // 120), int(c[1] // 120)), []).append(i)
     q += [("city", v, f"far_{a}_{b}") for (a, b), v in blocks.items()]
-    q += [("street", 0, "street"), ("props", 0, "props")]
+    q += [("street", k, f"street_{k}") for k in PIECES] if PIECES else [("street", 0, "street")]
+    q += [("props", 0, "props")]
     if cars:
         q += [("car", i, f"car{i:02d}") for i in range(len(CARS))]
     st = {k: stamp(k) for k in SRC}
@@ -132,5 +142,6 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--cache", required=True)
     a.add_argument("--no-cars", action="store_true")
+    a.add_argument("--area", help="see area.py")
     a = a.parse_args()
     ensure(a.cache, not a.no_cars)

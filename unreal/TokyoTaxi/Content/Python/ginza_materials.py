@@ -69,6 +69,7 @@ return lerp(Tex, Color * g, Tint);
 
 FILL = ("return Base * Fill * smoothstep(7.0, 5.5, P.z) * smoothstep(-0.5, 0.0, P.z);", 3, ["Base", "Fill", "P"])
 
+LAMP = ("return Color * Body * lerp(0.12, 1.0, saturate(Glow));", 3, ["Color", "Body", "Glow"])      # a lamp that is off is dark even in the sun
 GLOW = ("return Color * Power * Glow * lerp(Day * 3.0, 1.0, Night);", 3, ["Color", "Power", "Glow", "Day", "Night"])
 
 LEAF = (NOISE + """
@@ -83,16 +84,18 @@ float3 o = sin(a) * 0.012 + sin(a.yzx * 4.3 + T * 5.0) * 0.004;
 return o * h * 100.0;
 """, 3, ["P", "T"])
 
-# Streak positions wrap around the camera in a 22 x 22 x 9 m box; Drift is the car's velocity in m/s.
+# Streak positions wrap around the camera in a 22 x 22 x 9 m box; Drift is the car's velocity in m/s. All four corners have to wrap
+# together, or a streak is stretched across the whole box for a frame: they share the middle of the streak, which the mesh keeps on a 2 cm grid.
 RAIN = ("""
 float len = 0.16 + 0.18 * frac(UV.x * 7.13);
-float3 pivot = float3(P.xy, P.z - UV.y * len);
+float3 pivot = round(float3(P.xy, P.z - UV.y * len) * 50.0) / 50.0;
+float3 side = float3(P.xy - pivot.xy, 0.0);
 float3 vel = float3(0.6, 0.3, -9.0 - 1.5 * frac(UV.x * 3.7));
 float3 box = float3(22.0, 22.0, 9.0);
 float3 rel = (pivot + vel * T - Cam) / box;
 float3 at = Cam + (frac(rel) - 0.5) * box;
 float3 dir = normalize(Drift - vel);
-return (at + dir * UV.y * len - P) * 100.0;
+return (at + side + dir * UV.y * len - P) * 100.0;
 """, 3, ["P", "UV", "T", "Cam", "Drift"])
 
 DROPS = (NOISE + """
@@ -110,10 +113,10 @@ for (int k = 0; k < 2; ++k)
 return normalize(float3(g * Rain * Drops * 0.8, 1.0));
 """, 3, ["P", "N", "T", "Rain", "Drops"])
 
-SNIPPETS = dict(SURFACE=SURFACE, NORMAL=NORMAL, RETINT=RETINT, FILL=FILL, GLOW=GLOW, LEAF=LEAF, WIND=WIND, RAIN=RAIN, DROPS=DROPS)
+SNIPPETS = dict(SURFACE=SURFACE, NORMAL=NORMAL, RETINT=RETINT, FILL=FILL, LAMP=LAMP, GLOW=GLOW, LEAF=LEAF, WIND=WIND, RAIN=RAIN, DROPS=DROPS)
 
 INSIDE = ("room_", "mannequin", "wood", "carpet", "blind", "cloth_a", "cloth_c", "cloth_e", "cloth_f")
-SOAK = ("asphalt", "paint_white", "paint_yellow", "kerb", "gutter", "paver_", "tactile", "iron", "granite_dark", "soil", "concrete")
+SOAK = ("asphalt", "paint_white", "paint_yellow", "kerb", "gutter", "paver_", "tactile", "iron", "granite_dark", "soil", "concrete", "pave_", "grass")
 
 
 class Graph:
@@ -266,9 +269,8 @@ def solid(name, photo=False, coat=False):
 def light(name):
     g = Graph(name)
     MEL.set_material_usage(g.m, unreal.MaterialUsage.MATUSAGE_NANITE)
-    k = g.node(unreal.MaterialExpressionMultiply, const_b=.75)
-    g.link(g.color("Color"), k, "A")
-    g.out(k, MP.MP_BASE_COLOR), g.out(g.node(unreal.MaterialExpressionConstant, r=.35), MP.MP_ROUGHNESS)
+    k = g.code(LAMP, Color=(g.color("Color"), ""), Body=(g.scalar("Base", .75), ""), Glow=(g.scalar("Glow", 1), ""))
+    g.out(k, MP.MP_BASE_COLOR), g.out(g.scalar("Rough", .35), MP.MP_ROUGHNESS)
     g.out(g.code(GLOW, Color=(g.color("Color"), ""), Power=(g.scalar("Power", 500), ""), Glow=(g.scalar("Glow", 1), ""), Day=(g.scalar("Day", 1), ""), Night=(g.weather("Night"), "")), MP.MP_EMISSIVE_COLOR)
     return g.done()
 
@@ -343,9 +345,11 @@ def texture(path, kind):
 
 
 def build(folder):
-    """folder: output of tools/ginza/export.py, with textures/ (tools/ginza/fetch.py) next to materials.json."""
+    """folder: output of tools/ginza/export.py, with textures/ (tools/ginza/fetch.py) next to materials.json or one level up."""
     table = json.load(open(os.path.join(folder, "materials.json"), encoding="utf-8"))
     tex = os.path.join(folder, "textures")
+    if not os.path.isdir(tex):
+        tex = os.path.join(os.path.dirname(os.path.abspath(folder)), "textures")
     means = {}
     if os.path.exists(os.path.join(tex, "means.json")):
         means = json.load(open(os.path.join(tex, "means.json")))
@@ -383,7 +387,7 @@ def build(folder):
                 for k, f in files.items():
                     MEL.set_material_instance_texture_parameter_value(mi, k, texture(f, k))
         elif kind == "light":
-            col("Color", p["color"]), num("Power", p["power"]), num("Day", p["day"])
+            col("Color", p["color"]), num("Power", p["power"]), num("Day", p["day"]), num("Base", p.get("base", .75)), num("Rough", p.get("rough", .35))
         elif kind == "glass":
             col("Transmit", [c ** .5 for c in p["color"]]), num("Alpha", p["alpha"]), num("Rough", max(p["rough"], .015)), num("Milk", .55 if p["rough"] > .2 else .02 + p["alpha"] * .05)
             col("Color", p["color"] if name.startswith(("amber", "tail")) else [c * .08 for c in p["color"]])

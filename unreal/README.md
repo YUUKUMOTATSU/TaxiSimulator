@@ -1,7 +1,13 @@
-# 银座片区（虚幻引擎 5.8）
+# 虚幻引擎 5.8 版：银座、千叶美滨区
 
-一小段真实的银座中央通：四丁目十字路口前后约 660 米，一辆可以开的 JPN TAXI，白天、傍晚、夜晚和下雨。
-建筑位置、轮廓、楼层数来自 OpenStreetMap；外观、招牌、车辆由 `tools/ginza` 生成。
+一辆可以开的 JPN TAXI，两个真实片区，白天、傍晚、夜晚和下雨。
+
+| 片区 | 范围 | 运价 |
+|---|---|---|
+| 银座 `ginza` | 中央通，四丁目十字路口前后约 660 米 | 东京 23 区 |
+| 千叶美滨区 `mihama` | 幕张新都心的国际大通约 1.3 公里：展览馆、海滨幕张站、商务塔楼群 | 千叶 |
+
+建筑位置、轮廓、楼层数来自 OpenStreetMap；外观、招牌、车辆由 `tools/ginza` 和 `tools/mihama` 生成。
 
 ## 在 Windows 上搭建
 
@@ -32,6 +38,12 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Check
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File unreal\build.ps1
+```
+
+以上是银座；美滨区在命令后面加 `-Area mihama`：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area mihama
 ```
 
 分步执行用 `-Step`：`assets` 生成模型和贴图，`compile` 编译，`level` 搭建关卡，`play` 启动，`tour` 自动驾驶并截图测帧率，`package` 打包成独立程序。
@@ -73,7 +85,7 @@ tests/                        不装虚幻也能跑的检查
 
 ## 还没有的
 
-行人、乘客与接单流程、店内人员；街道以外的区域。车名与店名归各自权利人，公开发布前需要授权或改名。
+行人、乘客与接单流程、店内人员；两个片区以外的区域，片区之间也不相连。车名与店名归各自权利人，公开发布前需要授权或改名。
 
 贴图：[Poly Haven](https://polyhaven.com/license)（CC0）。字体：Noto Sans JP、Shippori Mincho、Cormorant Garamond、Montserrat（SIL OFL 1.1）。
 地图数据 © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors（ODbL）。

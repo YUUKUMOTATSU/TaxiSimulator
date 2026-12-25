@@ -37,6 +37,9 @@ static void Fares()
 	CHECK(M.Fare() == 700, "700 yen after 1233 m");
 	Meter Q; Q.Set(Flag::Hired); for (int I = 0; I < 1000 * 10 + 85 * 10; ++I) I < 10000 ? Q.Run(0.1, 0.01, 36, 12) : Q.Run(0, 0.1, 0, 12);
 	CHECK(Q.Fare() == 600, "waiting 85 s counts as one step (%d)", Q.Fare());
+	Meter C; C.T.BaseM = 1060; C.T.AddM = 221; C.T.SlowS = 80; C.Set(Flag::Hired);
+	for (int I = 0; I < 1060; ++I) C.Run(1, 0.1, 36, 12);
+	CHECK(C.Fare() == 500, "Chiba: 500 yen up to 1060 m"); C.Run(1, 0.1, 36, 12); CHECK(C.Fare() == 600, "Chiba: 600 yen after 1061 m");
 	Meter N; N.Set(Flag::Hired); for (int I = 0; I < 1000; ++I) N.Run(1, 0.1, 36, 23); CHECK(N.Fare() == 600 && N.Night, "night rate: %d yen at 1000 m", N.Fare());
 	N.Set(Flag::Pay); N.Run(500, 1, 40, 23); CHECK(N.Fare() == 600, "stops counting at the end of the ride"); N.Set(Flag::Vacant); N.Set(Flag::Hired); CHECK(N.Fare() == 500, "resets for the next guest");
 }
@@ -69,6 +72,28 @@ static void Flow()
 	}
 	CHECK(Crash == 0, "no overlaps in 10 minutes (%d)", Crash); CHECK(Ran == 0, "nobody runs a red light (%d)", Ran); CHECK(Loops > 60, "cars circulate (%d laps)", Loops);
 	CHECK(Fast < 13, "top speed %.0f km/h", Fast * 3.6); CHECK(Moved / 24 / 600 > 2.5, "mean speed %.0f km/h", Moved / 24 / 600 * 3.6); CHECK(Worst > -7.6, "hardest braking %.1f m/s2", Worst);
+}
+
+// A lane with bends (a loop round a station square) and crossings that switch one after the other.
+static void Bends()
+{
+	Signals S; S.Cycle = {{"A", 45}, {"Ay", 3}, {"r", 3}, {"B", 28}, {"By", 3}, {"r", 3}}; S.Offset = {0, 60};
+	CHECK(S.Length() == 85 && S.Car("A0") == Lamp::Green && S.Car("A1") == Lamp::Red && S.Car("B1") == Lamp::Green, "crossings keep their own time");
+	bool Both = false; for (int I = 0; I < 900; ++I) { S.Step(0.1); for (const char* P : {"0", "1"}) Both |= S.Car(std::string("A") + P) != Lamp::Red && S.Car(std::string("B") + P) != Lamp::Red; }
+	CHECK(!Both, "and never give both directions green");
+	Lane L; L.X0 = 0; L.Y0 = 200; L.X1 = 24; L.Y1 = 200; L.Limit = 30 / 3.6;
+	for (int K = 0; K <= 12; ++K) { const double A = 3.14159265 * (1 + K / 12.); L.Via.push_back({12 + 12 * std::cos(A), 12 * std::sin(A)}); }
+	CHECK(std::abs(L.Length() - (400 + 3.14159265 * 12)) < 0.5, "loop is %.1f m long", L.Length());
+	double X, Y, Q, D, Jump = 0, Off = 0, Old = L.Yaw(0);
+	for (double V = 0.5; V < L.Length(); V += 0.5) { const double A = L.Yaw(V); Jump = std::max(Jump, std::abs(std::remainder(A - Old, 6.28318530717959))); Old = A; L.At(V, X, Y); L.Local(X, Y, Q, D); Off = std::max(Off, std::abs(Q - V) + std::abs(D)); }
+	CHECK(Jump < 0.06 && Off < 1e-6, "heading turns smoothly (%.3f rad per half metre), there and back within %.1e m", Jump, Off);
+	L.Local(5, 100, Q, D); CHECK(std::abs(Q - 100) < 1e-9 && std::abs(D - 5) < 1e-9, "left of a lane that runs down the page is +x");
+	Traffic T; T.Lanes = {L}; Npc N; N.S = 20; N.V = 8; T.Cars = {N}; double Bend = 0, Fast = 0;
+	for (int K = 0; K < 60 * 40; ++K) { T.Step(1 / 60., S, {}); if (T.Cars[0].Teleported) break; const Npc& C = T.Cars[0]; (C.S > 203 && C.S < 234 ? Bend : Fast) = std::max(C.S > 203 && C.S < 234 ? Bend : Fast, C.V); }
+	CHECK(Bend < 5.8 && Fast > 7.5, "takes the bend at %.0f km/h, the straight at %.0f", Bend * 3.6, Fast * 3.6);
+	Car C; C.X = 0.5; C.Y = 190; C.Yaw = -1.5707963; C.G = Gear::D; T.Cars.clear(); Off = 0; double Tm = 0;
+	for (; Tm < 120 && !(C.X > 20 && C.Y > 150); Tm += 1 / 60.) { CarInput I; T.Pilot({C.X, C.Y, C.Yaw, C.U, 0, 2.2, 2.2, 0.85}, C.U, S, I.Throttle, I.Brake, I.Steer); C.Step(I, 1 / 60.); L.Local(C.X, C.Y, Q, D); Off = std::max(Off, std::abs(D)); }
+	CHECK(Tm < 100 && Off < 1.1, "autopilot follows it round in %.0f s, %.2f m off at most", Tm, Off);
 }
 
 static void Autopilot()
@@ -109,4 +134,4 @@ static void Sound()
 	CHECK(Pk < 1 && Pk > 0.05, "peak %.2f", Pk); CHECK(E1 > E0 * 20, "driving is louder than standing (%.4f, %.4f rms)", std::sqrt(E0 / 24000), std::sqrt(E1 / 24000));
 }
 
-int main() { Cars(); Fares(); Flow(); Autopilot(); Pads(); Sound(); std::printf(Bad ? "%d checks failed\n" : "all checks passed\n", Bad); return Bad != 0; }
+int main() { Cars(); Fares(); Flow(); Bends(); Autopilot(); Pads(); Sound(); std::printf(Bad ? "%d checks failed\n" : "all checks passed\n", Bad); return Bad != 0; }

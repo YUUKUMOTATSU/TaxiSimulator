@@ -1,4 +1,6 @@
 #include "CityDirector.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -81,6 +83,7 @@ void ACityDirector::BeginPlay()
 		RainMesh->SetBoundsScale(6.f);
 		RainMaterial = Ginza::Lamp(RainMesh, TEXT("rain"));
 	}
+	Area = Ginza::Area(this);
 	Load();
 	bTour = FParse::Param(FCommandLine::Get(), TEXT("GinzaTour"));
 	FString Start;
@@ -92,7 +95,7 @@ void ACityDirector::BeginPlay()
 
 void ACityDirector::Load()
 {
-	const FString Path = FPaths::ProjectContentDir() / TEXT("Data/level.json");
+	const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / (Area == TEXT("Ginza") ? FString(TEXT("level.json")) : FString::Printf(TEXT("level_%s.json"), *Area.ToLower()));
 	FString Text;
 	TSharedPtr<FJsonObject> Root;
 	if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
@@ -102,6 +105,17 @@ void ACityDirector::Load()
 	}
 	North = Root->GetNumberField(TEXT("north"));
 	Latitude = Root->GetNumberField(TEXT("latitude"));
+	Root->TryGetStringField(TEXT("title"), Title);
+	const TArray<TSharedPtr<FJsonValue>>* Dark;
+	if (Root->TryGetArrayField(TEXT("night"), Dark)) for (const TSharedPtr<FJsonValue>& V : *Dark) Night.Add(V->AsNumber());
+	const TSharedPtr<FJsonObject>* Rate;
+	if (Root->TryGetObjectField(TEXT("tariff"), Rate))
+	{
+		Tariff.Base = (*Rate)->GetIntegerField(TEXT("base")); Tariff.Add = (*Rate)->GetIntegerField(TEXT("add"));
+		Tariff.BaseM = (*Rate)->GetNumberField(TEXT("base_m")); Tariff.AddM = (*Rate)->GetNumberField(TEXT("add_m")); Tariff.SlowS = (*Rate)->GetNumberField(TEXT("slow_s"));
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Offsets;
+	if (Root->TryGetArrayField(TEXT("offset"), Offsets)) for (const TSharedPtr<FJsonValue>& V : *Offsets) Signals.Offset.push_back(V->AsNumber());
 	for (const TSharedPtr<FJsonValue>& V : Root->GetArrayField(TEXT("cycle")))
 	{
 		const TArray<TSharedPtr<FJsonValue>>& P = V->AsArray();
@@ -115,10 +129,21 @@ void ACityDirector::Load()
 		sim::Lane L;
 		L.Id = Str(O->GetStringField(TEXT("id")));
 		L.X0 = Num(A, 0); L.Y0 = Num(A, 1); L.X1 = Num(B, 0); L.Y1 = Num(B, 1);
+		for (int32 I = 1; I + 1 < P.Num(); ++I) L.Via.push_back({Num(P[I]->AsArray(), 0), Num(P[I]->AsArray(), 1)});
 		L.Limit = O->GetNumberField(TEXT("speed")) / 3.6;
 		for (const TSharedPtr<FJsonValue>& S : O->GetArrayField(TEXT("stops"))) L.Stops.push_back({Num(S->AsArray(), 0), Str(S->AsArray()[1]->AsString())});
 		Traffic.Lanes.push_back(L);
 	}
+	const TArray<TSharedPtr<FJsonValue>>* Places;
+	if (Root->TryGetArrayField(TEXT("sights"), Places))
+		for (const TSharedPtr<FJsonValue>& V : *Places)
+		{
+			const TSharedPtr<FJsonObject>& O = V->AsObject();
+			const TArray<TSharedPtr<FJsonValue>> &E = O->GetArrayField(TEXT("eye")), &A = O->GetArrayField(TEXT("at"));
+			const FString Light = O->GetStringField(TEXT("light"));
+			Sights.Add({O->GetStringField(TEXT("name")), Ginza::Pos(Num(E, 0), Num(E, 1), Num(E, 2)), Ginza::Pos(Num(A, 0), Num(A, 1), Num(A, 2)),
+				Light == TEXT("night") ? EGinzaTime::Night : Light == TEXT("dusk") ? EGinzaTime::Dusk : EGinzaTime::Day, (float)O->GetNumberField(TEXT("fov"))});
+		}
 	AddHeads(*Root);
 	AddTraffic(*Root);
 	UE_LOG(LogGinza, Display, TEXT("%d lanes, %d signal heads, %d cars, %d night lights"), (int32)Traffic.Lanes.size(), Heads.Num(), Rigs.Num(), NightLights.Num());
@@ -162,7 +187,7 @@ void ACityDirector::AddTraffic(const FJsonObject& Root)
 		{
 			double S, D;
 			Traffic.Lanes[I].Local(X, Y, S, D);
-			if (std::cos(Yaw - Traffic.Lanes[I].Yaw()) > 0.7 && std::abs(D) < Best) { Best = std::abs(D); N.Lane = (int)I; N.S = S; }
+			if (std::cos(Yaw - Traffic.Lanes[I].Yaw(S)) > 0.7 && std::abs(D) < Best) { Best = std::abs(D); N.Lane = (int)I; N.S = S; }
 		}
 		N.Model = Rigs.Num();
 		N.Front = (*Spec)->GetNumberField(TEXT("front"));
@@ -239,7 +264,7 @@ void ACityDirector::PlaceTraffic(double Dt)
 		FVector P = Ginza::Pos(X, Y);
 		FHitResult H;
 		if (GetWorld()->LineTraceSingleByChannel(H, P + FVector(0, 0, 80), P - FVector(0, 0, 80), ECC_Visibility, Q)) P.Z = H.ImpactPoint.Z;
-		const FRotator Rot(FMath::RadiansToDegrees(N.A * 0.004), Ginza::Yaw(L.Yaw()).Yaw, 0);
+		const FRotator Rot(FMath::RadiansToDegrees(N.A * 0.004), Ginza::Yaw(L.Yaw(N.S)).Yaw, 0);
 		R.Chassis->SetWorldLocationAndRotation(P, Rot);
 		const double Mid = (N.Front - N.Rear) * 50;
 		R.Box->SetWorldLocationAndRotation(P + Rot.Vector() * Mid + FVector(0, 0, 90), FRotator(0, Rot.Yaw, 0));
@@ -305,7 +330,8 @@ void ACityDirector::SetTime(EGinzaTime T)
 
 void ACityDirector::Look()
 {
-	const FMood& M = Moods[(int32)Time];
+	FMood M = Moods[(int32)Time];
+	if (Time == EGinzaTime::Night && Night.Num() == 4) { M.EvMin = Night[0]; M.EvMax = Night[1]; M.Bias = Night[2]; M.Haze *= Night[3]; }
 	const bool bLamps = LampsOn();
 	if (Sun)
 	{
@@ -366,7 +392,7 @@ bool ACityDirector::TrafficVelocity(const UPrimitiveComponent* Box, double& Vx, 
 	for (const sim::Npc& N : Traffic.Cars)
 	{
 		if (Rigs[N.Model].Box != Box) continue;
-		const double A = Traffic.Lanes[N.Lane].Yaw();
+		const double A = Traffic.Lanes[N.Lane].Yaw(N.S);
 		Vx = N.V * std::cos(A); Vy = N.V * std::sin(A);
 		return true;
 	}
@@ -383,14 +409,14 @@ void ACityDirector::Nearest(double X, double Y, double Yaw, double& NewX, double
 		L.Local(X, Y, S, D);
 		for (double Q = 10; Q < L.Length() - 40; Q += 4)
 		{
-			const double Cost = std::hypot(Q - S, D) + (std::cos(Yaw - L.Yaw()) > 0.5 ? 0 : 25);
+			const double Cost = std::hypot(Q - S, D) + (std::cos(Yaw - L.Yaw(Q)) > 0.5 ? 0 : 25);
 			if (Cost >= Best) continue;
 			bool bFree = true;
 			for (const sim::Npc& N : Traffic.Cars) if (N.Lane == (int)I && std::abs(N.S - Q) < N.Front + N.Rear + 6) bFree = false;
 			if (!bFree) continue;
 			Best = Cost;
 			L.At(Q, NewX, NewY);
-			NewYaw = L.Yaw();
+			NewYaw = L.Yaw(Q);
 		}
 	}
 }
@@ -403,7 +429,7 @@ bool ACityDirector::TurnBack(double X, double Y, double Yaw, double& NewX, doubl
 	{
 		double S, D;
 		L.Local(X, Y, S, D);
-		if (std::abs(D) < 9 && std::cos(Yaw - L.Yaw()) > 0.5 && S > L.Length() - 12) bEnd = true;
+		if (std::abs(D) < 9 && std::cos(Yaw - L.Yaw(S)) > 0.5 && S > L.Length() - 12) bEnd = true;
 	}
 	if (!bEnd) return false;
 	for (size_t I = 0; I < Traffic.Lanes.size(); ++I)
@@ -415,9 +441,24 @@ bool ACityDirector::TurnBack(double X, double Y, double Yaw, double& NewX, doubl
 		if (!bFree || Far >= Best) continue;
 		Best = Far;
 		L.At(6, NewX, NewY);
-		NewYaw = L.Yaw();
+		NewYaw = L.Yaw(6);
 	}
 	return Best < 1e17;
+}
+
+/** One of the fixed views at the end of the tour. */
+void ACityDirector::Show(const FSight& S)
+{
+	if (!TourCamera)
+	{
+		TourCamera = GetWorld()->SpawnActor<ACameraActor>();
+		TourCamera->GetCameraComponent()->SetConstraintAspectRatio(false);
+		GetWorld()->GetFirstPlayerController()->SetViewTarget(TourCamera);
+	}
+	TourCamera->SetActorLocationAndRotation(S.Eye, (S.At - S.Eye).Rotation());
+	TourCamera->GetCameraComponent()->SetFieldOfView(S.Fov);
+	if (bRain) SetRain(false), Wet = Rain = 0;
+	if (Time != S.Light) SetTime(S.Light);
 }
 
 /** -GinzaTour: the car drives itself while pictures and frame rates are taken in every light, then the game closes. */
@@ -430,18 +471,19 @@ void ACityDirector::Tour(float Dt)
 	if (!Me) return;
 	TourClock += Dt;
 	++TourFrames;
-	if (TourStep >= 12)
+	const int32 Last = 12 + Sights.Num();
+	if (TourStep >= Last)
 	{
 		if (TourClock > 3) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 		return;
 	}
-	const double Hold = TourStep < 0 ? 12.0 : TourStep % 3 == 0 ? 11.0 : 6.0;                 // new light: give Lumen and the shaders time
+	const double Hold = TourStep < 0 ? 12.0 : TourStep >= 12 ? 9.0 : TourStep % 3 == 0 ? 11.0 : 6.0;                 // new light: give Lumen and the shaders time
 	if (!bTourShot && TourClock < Hold) return;
 	if (TourStep >= 0 && !bTourShot)
 	{
-		const FString Name = FString::Printf(TEXT("%s_%s"), Names[TourStep / 3], Views[TourStep % 3]);
-		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (Name + TEXT(".png")), true, false);
-		UE_LOG(LogGinza, Display, TEXT("tour %s: %.1f fps, %.0f km/h"), *Name, TourFrames / TourClock, Me->Kmh());
+		const FString Name = TourStep < 12 ? FString::Printf(TEXT("%s_%s"), Names[TourStep / 3], Views[TourStep % 3]) : Sights[TourStep - 12].Name;
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / (Area == TEXT("Ginza") ? FString() : Area) / (Name + TEXT(".png")), true, false);
+		UE_LOG(LogGinza, Display, TEXT("tour %s: %.1f fps, %.0f km/h at %.0f, %.0f m"), *Name, TourFrames / TourClock, Me->Kmh(), Me->GetActorLocation().X / 100, -Me->GetActorLocation().Y / 100);
 		bTourShot = true;
 		return;
 	}
@@ -449,7 +491,8 @@ void ACityDirector::Tour(float Dt)
 	bTourShot = false;
 	TourClock = 0;
 	TourFrames = 0;
-	if (++TourStep >= 12) return;                                        // the last picture still has to be written
+	if (++TourStep >= Last) return;                                      // the last picture still has to be written
+	if (TourStep >= 12) { Show(Sights[TourStep - 12]); return; }
 	Me->SetPilot(true);
 	Me->SetView(TourStep % 3);
 	if (TourStep % 3 == 0) { SetRain(TourStep / 3 == 3); SetTime(Times[TourStep / 3]); }

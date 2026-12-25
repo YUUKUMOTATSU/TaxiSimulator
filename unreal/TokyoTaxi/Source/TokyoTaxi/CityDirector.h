@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Sim/Meter.h"
 #include "Sim/Traffic.h"
 #include "CityDirector.generated.h"
 
@@ -37,6 +38,7 @@ public:
 	void SetRain(bool bOn) { bRain = bOn; Look(); }
 	EGinzaTime GetTime() const { return Time; }
 	double Hour() const;
+	const FString& GetTitle() const { return Title; }
 	bool IsRaining() const { return bRain; }
 	bool Touring() const { return bTour; }
 	bool LampsOn() const { return Time != EGinzaTime::Day || bRain; }
@@ -50,6 +52,7 @@ public:
 	/** Nearest free place on a lane that fits the heading. */
 	void Nearest(double X, double Y, double Yaw, double& NewX, double& NewY, double& NewYaw) const;
 
+	sim::Tariff Tariff;                                     // what the taxi meter charges in this area
 	sim::Signals Signals;
 	sim::Traffic Traffic;
 	std::vector<sim::Blocker> Blockers;                     // filled by the player's car
@@ -80,12 +83,18 @@ private:
 
 	TArray<FHead> Heads;
 	TArray<FRig> Rigs;
+	FString Area = TEXT("Ginza"), Title = TEXT("银座中央通");
 	double North = 40.91, Latitude = 35.671224;
+	TArray<double> Night;                                    // from level.json, where a street is darker than Ginza: EV100 limits, bias, haze factor
 	EGinzaTime Time = EGinzaTime::Day;
 	bool bRain = false;
 	float Rain = 0, Wet = 0;
 
 	// automatic picture tour (-GinzaTour)
+	struct FSight { FString Name; FVector Eye, At; EGinzaTime Light; float Fov; };
+	void Show(const FSight& S);
+	TArray<FSight> Sights;                                   // fixed views at the end of the tour, from level.json
+	UPROPERTY() TObjectPtr<class ACameraActor> TourCamera;
 	bool bTour = false, bTourShot = false;
 	int32 TourStep = -1, TourFrames = 0;
 	double TourClock = 0;
