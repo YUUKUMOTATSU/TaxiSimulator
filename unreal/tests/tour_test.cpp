@@ -94,7 +94,7 @@ static void ToldLate(int Number)
 				if (Told < 0 && W.Lead.Lost)
 				{
 					const Stand_ C = W.Ex.At(); const Move& M = W.Lead.Back.front();
-					Near = !M.Bend && M.Side && !M.Narrow && C.On == M.From.On && M.S - C.S < 34;
+					Near = !M.Bend && M.Side && !M.Narrow && C.On == M.From.On && M.S - C.S < 34 && M.S - C.S > 10;      // nearer than that the lamp of the script itself is on already
 					if (!Near) break;
 					Told = W.Seconds; Side = M.Side; Left = W.Lead.Back.size(); Lines = W.Ex.Paper.List.size();
 				}

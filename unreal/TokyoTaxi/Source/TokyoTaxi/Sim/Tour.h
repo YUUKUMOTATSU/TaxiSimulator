@@ -264,7 +264,7 @@ struct Guide
 		}
 	}
 	// Goes on from here after a break: what is due now is said once more.
-	void Resume(const Examiner& Ex) { Say.clear(); Said = At; SaidBack.assign(Back.size(), false); Since = 0; Last = Ex.Odo; WrongFrom = -1; Stood = Asked = false; }
+	void Resume(const Examiner& Ex) { Say.clear(); Said = At; SaidBack.assign(Back.size(), false); SaidOn = false; Since = 0; Last = Ex.Odo; WrongFrom = -1; Stood = Asked = false; }
 	// Metres to the end of this part; and which way it goes there, for the display of the checks.
 	double Left(const Examiner& Ex) const { const Leg_* L = Leg(); return L ? L->M.S - Ex.At().S : 0; }
 
@@ -272,7 +272,8 @@ private:
 	double Clock = 0;
 	bool Welcomed = false, Seated = false, Asked = false;
 	size_t Said = 0;                            // legs whose words are said, this one and those after it
-	std::vector<bool> SaidBack;
+	std::vector<bool> SaidBack;                 // of the way back
+	bool SaidOn = false;                        // and of the part it leads to
 	int Missed = 0;                             // the same instruction
 	double WrongFrom = -1, Since = 0, Last = 0;
 	Node WrongOn;
@@ -280,7 +281,7 @@ private:
 	double StoodT = 0;
 
 	void Tell(const std::string& Key) { Say.push_back(Key); }
-	Node Here(const Stand_& C) const { if (C.In) { const Leg_* L = Leg(); const int P = Net->PassageAt(*Map, C.In); return {P, L && L->M.From.On == P ? L->M.From.Way : L && L->M.To.On == P ? L->M.To.Way : 1}; } return {C.On, C.Way}; }
+	Node Here(const Stand_& C) const { return {C.In ? Net->PassageAt(*Map, C.In) : C.On, C.Way}; }
 	// Which part it is, and the side of the turn that was announced.
 	void Mark(Examiner& Ex) const
 	{
@@ -325,7 +326,7 @@ private:
 		else if (Back.empty() ? H == L->M.From : H == Back.front().To)
 		{
 			if (!Back.empty()) { Back.erase(Back.begin()); SaidBack.erase(SaidBack.begin()); }
-			if (Back.empty()) { Lost = false; Said = At; Since = 0; Tell("back"); }
+			if (Back.empty()) { Lost = false; Said = At + SaidOn; Since = 0; Ask(Ex, C, H); Tell("back"); }      // the way first
 			if (Is == Stage::Drive) Mark(Ex);
 			return;
 		}
@@ -333,7 +334,7 @@ private:
 		const Move& M = Lost ? Back.front() : L->M;
 		const bool Turn = Lost || L->Is == Leg_::Go::Move;
 		bool Wrong = false;
-		if (H.On >= 0 && H == M.From) { WrongFrom = -1; Wrong = C.In ? false : Turn ? !(M.Side == 0 && !M.Bend) && C.S > M.S + M.Wide + 6 : C.S > M.S + (L->Is == Leg_::Go::Pole ? Ex.L.BerthM : 6) && !Stood; }
+		if (H.On >= 0 && H == M.From) { WrongFrom = -1; Wrong = C.In ? false : Turn ? !(M.Side == 0 && !M.Bend) && C.S > M.S + M.Wide + (M.Narrow ? 2 : 6) : C.S > M.S + (L->Is == Leg_::Go::Pole ? Ex.L.BerthM : 6) && !Stood; }
 		else if (H.On >= 0 && std::abs(C.H) < 0.35)
 		{
 			if (WrongFrom < 0 || !(WrongOn == H)) { WrongFrom = Ex.Odo; WrongOn = H; }
@@ -349,6 +350,14 @@ private:
 			Lead(Ex, C, H);
 			return;
 		}
+		Ask(Ex, C, H);
+	}
+	// What comes next on the way itself.
+	void Ask(Examiner& Ex, const Stand_& C, const Node& H)
+	{
+		const Leg_* L = Leg();
+		if (!L) return;
+		const Move& M = L->M;
 		double Far = (H == M.From && !C.In ? M.S - C.S : M.S - L->Begin);
 		const std::vector<Leg_>& All = Legs();
 		int Before = 0, Side = 0;                                             // Side: of a turn that comes before this part
@@ -378,22 +387,31 @@ private:
 	void Lead(Examiner& Ex, const Stand_& C, const Node& H)
 	{
 		if (Back.empty()) return;
-		const Move& M = Back.front();
-		double Far = H == M.From ? M.S - C.S : M.S;
-		int Before = 0;
-		for (size_t I = 0; I < Back.size() && Far < 70; ++I)
+		const Leg_* L = Leg();
+		const bool More = L && L->Is == Leg_::Go::Move && L->M.From == Back.back().To && L->M.From.On < (int)Map->Streets.size();      // where the way goes on is told as well when it is near
+		const size_t N = Back.size() + More;
+		const auto At_ = [&](size_t I) -> const Move& { return I < Back.size() ? Back[I] : L->M; };
+		const auto Told = [&](size_t I) { return I < Back.size() ? (bool)SaidBack[I] : SaidOn; };
+		const auto Words_ = [&](size_t I, int Before) { return I >= Back.size() && !L->Say.empty() ? L->Say : Auto(At_(I), Before); };
+		const auto Set = [&](size_t I) { if (I < Back.size()) SaidBack[I] = true; else SaidOn = true; };
+		double Far = H == At_(0).From ? At_(0).S - C.S : At_(0).S;
+		int Before = 0; bool Now_ = false;
+		for (size_t I = 0; I < N && Far < 70; ++I)
 		{
-			Before += Crossings(Back[I], H == M.From && I == 0 ? C.S : I ? Back[I - 1].ToS : 0);
-			if (!SaidBack[I]) { const std::string K = Auto(Back[I], Before); if (K == "-") break; SaidBack[I] = true; if (!K.empty()) { Tell(K); Ex.Hear(Back[I].Id, Back[I].Side); return; } }
-			if (I + 1 >= Back.size() || (!Back[I].Bend && I > 0)) break;
-			const double On = 16 + Back[I + 1].S - Back[I].ToS;
-			if (!Back[I].Bend && Back[I].Side)                            // two turns close together
+			const Move& M = At_(I);
+			Before += Crossings(M, H == M.From && I == 0 ? C.S : I ? At_(I - 1).ToS : 0);
+			if (I >= Back.size()) break;
+			if (!Told(I)) { const std::string K = Words_(I, Before); if (K == "-") break; Set(I); if (!K.empty()) { Tell(K); Ex.Hear(M.Id, M.Side); Now_ = true; } }
+			if (I + 1 >= N || (!M.Bend && I > 0)) break;                      // the next one belongs to it when it is close, and is said in the same breath
+			const Move& Q = At_(I + 1);
+			const double On = 16 + Q.S - M.ToS;
+			if (!M.Bend && M.Side)                                            // two turns close together
 			{
-				const std::string K = Back[I + 1].Bend || SaidBack[I + 1] || On > Ex.L.Pair || (C.In && Since < 12) ? "-" : Auto(Back[I + 1], Crossings(Back[I + 1], Back[I].ToS));
-				if (K != "-" && !K.empty() && Back[I + 1].From.On < (int)Map->Streets.size()) { SaidBack[I + 1] = true; Tell(Back[I].Side > 0 ? "after_left" : "after_right"); Tell(K); Ex.Hear(Back[I + 1].Id, Back[I + 1].Side); }
+				const std::string K = Q.Bend || Told(I + 1) || On > Ex.L.Pair || Q.From.On >= (int)Map->Streets.size() ? "-" : Words_(I + 1, Crossings(Q, M.ToS));
+				if (K != "-" && !K.empty()) { Set(I + 1); Tell(M.Side > 0 ? "after_left" : "after_right"); Tell(K); Ex.Hear(Q.Id, Q.Side); }
 				return;
 			}
-			if (!Back[I].Bend) break;
+			if (!M.Bend || Now_) break;
 			Far += On;
 		}
 	}
@@ -435,8 +453,8 @@ private:
 			++Losses;
 			if (++Missed >= 3 && Is == Stage::Drive) { Ex.Note("order", Missed); if (!Goes) return; Missed = 0; }
 		}
-		Back = Way; SaidBack.assign(Back.size(), false);
-		if ((In || Which == 1) && At + 1 < Legs().size()) { const int Keep = Missed; Next(Ex); Missed = Keep; }
+		Back = Way; SaidBack.assign(Back.size(), false); SaidOn = false;
+		if ((In || Which == 1) && At + 1 < Legs().size()) Next(Ex);           // the way goes on from there: what was asked for before is of no use any more
 		Lost = !Back.empty(); Said = At; Since = 0; WrongFrom = -1; Stood = false;
 		if (Lost) Lead(Ex, C, H);                                             // where to go first: that cannot wait
 		if (!Again) Tell("lost");

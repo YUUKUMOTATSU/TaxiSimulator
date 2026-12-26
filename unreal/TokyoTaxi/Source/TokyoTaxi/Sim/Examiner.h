@@ -121,6 +121,7 @@ struct Examiner
 	}
 	bool Starting() const { return Now.Formal; }
 	void Hear(const std::string& Place, int Side) { if (Now.Asks.size() > 8) Now.Asks.pop_front(); Now.Asks.push_back({Place, Side, T}); }      // this turn has just been asked for
+	double AskedT(const std::string& Place, int Side) const { double At = -1e9; for (const auto& Q : Now.Asks) if (Q.Place == Place && Q.Side == Side) At = Q.T; return At; }
 
 	void Step(const Moment& Seen, double Dt)
 	{
@@ -183,7 +184,7 @@ struct Examiner
 		for (const Berth& B : Map.Berths) if (B.On == Now.On && B.Way == Now.Way && std::abs(B.Pole - Now.S) < L.BerthM) return B.Id;
 		return Map.Streets[(size_t)Now.On].Id;
 	}
-	Stand_ At() const { return {Now.On, Now.Way, Now.S, Now.D, Now.H, Now.In, Resting()}; }
+	Stand_ At() const { return {Now.On, Now.In ? Now.InWay : Now.Way, Now.In ? Now.InS : Now.S, Now.D, Now.In ? 0 : Now.H, Now.In, Resting()}; }
 	bool Parking() const { return AtBerth() && Resting() && Now.Settled; }      // at a pole, handbrake or P
 	double Slope() const { return Climb; }
 	// The start that is judged in full, from standing at the pole.
@@ -216,6 +217,7 @@ private:
 		int On = -1, Way = 1; double S = 0, D = 0, H = 0, JoinS = 0, JoinT = 0; bool Bent = false;      // still in the bend or turn that led to this street
 		std::deque<Sample> Past;
 		// blinker
+		int InWay = 1; double InS = 0, InOdo = -1e9; const Passage* InOf = nullptr;                                      // through the narrow passage: from which end, and how far
 		struct Ask { std::string Place; int Side; double T; };
 		std::deque<Ask> Asks;                                                // turns the examiner asked for
 		std::deque<Blink> Blinks; int Lever = 0;
@@ -404,7 +406,6 @@ private:
 		Now.For = Why::None;
 	}
 	void Forgot(Why For, double Late) { if (!Now.Blinks.empty()) Now.Blinks.back().Told = true; Want(Book_(For == Why::Go ? "go_signal_kept" : For == Why::Change ? "change_signal_kept" : "turn_signal_kept", Late, L.OffS), {{T - Late, T, 0, 2}}); }
-	double AskedT(const std::string& Place, int Side) const { double At = -1e9; if (Led) for (const auto& Q : Now.Asks) if (Q.Place == Place && Q.Side == Side) At = Q.T; return At; }
 	const Blink* Lit(int Side, double From, double To) const { const Blink* B = nullptr; for (const Blink& Q : Now.Blinks) if (Q.Side == Side && Q.T0 <= To && Q.T1 >= From) { if (!B) B = &Q; } return B; }
 	void Served(Why For, int Side) { if (Now.Lever == Side) { Now.Blinks.back().Used = true; Now.For = For; Now.ForSide = Side; Now.ForT = T; Now.ForOdo = Odo; } else if (Now.Lever == 0) Now.For = Why::None; }
 
@@ -508,6 +509,22 @@ private:
 		const Passage* In = nullptr;
 		for (const Passage* P : Map.Narrows)
 			for (int I = 0; I < 4 && !In; ++I) { double X, Y, A; M->C->WheelAt(I, 0, X, Y, A); if (Within(P->Edge, X, Y) && !OnStreet(X, Y)) In = P; }
+		if (In)
+		{
+			const std::vector<Corner>& V = In->Middle;
+			const double B = M->C->S.Front, X = M->C->X + B * std::cos(M->C->Yaw), Y = M->C->Y + B * std::sin(M->C->Yaw), A = std::hypot(V.front().X - X, V.front().Y - Y), Z = std::hypot(V.back().X - X, V.back().Y - Y);
+			if (In != Now.In && (In != Now.InOf || Odo - Now.InOdo > 8)) Now.InWay = A <= Z ? 1 : -1;      // it came in at this end; the last wheel on the way out is no new visit
+			Now.InOf = In; Now.InOdo = Odo;
+			double L_ = 0, Best = 1e9, S = 0, Dot = 0;                            // how far the front axle has come along the middle line
+			for (size_t I = 1; I < V.size(); ++I)
+			{
+				const double Dx = V[I].X - V[I - 1].X, Dy = V[I].Y - V[I - 1].Y, L1 = std::hypot(Dx, Dy), Q = std::clamp(((X - V[I - 1].X) * Dx + (Y - V[I - 1].Y) * Dy) / (L1 * L1), 0.0, 1.0), Off = std::hypot(V[I - 1].X + Q * Dx - X, V[I - 1].Y + Q * Dy - Y);
+				if (Off < Best) { Best = Off; S = L_ + Q * L1; Dot = (Dx * std::cos(M->C->Yaw) + Dy * std::sin(M->C->Yaw)) / L1; }
+				L_ += L1;
+			}
+			if (std::abs(Dot) > 0.6) Now.InWay = Dot > 0 ? 1 : -1;             // and it looks that way
+			Now.InS = Now.InWay > 0 ? S : L_ - S;
+		}
 		if (In != Now.In) { if (In) { Now.Backs = Now.Paid = 0; Now.Recover = false; } Now.In = In; }
 		if (Now.Moved < 0 && M->C->G == Gear::R)
 		{
@@ -689,7 +706,7 @@ private:
 		const Blink* B = Lit(Side, P.T, Begun + 0.3);
 		double From = P.T - 3;                                                // the lamp belongs on from 30 m before the crossing
 		if (A.On >= 0) for (const Sample& Q : P.Way) if (Q.S >= A.Edge - L.TurnSignal) { From = Q.T; break; }
-		const double Heard = AskedT(K.Id, Side) + L.Told;        // before this nobody could have begun
+		const double Heard = (Led ? AskedT(K.Id, Side) : -1e9) + L.Told;        // before this nobody could have begun
 		const bool Hurry = Heard > From;                                      // it was asked for too late to do everything in time
 		const Due On{std::max(From, std::min(Heard, P.T)), P.HalfT > 0 ? P.HalfT : T, 0, Side};
 		const Blink* Yet = B ? B : Hurry ? Lit(Side, Begun, T) : nullptr;
