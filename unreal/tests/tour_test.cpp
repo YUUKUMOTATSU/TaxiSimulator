@@ -62,12 +62,12 @@ static void ToldLate(int Number)
 		if (L.Ways.empty() || !(Long > 1500 && Long < 5000)) Torn += " " + std::to_string(Leg) + ": " + std::to_string(Long) + " m";
 	}
 	CHECK(Torn.empty(), "way %d: a wrong turn in each part has a way back that stays on the course%s", Number, Torn.c_str());
-	std::string Silent;                                                       // the wrong way out of the S or the crank, where the street ends after three metres: nobody is blamed for what was not said
+	std::string Silent;                                                       // past the S or the crank, or the wrong way out of it, where the street ends after a few metres: nobody is blamed for what was not said
 	int Outs = 0;
 	for (int Leg = 1; Leg <= (int)Way.Legs.size(); ++Leg)
 	{
 		const Leg_& Q = Way.Legs[(size_t)Leg - 1];
-		if (Q.M.From.On < (int)Map_.Streets.size()) continue;
+		if (Q.Is != Leg_::Go::Move || (Q.M.From.On < (int)Map_.Streets.size() && Q.M.To.On < (int)Map_.Streets.size())) continue;
 		const Lesson L = Hand.Whole("", {}, Leg, 1);
 		World W(L);
 		W.Longest = 2600; W.Speech = &Speech; W.Lead.Begin(Way, Net, Map_);
@@ -75,7 +75,7 @@ static void ToldLate(int Number)
 		++Outs;
 		if (const Fault* F = W.Ex.Paper.Ended(); F && F->R->Key == "order") Silent += " part " + std::to_string(Leg);
 	}
-	CHECK(Outs == 2 && Silent.empty(), "way %d: %d wrong ways out of a narrow passage, not held against anybody before a new instruction%s", Number, Outs, Silent.c_str());
+	CHECK(Outs == 4 && Silent.empty(), "way %d: %d times past a narrow passage or the wrong way out, not held against anybody before a new instruction%s", Number, Outs, Silent.c_str());
 	int Found = 0, Late = 0; std::string Unfair;
 	for (int Leg = 1; Leg < (int)Way.Legs.size() && Found < 2; ++Leg)
 	{
