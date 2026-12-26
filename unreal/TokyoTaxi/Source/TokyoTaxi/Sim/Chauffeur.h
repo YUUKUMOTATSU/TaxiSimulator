@@ -156,10 +156,10 @@ private:
 		Add(*M, Begin);
 		std::vector<Move> Way; size_t Which = 0;
 		const std::vector<Roads::Place> Goals = Tour::Goals(T.Legs, I, Map);
-		if (!Net.Way({M->To, M->ToS + 6}, Goals, 14, Way, Which)) Net.Way({M->To, M->ToS + 6}, Goals, 0, Way, Which);
+		if (!Net.Home({M->To, M->ToS + 6}, Goals, Way, Which)) Net.Home({M->To, M->ToS}, Goals, Way, Which);      // the street may end at once
 		double At = M->ToS;
 		for (const Move& K : Way) { Add(K, At); At = K.ToS; }
-		return {I + Which, At};
+		return {I + (Which == 1 || !OnStreet(Q.M.From) ? 1 : 0), At};         // as the guide does: nobody has to go through a narrow passage again
 	}
 
 	template <class F> void Lanes(std::vector<Part>& Parts, size_t I, double& D, const F& Has) const

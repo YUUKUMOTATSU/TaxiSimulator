@@ -54,6 +54,28 @@ static Outcome Drive(const Trip& Q, unsigned Seed = 0)
 static void ToldLate(int Number)
 {
 	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
+	std::string Torn;                                                         // the scripts themselves, wrong in each part
+	for (int Leg = 0; Leg <= (int)Way.Legs.size(); ++Leg)
+	{
+		const Lesson L = Hand.Whole("", {}, Leg, 1);
+		double Long = 0; for (const Outline& O : L.Ways) for (size_t I = 1; I < O.size(); ++I) Long += std::hypot(O[I].first - O[I - 1].first, O[I].second - O[I - 1].second);
+		if (L.Ways.empty() || !(Long > 1500 && Long < 5000)) Torn += " " + std::to_string(Leg) + ": " + std::to_string(Long) + " m";
+	}
+	CHECK(Torn.empty(), "way %d: a wrong turn in each part has a way back that stays on the course%s", Number, Torn.c_str());
+	std::string Silent;                                                       // the wrong way out of the S or the crank, where the street ends after three metres: nobody is blamed for what was not said
+	int Outs = 0;
+	for (int Leg = 1; Leg <= (int)Way.Legs.size(); ++Leg)
+	{
+		const Leg_& Q = Way.Legs[(size_t)Leg - 1];
+		if (Q.M.From.On < (int)Map_.Streets.size()) continue;
+		const Lesson L = Hand.Whole("", {}, Leg, 1);
+		World W(L);
+		W.Longest = 2600; W.Speech = &Speech; W.Lead.Begin(Way, Net, Map_);
+		while (W.Step(0.02) && W.Ex.Leg <= Leg && !W.Lead.Lost) {}
+		++Outs;
+		if (const Fault* F = W.Ex.Paper.Ended(); F && F->R->Key == "order") Silent += " part " + std::to_string(Leg);
+	}
+	CHECK(Outs == 2 && Silent.empty(), "way %d: %d wrong ways out of a narrow passage, not held against anybody before a new instruction%s", Number, Outs, Silent.c_str());
 	int Found = 0, Late = 0; std::string Unfair;
 	for (int Leg = 1; Leg < (int)Way.Legs.size() && Found < 2; ++Leg)
 	{
@@ -139,7 +161,7 @@ static void ByHand(int Number)
 	for (unsigned I = 0; I < std::max(1u, std::thread::hardware_concurrency()); ++I) Crew.emplace_back([&] { for (int K; (K = Turn++) < Many;)
 	{
 		Person Who((unsigned)(Number * 100 + K) * 7919 + 13, 0.6);
-		Lesson L = Hand.Whole("", {});
+		Lesson L = Hand.Whole("", {}, K % 2 ? 2 + K * 4 : 0, 1);             // every other one takes a wrong turn as well
 		Who.Script(L); L.Clock = K * 6;
 		World W(L);
 		W.Longest = 2600; W.Speech = &Speech; W.Who = &Who; W.Lead.Begin(Way, Net, Map_);

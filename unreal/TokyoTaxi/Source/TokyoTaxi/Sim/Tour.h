@@ -120,6 +120,8 @@ struct Roads
 			Go(M.To, M.ToS, 0, At[(size_t)Best].Cost, Best);
 		}
 	}
+	// The way back after a wrong turn: enough room to say it and to signal, if there is any choice.
+	bool Home(const Place& From, const std::vector<Place>& Goals, std::vector<Move>& Out, size_t& Which) const { for (const double Room : {56.0, 40.0, 14.0, 0.0}) if (Way(From, Goals, Room, Out, Which)) return true; return false; }
 };
 
 // How tight a bend from one street into the next is driven, for the middle of the rear axle.
@@ -423,18 +425,16 @@ private:
 	{
 		const Leg_* L = Leg();
 		const bool Again = Lost;                                              // on the way back
+		const std::vector<Roads::Place> Goals = Tour::Goals(Legs(), At, *Map);
+		const bool In = L->M.From.On >= (int)Map->Streets.size();
+		size_t Which = 0;
+		std::vector<Move> Way;
+		if (!Net->Home({H, C.S}, Goals, Way, Which)) { WrongFrom = -1; return; }      // the street ends at once: told where to go in the next one
 		if (!Lost)
 		{
 			++Losses;
 			if (++Missed >= 3 && Is == Stage::Drive) { Ex.Note("order", Missed); if (!Goes) return; Missed = 0; }
 		}
-		const std::vector<Roads::Place> Goals = Tour::Goals(Legs(), At, *Map);
-		const bool In = L->M.From.On >= (int)Map->Streets.size();
-		size_t Which = 0;
-		std::vector<Move> Way;
-		bool Found = false;
-		for (const double Room : {56.0, 40.0, 14.0, 0.0}) if (!Found) Found = Net->Way({H, C.S}, Goals, Room, Way, Which);      // enough to say it and to signal
-		if (!Found) { WrongFrom = -1; return; }
 		Back = Way; SaidBack.assign(Back.size(), false);
 		if ((In || Which == 1) && At + 1 < Legs().size()) { const int Keep = Missed; Next(Ex); Missed = Keep; }
 		Lost = !Back.empty(); Said = At; Since = 0; WrongFrom = -1; Stood = false;
