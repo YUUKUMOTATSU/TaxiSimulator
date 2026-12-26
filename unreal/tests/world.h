@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <random>
 #include <set>
 #include <string>
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Chauffeur.h"
@@ -51,6 +52,40 @@ static bool Load(std::string& Error)
 	return Yard_.Read(CourseText, Error);
 }
 
+// Somebody who drives properly, but like a person with a pad: late, never quite straight, now slower and now faster, looks a little sooner or later.
+struct Person
+{
+	std::mt19937 Dice; double Shaky;            // 1: very
+	double S = 0, F = 0, Gather = 0;
+	std::deque<CarInput> Late;
+	Person(unsigned Seed, double K) : Dice(Seed), Shaky(K) {}
+	double Between(double A, double B) { return A + (B - A) * (Dice() / 4294967296.0); }      // the same everywhere, unlike the distributions of the library
+	double Bell() { double Q = -6; for (int I = 0; I < 12; ++I) Q += Between(0, 1); return Q; }
+	void Script(Lesson& L)
+	{
+		L.Kmh *= Between(0.88, 1.03); L.Side *= Between(0.8, 1.1);
+		for (Cap& Q : L.Caps) Q.Kmh *= Between(0.85, 1);
+		for (Act& A : L.Acts)
+		{
+			if (A.What == Act::Do::Look) A.B = std::max(0.36, A.B * Between(0.6, 1.6));
+			if (A.What == Act::Do::Wait && A.At < 0) A.A *= Between(0.85, 1.6);
+			if (A.At < 0) continue;
+			if (A.What == Act::Do::Look) A.At = std::max(0.0, A.At + Shaky * Between(-2, 1.2));
+			if (A.What == Act::Do::Blink && A.A == 0) A.At += Shaky * Between(0, 3);
+			if (A.What == Act::Do::Stop || A.What == Act::Do::Light) A.At = std::max(0.0, A.At - Shaky * Between(0, 0.5));
+		}
+	}
+	void Hands(CarInput& In, double Dt)
+	{
+		S += -S * Dt / 0.7 + std::sqrt(2 * Dt / 0.7) * 0.022 * Shaky * Bell();
+		F += -F * Dt / 1.5 + std::sqrt(2 * Dt / 1.5) * 0.14 * Shaky * Bell();
+		Late.push_back(In);
+		if ((Gather += Dt) > 0.12) { In = Late.front(); Late.pop_front(); }
+		In.Steer = Clamp(In.Steer + S, -1, 1); In.Throttle = Clamp(In.Throttle * (1 + F), 0, 1);
+		if (In.Brake <= 0.2 || In.Brake > 0.3) In.Brake = Clamp(In.Brake * (1 + F), 0, 0.36);
+	}
+};
+
 // One drive, as the game would run it.
 struct World
 {
@@ -71,6 +106,7 @@ struct World
 	std::vector<std::string> Heard;
 	Roads Net; Fleet Rest_; Fleet::Escort Eyes_; bool Minds = false; int Round = 0;      // the others; it minds them
 	double Nearest = 1e9;
+	Person* Who = nullptr;                      // whose hands they are
 
 	explicit World(const Lesson& From) : L(From), P(From, From.Ways.empty() ? 3.44 : School.WheelBase + Hull.Nose)
 	{
@@ -100,6 +136,7 @@ struct World
 		P.Rings = Rail.Closed();
 		if (Minds) { Eyes_.Step(Rest_, Y.Clock, P.Eye.At + P.Front, C.U); P.Far = Eyes_.Far; P.Speed = Eyes_.Speed; P.Free = Eyes_.Free; P.Behind = Eyes_.Behind; }
 		Orders O = P.Step(C, G, Y.Clock, Dt);
+		if (Who) Who->Hands(O.In, Dt);
 		for (const Act& A : O.Touched)
 			switch (A.What)
 			{

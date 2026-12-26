@@ -346,7 +346,7 @@ private:
 		Plan P("", {{77.75, 46, 0}, {77.75, 2, 13}, {15, 2, 0}}, M == "bend_small" ? 22.2 : M == "bend_big" ? 28 : 15);
 		if (M == "bend_small" || M == "bend_big") P.L.Side = 9;
 		P.Go();
-		if (M == "bend_brake") P.X(72).Put(Do::Raw, 0, 0.1, 0.5);
+		if (M == "bend_brake") P.X(72).Put(Do::Raw, 0, 0.16, 0.6);
 		P.X(28).Stop();
 		return P.L;
 	}

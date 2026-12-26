@@ -19,7 +19,7 @@ struct Limits                                   // "limits" in Content/Exam/judg
 	double BendKmh = 0, BendS = 0, BendFoot = 0, StartG = 0, Rev = 0, BrakeG = 0, SharpKmh = 0, PumpKmh = 0, TurnSignal = 0, Short = 0, ChangeSignal = 0, OffS = 0, OffM = 0, NearLeft = 0, NearRight = 0, Swing = 0;
 	double Wide = 0, WideTight = 0, Early = 0, Change = 0, Weave = 0, WeaveS = 0, RightSide = 0, Pole = 0, SideM = 0, Askew = 0, BerthM = 0, Under = 0, Over = 0, Help = 0;
 	double MadeSlow = 0, MadeStop = 0, MadeBehind = 0, FollowMinus = 0, FollowS = 0, StandGap = 0, Beside = 0, PersonM = 0, PersonKmh = 0, BoxS = 0, QueueM = 0;
-	double StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0;
+	double BeforeTurnM = 0, StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0;
 
 	bool Read(const Json& J, std::string& Error)
 	{
@@ -33,7 +33,7 @@ struct Limits                                   // "limits" in Content/Exam/judg
 			{"wide_tight_m", &WideTight}, {"early_m", &Early}, {"change_m", &Change}, {"weave_m", &Weave}, {"weave_s", &WeaveS}, {"right_side_s", &RightSide}, {"pole_m", &Pole}, {"side_m", &SideM}, {"askew_m", &Askew}, {"berth_m", &BerthM},
 			{"under_kmh", &Under}, {"over_kmh", &Over}, {"help_kmh", &Help},
 			{"made_slow_g", &MadeSlow}, {"made_stop_g", &MadeStop}, {"made_behind_g", &MadeBehind}, {"follow_minus", &FollowMinus}, {"follow_s", &FollowS}, {"stand_gap_m", &StandGap}, {"beside_m", &Beside}, {"person_m", &PersonM}, {"person_kmh", &PersonKmh}, {"box_s", &BoxS}, {"queue_m", &QueueM},
-			{"street_kmh", &StreetKmh}, {"narrow_kmh", &NarrowKmh}, {"fast_more", &FastMore}, {"cross_kmh", &CrossKmh}, {"rush_kmh", &RushKmh}, {"coast_kmh", &CoastKmh}, {"coast_m", &CoastM}, {"idle_s", &IdleS}, {"stuck_s", &StuckS}, {"soon_m", &SoonM}, {"soon_s", &SoonS}, {"horn_m", &HornM},
+			{"before_turn_m", &BeforeTurnM}, {"street_kmh", &StreetKmh}, {"narrow_kmh", &NarrowKmh}, {"fast_more", &FastMore}, {"cross_kmh", &CrossKmh}, {"rush_kmh", &RushKmh}, {"coast_kmh", &CoastKmh}, {"coast_m", &CoastM}, {"idle_s", &IdleS}, {"stuck_s", &StuckS}, {"soon_m", &SoonM}, {"soon_s", &SoonS}, {"horn_m", &HornM},
 		};
 		for (const auto& A : All) { const Json& V = J[A.Name].At(0); if (V.Is != Json::Kind::Number) Error += std::string(" ") + A.Name + ";"; *A.To = V.Num(); }
 		return Error.empty();
@@ -694,7 +694,16 @@ private:
 		Served(Why::Turn, Side);
 		// eyes
 		const double Went = std::max(Begun, Now.RestT < T ? Now.RestT : Begun) + 0.3;      // it may have had to stop once more, on the slant already
-		if (ToLeft && !Sight.Seen(Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), Begun - L.BeforeTurn, Went)) Want(Book_("look_left"), {{Begun - L.BeforeTurn, Went, Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), 0}});
+		double Since = Begun - L.BeforeTurn, Till = 1e9;                      // who creeps up to the corner has looked just before it as well
+		for (size_t I = P.Way.size(); I-- > 0;)
+		{
+			const Sample& Q = P.Way[I];
+			if (Q.T > Begun) continue;
+			if (Till > 1e8) Till = Q.S;
+			if (Till - Q.S > L.BeforeTurnM || Begun - Q.T > 2.5 * L.BeforeTurn || Q.T < Now.RestT) break;
+			Since = std::min(Since, Q.T);
+		}
+		if (ToLeft && !Sight.Seen(Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), Since, Went)) Want(Book_("look_left"), {{Since, Went, Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), 0}});
 		if (!ToLeft && !Sight.Seen(Eyes::Bits(See::RightMirror, See::Right, See::BackRight), Begun - 2 * L.BeforeTurn)) Want(Book_("hint_right_look"), {{Begun - 2 * L.BeforeTurn, T, Eyes::Bits(See::RightMirror, See::Right, See::BackRight), 0}});
 		if (P.TurnTop > Limit) Book_("slow_turn", P.TurnTop, Limit);
 		// to the side in time

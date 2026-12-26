@@ -101,6 +101,29 @@ int main(int N, char** V)
 		for (const Rule& R : Ex.Book.All) if (R.Is != Rule::Kind::Later && !Shown.count(R.Key) && !OnlyInTour().count(R.Key) && !OnlyOnBoard().count(R.Key)) Left += " " + R.Key;
 		CHECK(Left.empty(), "every rule that is judged was broken once on purpose%s", Left.empty() ? "" : (", but not:" + Left).c_str());
 	}
+	if (Only.empty())
+	{
+		// nobody drives like a machine: who does everything right with a person's hands gets nothing but what is a matter of centimetres and of one or two km/h
+		std::vector<const Lesson*> Good;
+		for (const Lesson& L : All.All) if (L.Want.empty() && L.Id.find("：全部做对") != std::string::npos) Good.push_back(&L);
+		const int Many = 12;
+		std::vector<std::vector<std::string>> Got(Good.size() * (size_t)Many);
+		std::atomic<size_t> Turn{0};
+		std::vector<std::thread> Hands;
+		for (unsigned I = 0; I < std::max(1u, std::thread::hardware_concurrency()); ++I) Hands.emplace_back([&] { for (size_t K; (K = Turn++) < Got.size();)
+		{
+			Person Who((unsigned)K * 7919 + 13, 0.7);
+			Lesson L = *Good[K / (size_t)Many]; Who.Script(L);
+			World W(L); W.Who = &Who; W.Run(0.02);
+			for (const Fault& F : W.Ex.Paper.List) Got[K].push_back(F.R->Key);
+		} });
+		for (std::thread& T : Hands) T.join();
+		const std::set<std::string> Fine = {"pole", "over_speed", "fast_small", "cross_fast", "slow_crest", "slow_steep", "slow_turn", "slow_blind"};
+		std::map<std::string, int> Odd; int Wrong = 0, Close = 0;
+		for (size_t K = 0; K < Got.size(); ++K) for (const std::string& S : Got[K]) if (Fine.count(S)) ++Close; else { ++Wrong; ++Odd[S + " (" + Good[K / (size_t)Many]->Id.substr(0, Good[K / (size_t)Many]->Id.find("：")) + ")"]; }
+		std::string List; for (const auto& [K, C] : Odd) List += " " + std::to_string(C) + " " + K;
+		CHECK(Good.size() > 20 && Wrong * 100 <= (int)Got.size() && Close * 10 <= (int)Got.size(), "%d faultless drives by a person's hands: %d times a little too fast or far, %d other remarks%s", (int)Got.size(), Close, Wrong, List.c_str());
+	}
 	std::printf("%s\n", Bad ? "FAILED" : "all passed");
 	return Bad ? 1 : 0;
 }

@@ -27,7 +27,7 @@ public:
 	UPROPERTY(Config) int32 Subtitles = 2;
 	UPROPERTY(Config) double VoiceLoud = 1;
 	UPROPERTY(Config) double KeyThrottle = 0.35;
-	UPROPERTY(Config) double KeyBrake = 0.40;
+	UPROPERTY(Config) double KeyBrake = 0.27;
 	UPROPERTY(Config) double KeyLightBrake = 0.03;
 	UPROPERTY(Config) double KerbTouch = 0.004;
 	UPROPERTY(Config) double KerbUp = 0.7;
