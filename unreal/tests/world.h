@@ -2,6 +2,7 @@
 // One drive as the game would run it, without the game: car, course, examiner and a learner who drives by a script. For score_test.cpp and tour_test.cpp.
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <random>
 #include <set>
@@ -107,6 +108,7 @@ struct World
 	Roads Net; Fleet Rest_; Fleet::Escort Eyes_; bool Minds = false; int Round = 0;      // the others; it minds them
 	double Nearest = 1e9;
 	Person* Who = nullptr;                      // whose hands they are
+	std::function<void(Orders&, double)> Meddle; // whatever else is done to the controls
 
 	explicit World(const Lesson& From) : L(From), P(From, From.Ways.empty() ? 3.44 : School.WheelBase + Hull.Nose)
 	{
@@ -137,6 +139,7 @@ struct World
 		if (Minds) { Eyes_.Step(Rest_, Y.Clock, P.Eye.At + P.Front, C.U); P.Far = Eyes_.Far; P.Speed = Eyes_.Speed; P.Free = Eyes_.Free; P.Behind = Eyes_.Behind; }
 		Orders O = P.Step(C, G, Y.Clock, Dt);
 		if (Who) Who->Hands(O.In, Dt);
+		if (Meddle) Meddle(O, Dt);
 		for (const Act& A : O.Touched)
 			switch (A.What)
 			{

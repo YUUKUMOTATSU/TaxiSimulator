@@ -54,6 +54,8 @@ jobs:
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow unreal/tests/board_test.cpp -o board_test && ./board_test
       - name: practice of each item, replay of every mistake, the book of mistakes, the questions
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -pthread unreal/tests/practice_test.cpp -o practice_test && ./practice_test
+      - name: a learner who presses anything, for hours
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -pthread unreal/tests/chaos_test.cpp -o chaos_test && ./chaos_test
       - name: Editor scripts and shader code
         run: python unreal/tests/check_python.py && python unreal/tests/check_hlsl.py
       - name: Street models

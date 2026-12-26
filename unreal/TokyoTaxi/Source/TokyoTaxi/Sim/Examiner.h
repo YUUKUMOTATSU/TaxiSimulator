@@ -1,5 +1,6 @@
 #pragma once
 // The examiner: watches car, driver and course, and writes down every mistake by the national standard (Sheet.h). It judges what the car did, not a planned way, so that a wrong turn costs nothing and what happens on the way back counts. No engine types.
+#include <cstring>
 #include <deque>
 #include <string>
 #include <vector>
@@ -19,14 +20,14 @@ struct Limits                                   // "limits" in Content/Exam/judg
 	double BendKmh = 0, BendS = 0, BendFoot = 0, StartG = 0, Rev = 0, BrakeG = 0, SharpKmh = 0, PumpKmh = 0, TurnSignal = 0, Short = 0, ChangeSignal = 0, OffS = 0, OffM = 0, NearLeft = 0, NearRight = 0, Swing = 0;
 	double Wide = 0, WideTight = 0, Early = 0, Change = 0, Weave = 0, WeaveS = 0, RightSide = 0, Pole = 0, SideM = 0, Askew = 0, BerthM = 0, Under = 0, Over = 0, Help = 0;
 	double MadeSlow = 0, MadeStop = 0, MadeBehind = 0, FollowMinus = 0, FollowS = 0, StandGap = 0, Beside = 0, PersonM = 0, PersonKmh = 0, BoxS = 0, QueueM = 0;
-	double BeforeTurnM = 0, StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0;
+	double BeforeTurnM = 0, StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0, Once = 0;
 
 	bool Read(const Json& J, std::string& Error)
 	{
 		const struct { const char* Name; double* To; } All[] =
 		{
 			{"glance_s", &Glance}, {"fresh_s", &Fresh}, {"mirror_s", &Mirror}, {"before_turn_s", &BeforeTurn}, {"away_s", &Away}, {"away_kmh", &AwayKmh}, {"still_s", &Still}, {"line_near_m", &LineNear}, {"line_early_m", &LineEarly},
-			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"hit_hard_kmh", &HitHard},
+			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"once_s", &Once}, {"hit_hard_kmh", &HitHard},
 			{"hit_press_s", &HitPress}, {"switch_free", &SwitchFree}, {"switch_max", &SwitchMax}, {"switch_m", &SwitchM}, {"turn_left_kmh", &TurnLeft}, {"turn_right_kmh", &TurnRight}, {"blind_kmh", &Blind}, {"hill_kmh", &Hill}, {"steep", &Steep},
 			{"side_1_g", &Side1}, {"side_2_g", &Side2}, {"bend_brake_kmh", &BendKmh}, {"bend_brake_s", &BendS}, {"bend_brake_pedal", &BendFoot}, {"start_g", &StartG}, {"rev_rpm", &Rev}, {"brake_g", &BrakeG}, {"brake_sharp_kmh", &SharpKmh}, {"pump_kmh", &PumpKmh},
 			{"turn_signal_m", &TurnSignal}, {"short_m", &Short}, {"change_signal_s", &ChangeSignal}, {"signal_off_s", &OffS}, {"signal_off_m", &OffM}, {"near_left_m", &NearLeft}, {"near_right_m", &NearRight}, {"swing_m", &Swing}, {"wide_m", &Wide},
@@ -243,7 +244,7 @@ private:
 		bool Reved = false, Braking = false, Rough = false; double BrakeKmh = 0, BrakePeak = 0, BrakeOff = 0; int Presses = 0; bool Pressed = false;
 		double AwayT = 0; int AwayCase = -1;
 		bool HillStop = false;
-		int FastCase = -1; double RushKmh = -1, Coast = 0, IdleT = 0; bool Coasted = false, Honked = false, Idle = false, Stuck = false;
+		double FastT = -1e9; int FastCase = -1; double RushKmh = -1, Coast = 0, IdleT = 0; bool Coasted = false, Honked = false, Idle = false, Stuck = false;
 		// the others
 		struct Fuss { int Car; Bother::Why Is; double T; int Case; };         // one of them had to slow down for it
 		std::vector<Fuss> Fusses;
@@ -262,6 +263,8 @@ private:
 	int Book_(const char* Key, double Value = 0, double Limit = 0)
 	{
 		if (Muted) return -1;
+		// the lever pushed on by two places, the horn pressed twice: one mistake. Kerbs are counted by the axle.
+		if (std::strncmp(Key, "kerb_", 5) != 0) for (size_t N = Paper.List.size(); N-- > 0 && T - Paper.List[N].At.T < L.Once;) if (Paper.List[N].R->Key == Key) return (int)N;
 		const int I = Paper.Add(Key, Here(), Value, Limit);
 		if (I >= 0) News.push_back(I);
 		return I;
@@ -482,7 +485,7 @@ private:
 	{
 		for (const Knock& K : M->Hits)
 		{
-			const bool New = T - Now.HitT > 1.0;
+			const bool New = T - Now.HitT > L.Once;
 			Now.HitT = T;
 			Now.Recover = true;
 			if (New) { Now.Hit = -1; Now.Press = 0; }
@@ -900,7 +903,8 @@ private:
 		bool Told = Now.In == nullptr && Now.On < 0;
 		for (size_t I = 0; I < Map.Speeds.size() && !Told; ++I) { const Stretch& Q = Map.Speeds[I]; Told = Q.Told && Q.On == Now.On && Q.Way == Now.Way && Now.S >= Q.From && Now.S <= Q.To && (!Led || (I < Asked.size() && Asked[I])); }
 		const double Safe = Now.In ? L.NarrowKmh : L.StreetKmh;
-		if (Told || Helping || Kmh < Safe - 2) Now.FastCase = -1;
+		if (Now.FastCase >= 0 && Kmh > Safe) Now.FastT = T;
+		if (Told || Helping || Kmh < Safe - 2) { if (T - Now.FastT > L.Once) Now.FastCase = -1; }
 		else if (Kmh >= Safe + L.FastMore) Raise(Now.FastCase, "fast_big", std::max(Kmh, Now.FastCase < 0 ? 0 : Paper.List[(size_t)Now.FastCase].Value), Safe);
 		else if (Kmh > Safe + L.Over && (Now.FastCase < 0 || Paper.List[(size_t)Now.FastCase].Value < Kmh)) Raise(Now.FastCase, "fast_small", Kmh, Safe);
 	}
