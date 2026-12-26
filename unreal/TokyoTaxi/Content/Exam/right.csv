@@ -111,3 +111,11 @@ hint_out_lock,goal,hand,关门后锁门，再离开
 seat,board,hand,起步前把座椅、靠背、方向盘都调到合适
 needless_change,speed,path,没有障碍物、不转弯就不变线
 order,,path,听不清就慢下来，按考官最后说的方向走
+priority,left,speed,进路口前先看先行的车，它要减速才行就等它过去
+obstruct,left,speed,横着来的车没过去之前不出停止线
+rear_obstruct,start,eyes,直接看右后方，后面的车过去了再起步
+follow_gap,speed,speed,离前车的米数至少是时速减去 15，太近就松油门
+walker_gap,signal,path,离行人留 1 米以上，留不出就减到 12 km/h 以下
+walker_stop,left,brake,转弯后有人走人行横道，就在它前面停下等他过去
+block_cross,signal,path,对面没有整车的空位就停在路口之前等
+hint_oncoming,obstacle,speed,对面有车来就在障碍物前面等，让它先过

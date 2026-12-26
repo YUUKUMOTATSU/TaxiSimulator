@@ -121,6 +121,16 @@ struct Roads
 	}
 };
 
+// How tight a bend from one street into the next is driven, for the middle of the rear axle.
+inline double BendRadius(const Places& Map, const Move& M)
+{
+	const std::string& From = Map.Streets[(size_t)M.From.On].Id;
+	const bool Clock = From == "外周路南侧" ? M.From.Way < 0 : From == "外周路北侧" ? M.From.Way > 0 : (From == "外周路西侧") == (M.From.Way > 0);
+	static const std::vector<std::pair<std::string, std::pair<double, double>>> R = {{"西北弯道", {9.5, 7.25}}, {"东北弯道", {11, 8}}, {"东南弯道", {13, 12}}, {"西南弯道", {7, 7.25}}};
+	for (const auto& Q : R) if (Q.first == M.Id) return Clock ? Q.second.first : Q.second.second;
+	return 8;
+}
+
 struct Leg_                                     // one part of the test
 {
 	enum class Go { Move, Pole, Halt } Is = Go::Move;

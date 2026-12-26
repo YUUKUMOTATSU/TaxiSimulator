@@ -18,9 +18,9 @@ static Roads Net;
 static Tour Way;
 static Rules Book;
 
-struct Outcome { std::string Got, Story, Heard, Stop; int Score = 0, Losses = 0; bool Over = false, Out = false; double Seconds = 0, Odo = 0; };
+struct Outcome { std::string Got, Story, Heard, Stop; int Score = 0, Losses = 0; bool Over = false, Out = false; double Seconds = 0, Odo = 0, Nearest = 1e9; };
 
-static Outcome Drive(const Trip& Q)
+static Outcome Drive(const Trip& Q, unsigned Seed = 0)
 {
 	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
 	Lesson Clean, L = Hand.Whole(Q.Id, Q.Slips, Q.Wrong, Q.Times);
@@ -28,6 +28,7 @@ static Outcome Drive(const Trip& Q)
 	World W(L);
 	W.Longest = 1500; W.Speech = &Speech; W.Ring = Q.Rings;
 	W.Lead.Begin(Way, Net, Map_);
+	if (Seed) { W.Join(4 + Seed % 2, 2, Seed); W.Longest = 2600; }
 	for (const Slip& S : Q.Slips) if (S.What == "seat") W.Fits = false;
 	W.Run(Q.Dt);
 	Outcome R;
@@ -42,7 +43,7 @@ static Outcome Drive(const Trip& Q)
 	for (const Fault& F : W.Ex.Paper.List) Got.push_back(std::to_string(F.At.Leg) + " " + F.R->Key);
 	R.Got = Trips::Sorted(Got);
 	for (const std::string& K : W.Heard) R.Heard += (R.Heard.empty() ? "" : " ") + K;
-	R.Story = W.Error + W.Story; R.Score = W.Ex.Paper.Score(); R.Losses = W.Lead.Losses; R.Over = W.Ex.Paper.Ended() != nullptr; R.Out = W.Ex.Done; R.Seconds = W.Seconds; R.Odo = W.Ex.Odo;
+	R.Story = W.Error + W.Story; R.Score = W.Ex.Paper.Score(); R.Losses = W.Lead.Losses; R.Over = W.Ex.Paper.Ended() != nullptr; R.Out = W.Ex.Done; R.Seconds = W.Seconds; R.Odo = W.Ex.Odo; R.Nearest = W.Nearest;
 	return R;
 }
 
@@ -109,6 +110,21 @@ static void Route_(int Number, const std::string& Page, size_t Only, std::set<st
 		if (!Right) std::printf("      wanted: %s\n", Want.c_str());
 		if (Only || !Right) std::printf("%s", R.Story.c_str());
 	}
+	{                                                                         // the same without a mistake, with other cars and people about: they cost time and nothing else
+		const size_t Several = Only ? 0 : 6;
+		std::vector<Outcome> R(Only > 1000 ? 1 : Several);
+		std::atomic<size_t> Now{0};
+		std::vector<std::thread> Band;
+		Trip Q = All.List[0]; Q.Rings = true;
+		for (unsigned I = 0; I < std::max(1u, std::thread::hardware_concurrency() / 2); ++I) Band.emplace_back([&] { for (size_t K; (K = Now++) < R.size();) R[K] = Drive(Q, Only > 1000 ? (unsigned)(Only - 1000) : (unsigned)(K + 1)); });
+		for (std::thread& T : Band) T.join();
+		for (size_t K = 0; K < R.size(); ++K)
+		{
+			const bool Right = R[K].Got.empty() && R[K].Out && !R[K].Over && R[K].Losses == 0 && R[K].Nearest > 0.1;
+			CHECK(Right, "way %d among others, %d: %d points, %.0f m in %.0f s, never nearer than %.2f m: %s", Number, (int)K + 1, R[K].Score, R[K].Odo, R[K].Seconds, R[K].Nearest, R[K].Got.empty() ? "nothing" : R[K].Got.c_str());
+			if (Only || !Right) std::printf("%s", R[K].Story.c_str());
+		}
+	}
 	if (!Only && Number == 1)
 	{
 		int Reds = 0; bool Odd = false;
@@ -135,6 +151,7 @@ int main(int N, char** V)
 	const int OnlyWay = N > 1 ? std::atoi(V[1]) : 0;
 	const size_t Only = N > 2 ? (size_t)std::atoi(V[2]) : 0;
 	World::Verbose = N > 3;
+	if (N > 5) { World::CarsFrom = std::atof(V[4]); World::CarsTo = std::atof(V[5]); }
 
 	{
 		Crossing R; R.Quiet = 3;

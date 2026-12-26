@@ -65,6 +65,13 @@ struct Lessons
 		Each("弯道", {"bend_small", "bend_big", "bend_brake"}, [this](const std::string& M) { return Bend(M); });
 		Each("看不清左右的路口", {"slow_blind", "brake_rough"}, [this](const std::string& M) { return Blind(M); });
 		Each("一般直线", {"flow_speed"}, [this](const std::string& M) { return Flow(M); });
+		Each("停止线前让横着来的车", {"priority", "obstruct"}, [this](const std::string& M) { return GiveWay(M); });
+		Each("后面有车时起步", {"rear_obstruct"}, [this](const std::string& M) { return PullOut(M); });
+		Each("跟在慢车后面", {"follow_gap"}, [this](const std::string& M) { return Follow(M); });
+		Each("路边站着人", {"walker_gap"}, [this](const std::string& M) { return Beside(M); });
+		Each("左转时人行横道上有人", {"walker_stop"}, [this](const std::string& M) { return OnFoot(M); });
+		Each("路口对面堵着", {"block_cross"}, [this](const std::string& M) { return Jam(M); });
+		Each("绕障碍时对面来车", {"hint_oncoming"}, [this](const std::string& M) { return Oncoming(M); });
 	}
 
 private:
@@ -348,6 +355,80 @@ private:
 		Plan P("", {{72, 2, 0}, {8, 2, 0}}, M == "flow_speed" ? 12 : 19.5);
 		P.Go().X(14.3).Stop();
 		return P.L;
+	}
+
+	// ---- among others; S of a guest is counted along its street in its own direction
+	Lesson GiveWay(const std::string& M) const  // left out of a stop sign, and somebody comes along the road
+	{
+		Plan P("", {{25.75, 58, 0}, {25.75, 76, 25}, {25.35, 85, 25}, {25.35, 106.9, 4.4}, {3, 106.9, 0}});
+		P.L.Others = {{"外周路东侧", 1, M == "priority" ? 51.0 : 60.0, 22}};
+		P.L.Minds = M.empty();
+		P.Go().Y(73).Blink(1).Y(95).Look(See::LeftMirror).Y(103.1).Stop().Wait(0.5);
+		if (M.empty()) P.Put(Do::Clear);
+		P.Look(See::Left, 0.6).Look(See::Right, 0.6).Wait(1.3).Look(See::BackLeft);
+		if (M.empty()) P.Put(Do::Clear, 1);
+		P.Go().X(13).Stop();
+		return P.L;
+	}
+
+	Lesson PullOut(const std::string& M) const  // away from the pole while a car comes up from behind
+	{
+		Lesson L = Start("");
+		L.Others = {{"外周路北侧", 1, 6, 30, false, 3.75}};
+		L.Minds = M.empty();
+		if (M.empty()) for (size_t I = 0; I < L.Acts.size(); ++I) if (L.Acts[I].What == Do::Look && L.Acts[I].A == (int)See::BackRight) { L.Acts.insert(L.Acts.begin() + (long)I, Act{Do::Clear, -1, 2}); break; }
+		return L;
+	}
+
+	Lesson Follow(const std::string& M) const
+	{
+		Plan P("", {{72, 2, 0}, {8, 2, 0}}, 21);
+		P.L.Others = {{"外周路南侧", -1, 28.2, 16.5}};
+		P.L.Minds = M.empty();
+		if (!M.empty()) P.L.Caps = {{P.Along(false, 42), 999, 14}};
+		P.Go().X(24).Stop();
+		return P.L;
+	}
+
+	Lesson Beside(const std::string& M) const   // straight on past somebody who waits at the kerb
+	{
+		const double X = M.empty() ? 25.75 : 25.1;
+		Plan P("", {{X, 14, 0}, {X, 74, 0}}, 18);
+		P.L.Others = {{"1", 1, 999, 0, true}};
+		P.L.Clock = 0;
+		P.Go().Y(68).Stop();
+		return P.L;
+	}
+
+	Lesson OnFoot(const std::string& M) const   // left at the signals, and somebody walks over the road it turns into
+	{
+		Plan P("", {{25.75, 9.5, 0}, {25.75, 20, 25}, {25.35, 28, 25}, {25.35, 46.8, 4.4}, {5, 46.8, 0}}, 12);
+		P.L.Others = {{"3", -1, 9, 0, true}};
+		P.L.Minds = M.empty();
+		P.Go().Y(16).Blink(1).Y(35).Look(See::LeftMirror).Look(See::BackLeft).X(14).Stop();
+		return P.L;
+	}
+
+	Lesson Jam(const std::string& M) const      // somebody stands right behind the crossing
+	{
+		Plan P("", {{33, 50.75, 0}, {60, 50.75, 0}}, 12);
+		P.L.Others = {{"横向道路", 1, 49.9, 0}};
+		P.Go().X(M.empty() ? 44.5 : 51.9).Stop().Wait(4);
+		return P.L;
+	}
+
+	Lesson Oncoming(const std::string& M) const // round the parked car while somebody comes the other way
+	{
+		Lesson L = Around("");
+		if (!M.empty())                                                       // too far over: the other one has to stop for it
+		{
+			Plan P("", {{2.25, 20, 0}, {2.25, 52, 25}, {5.35, 63, 25}, {5.35, 80, 0}});
+			P.Go().Y(38).Blink(-1).Y(42).Change(-1).Y(67).Stop().Wait(1);
+			L = P.L;
+		}
+		L.Others = {{"外周路北侧", -1, 50, 20}};
+		L.Minds = M.empty();
+		return L;
 	}
 
 	// ---- the list of tests in the plan of the game

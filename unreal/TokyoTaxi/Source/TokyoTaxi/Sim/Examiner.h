@@ -6,6 +6,7 @@
 #include "Dash.h"
 #include "Eyes.h"
 #include "Gauges.h"
+#include "Others.h"
 #include "Places.h"
 #include "Sheet.h"
 
@@ -15,8 +16,9 @@ struct Limits                                   // "limits" in Content/Exam/judg
 {
 	double Glance = 0, Fresh = 0, Mirror = 0, BeforeTurn = 0, Away = 0, AwayKmh = 0, Still = 0, LineNear = 0, LineEarly = 0, AmberMinus = 0, Dawdle = 0, Creep = 0, Roll1 = 0, Roll2 = 0, Roll3 = 0;
 	double KerbFar = 0, SamePlace = 0, HitHard = 0, HitPress = 0, SwitchFree = 0, SwitchMax = 0, SwitchM = 0, TurnLeft = 0, TurnRight = 0, Blind = 0, Hill = 0, Steep = 0, Side1 = 0, Side2 = 0;
-	double BendKmh = 0, BendS = 0, StartG = 0, Rev = 0, BrakeG = 0, SharpKmh = 0, PumpKmh = 0, TurnSignal = 0, Short = 0, ChangeSignal = 0, OffS = 0, OffM = 0, NearLeft = 0, NearRight = 0, Swing = 0;
+	double BendKmh = 0, BendS = 0, BendFoot = 0, StartG = 0, Rev = 0, BrakeG = 0, SharpKmh = 0, PumpKmh = 0, TurnSignal = 0, Short = 0, ChangeSignal = 0, OffS = 0, OffM = 0, NearLeft = 0, NearRight = 0, Swing = 0;
 	double Wide = 0, WideTight = 0, Early = 0, Change = 0, Weave = 0, WeaveS = 0, RightSide = 0, Pole = 0, SideM = 0, Askew = 0, BerthM = 0, Under = 0, Over = 0, Help = 0;
+	double MadeSlow = 0, MadeStop = 0, MadeBehind = 0, FollowMinus = 0, FollowS = 0, StandGap = 0, Beside = 0, PersonM = 0, PersonKmh = 0, BoxS = 0, QueueM = 0;
 
 	bool Read(const Json& J, std::string& Error)
 	{
@@ -25,10 +27,11 @@ struct Limits                                   // "limits" in Content/Exam/judg
 			{"glance_s", &Glance}, {"fresh_s", &Fresh}, {"mirror_s", &Mirror}, {"before_turn_s", &BeforeTurn}, {"away_s", &Away}, {"away_kmh", &AwayKmh}, {"still_s", &Still}, {"line_near_m", &LineNear}, {"line_early_m", &LineEarly},
 			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"hit_hard_kmh", &HitHard},
 			{"hit_press_s", &HitPress}, {"switch_free", &SwitchFree}, {"switch_max", &SwitchMax}, {"switch_m", &SwitchM}, {"turn_left_kmh", &TurnLeft}, {"turn_right_kmh", &TurnRight}, {"blind_kmh", &Blind}, {"hill_kmh", &Hill}, {"steep", &Steep},
-			{"side_1_g", &Side1}, {"side_2_g", &Side2}, {"bend_brake_kmh", &BendKmh}, {"bend_brake_s", &BendS}, {"start_g", &StartG}, {"rev_rpm", &Rev}, {"brake_g", &BrakeG}, {"brake_sharp_kmh", &SharpKmh}, {"pump_kmh", &PumpKmh},
+			{"side_1_g", &Side1}, {"side_2_g", &Side2}, {"bend_brake_kmh", &BendKmh}, {"bend_brake_s", &BendS}, {"bend_brake_pedal", &BendFoot}, {"start_g", &StartG}, {"rev_rpm", &Rev}, {"brake_g", &BrakeG}, {"brake_sharp_kmh", &SharpKmh}, {"pump_kmh", &PumpKmh},
 			{"turn_signal_m", &TurnSignal}, {"short_m", &Short}, {"change_signal_s", &ChangeSignal}, {"signal_off_s", &OffS}, {"signal_off_m", &OffM}, {"near_left_m", &NearLeft}, {"near_right_m", &NearRight}, {"swing_m", &Swing}, {"wide_m", &Wide},
 			{"wide_tight_m", &WideTight}, {"early_m", &Early}, {"change_m", &Change}, {"weave_m", &Weave}, {"weave_s", &WeaveS}, {"right_side_s", &RightSide}, {"pole_m", &Pole}, {"side_m", &SideM}, {"askew_m", &Askew}, {"berth_m", &BerthM},
 			{"under_kmh", &Under}, {"over_kmh", &Over}, {"help_kmh", &Help},
+			{"made_slow_g", &MadeSlow}, {"made_stop_g", &MadeStop}, {"made_behind_g", &MadeBehind}, {"follow_minus", &FollowMinus}, {"follow_s", &FollowS}, {"stand_gap_m", &StandGap}, {"beside_m", &Beside}, {"person_m", &PersonM}, {"person_kmh", &PersonKmh}, {"box_s", &BoxS}, {"queue_m", &QueueM},
 		};
 		for (const auto& A : All) { const Json& V = J[A.Name].At(0); if (V.Is != Json::Kind::Number) Error += std::string(" ") + A.Name + ";"; *A.To = V.Num(); }
 		return Error.empty();
@@ -49,6 +52,7 @@ struct Moment                                   // everything the examiner can s
 	double Look = 0, Nod = 0;                   // the driver's eyes, degrees, right and up positive
 	bool Fits = true;                           // seat, backrest and steering wheel are where they should be
 	std::vector<Knock> Hits;
+	Others Them;                                // the other cars and the people
 };
 struct Stand_ { int On = -1, Way = 1; double S = 0, D = 0, H = 0; const Passage* In = nullptr; bool Rest = false; };      // where the car is: street, bumper along it, middle to the left of its middle line, turned against it; narrow passage
 
@@ -136,6 +140,7 @@ struct Examiner
 		RoomSeen |= Sight.Now.At == See::Room && !Sight.Past.empty() && Sight.Past.back().At == See::Room;
 
 		Follow();
+		Traffic();
 		Levers();
 		Going();
 		Wheels();
@@ -229,6 +234,10 @@ private:
 		bool Reved = false, Braking = false, Rough = false; double BrakeKmh = 0, BrakePeak = 0, BrakeOff = 0; int Presses = 0; bool Pressed = false;
 		double AwayT = 0; int AwayCase = -1;
 		bool HillStop = false;
+		// the others
+		struct Fuss { int Car; Bother::Why Is; double T; int Case; };         // one of them had to slow down for it
+		std::vector<Fuss> Fusses;
+		double WaitT = -1e9, CloseT = 0, BoxT = 0, FreeT = -1; int SideCase = -1; bool Close = false, NearCar = false, Shy = false, OnFoot = false, Box = false, Full = false, Inside = false, Queue = false;
 	};
 
 	const Course* Yard = nullptr;
@@ -268,6 +277,66 @@ private:
 		return false;
 	}
 	double LeftGap() const { return Map.Streets[(size_t)Now.On].Half - Now.D - Hull.Wide / 2; }
+
+	// The other cars and the people: who had to slow down for it, how near it came to them, and what it cannot help because of them.
+	void Traffic()
+	{
+		const Others& O = M->Them;
+		if (!O.Any) return;
+		if (O.Wait) Now.WaitT = T;
+		for (const Bother& B : O.Bothers)
+		{
+			State::Fuss* F = nullptr;
+			for (State::Fuss& Q : Now.Fusses) if (Q.Car == B.Car && Q.Is == B.Is) F = &Q;
+			if (!F) { Now.Fusses.push_back({B.Car, B.Is, T, -1}); F = &Now.Fusses.back(); }
+			if (T - F->T > 4) F->Case = -1;                                   // another time
+			F->T = T;
+			const double G = B.Brake / 9.81;
+			if (B.Is == Bother::Why::Behind) { if (G >= L.MadeBehind) Raise(F->Case, "rear_obstruct", G, L.MadeBehind); }
+			else if (B.Is == Bother::Why::Oncoming) { if (G >= L.MadeSlow && F->Case < 0) F->Case = Book_("hint_oncoming"); }
+			else if (G >= L.MadeStop) Raise(F->Case, "obstruct", G, L.MadeStop);
+			else if (G >= L.MadeSlow) Raise(F->Case, "priority", G, L.MadeSlow);
+		}
+		// behind a car
+		const double Least = Kmh - L.FollowMinus;
+		if (O.Ahead < Least) { if ((Now.CloseT += Now.Dt) > L.FollowS && !Now.Close) { Now.Close = true; Book_("follow_gap", O.Ahead, Least); } }
+		else { Now.CloseT = 0; if (O.Ahead > Least + 3) Now.Close = false; }
+		if (Kmh > 3) Now.NearCar = false;
+		else if (Resting() && O.Ahead < L.StandGap && O.AheadKmh < 1 && !Now.NearCar && Now.GoWay > 0.5) { Now.NearCar = true; Book_("side_gap", O.Ahead, L.StandGap); }
+		// beside one
+		if (O.Beside > L.Beside + 0.5) Now.SideCase = -1;
+		else if (O.Beside < L.Beside && Kmh > 2 && Now.On >= 0 && Now.D < Hull.Wide / 2 + 0.3 && std::abs(Now.H) < 0.12 && !Turning(0.09)) {      // and not when the other one came out of its lane
+		 if (Now.SideCase < 0) Now.SideCase = Book_("side_gap", O.Beside, 1.0); else { double& V = Paper.List[(size_t)Now.SideCase].Value; V = std::min(V, O.Beside); } }
+		// people
+		if (O.Person > L.PersonM + 1) Now.Shy = false;
+		else if (O.Person < L.PersonM && Kmh > L.PersonKmh && !Now.Shy) { Now.Shy = true; Book_("walker_gap", O.Person, L.PersonM); }
+		if (!O.Zebra) Now.OnFoot = false;
+		else if (Kmh > 2 && !Now.OnFoot) { Now.OnFoot = true; Book_("walker_stop"); }
+		// in the middle of a crossing behind a car that stands
+		bool In = false;
+		for (const Junction& K : Map.Junctions) In |= !K.Tight && K.Inside(Bx, By);
+		if (In && !Now.Inside) Now.Full = O.Ahead < 7 + Hull.Long + 2 && O.AheadKmh < 15;      // it could be seen that there would be no room
+		Now.Inside = In;
+		if (!In) { Now.Box = false; Now.BoxT = 0; }
+		else if (Now.Full && Resting() && O.Ahead < 5 && O.AheadKmh < 1) { if ((Now.BoxT += Now.Dt) > L.BoxS && !Now.Box) { Now.Box = true; Book_("block_cross"); } }
+		// the car in front has long gone
+		if (!Resting()) Now.Queue = false;
+		else if (O.Ahead < 7) { Now.Queue = true; Now.FreeT = -1; }
+		else if (Now.Queue && O.Ahead > L.QueueM && !O.Wait && Now.On >= 0 && !Now.In)
+		{
+			const bool Line_ = Now.Line >= 0 && Map.Lines[(size_t)Now.Line].S - Now.S < L.LineEarly + 2;
+			if (Now.FreeT < 0) Now.FreeT = T;
+			if (Line_ || AtBerth()) Now.Queue = false;
+			else if (T - Now.FreeT > L.Dawdle) { Now.Queue = false; Book_("dawdle", 0, L.Dawdle); }
+		}
+	}
+
+	// Is there one of the others so near in front that the foot belongs on the brake?
+	bool InFront(double Far) const
+	{
+		for (const Mover& S : M->Them.Near) { const double U = (S.X - Fx) * Cos + (S.Y - Fy) * Sin, V = -(S.X - Fx) * Sin + (S.Y - Fy) * Cos; if (U > -1 && U < Far && std::abs(V) < 8) return true; }
+		return false;
+	}
 
 	// The street it drives along, and where on it.
 	void Follow()
@@ -408,7 +477,7 @@ private:
 			Now.Recover = true;
 			if (New) { Now.Hit = -1; Now.Press = 0; }
 			for (double& Gap : Now.Gaps) if (Gap < 1e8) Gap = -1;             // too near is then no mistake of its own
-			if (K.Kmh >= L.HitHard) Raise(Now.Hit, "body_hard", K.Kmh);
+			if (K.Kmh >= L.HitHard || K.What == "行人") Raise(Now.Hit, "body_hard", K.Kmh);
 			else if (Now.Hit < 0) Now.Hit = Book_("body_light", K.Kmh);
 		}
 		if (Now.Hit < 0 || T - Now.HitT > 0.4) return;
@@ -469,7 +538,7 @@ private:
 		const bool Signal = Q.Is == StopLine::Kind::Signal, Rest = Resting();
 		if (Signal && Lit_ != Now.Shone)
 		{
-			if (Lit_ == Lamp::Yellow) { Amber(Q); if (Now.Whole && Rest && Far < L.LineEarly) Raise(Now.Dawdle, "stuck"); }
+			if (Lit_ == Lamp::Yellow) { Amber(Q); if (Now.Whole && Rest && Far < L.LineEarly && Now.WaitT < Now.GreenT) Raise(Now.Dawdle, "stuck"); }
 			if (Lit_ == Lamp::Green) { Now.GreenT = T; Now.Dawdle = -1; Now.Whole = Rest; }
 			Now.Shone = Lit_;
 		}
@@ -477,8 +546,8 @@ private:
 		if (Rest && Far < L.LineEarly)
 		{
 			if (Far < L.LineNear) { if (Now.LineStop < 0) Now.LineStopT = Now.RestT; Now.LineStop = Far; if (Now.EarlyBy > 0 && Signal) Now.EarlyBy = 0; }
-			else if (Now.LineStop < 0) Now.EarlyBy = Far;
-			if (Signal && Lit_ == Lamp::Green && Now.Dawdle < 0 && T - std::max(Now.GreenT, Now.RestT) > L.Dawdle) Now.Dawdle = Book_("dawdle", 0, L.Dawdle);
+			else if (Now.LineStop < 0) Now.EarlyBy = M->Them.Any && M->Them.Ahead < Far + 2.5 ? 0 : Far;      // unless a car stands in front
+			if (Signal && Lit_ == Lamp::Green && Now.Dawdle < 0 && T - std::max({Now.GreenT, Now.RestT, Now.WaitT}) > L.Dawdle) Now.Dawdle = Book_("dawdle", 0, L.Dawdle);
 			if (Signal && Lit_ != Lamp::Green && M->C->G != Gear::P && !M->Hand && M->Brake < 0.01 && Now.Rest > 1 && !Now.Loose) { Now.Loose = true; Book_("brake_wait"); }
 		}
 		else if (Now.EarlyBy > 0 && Kmh > 1 && (!Signal || Lit_ == Lamp::Green))
@@ -604,7 +673,8 @@ private:
 		}
 		Served(Why::Turn, Side);
 		// eyes
-		if (ToLeft && !Sight.Seen(Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), Begun - L.BeforeTurn, Begun + 0.3)) Want(Book_("look_left"), {{Begun - L.BeforeTurn, Begun + 0.3, Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), 0}});
+		const double Went = std::max(Begun, Now.RestT < T ? Now.RestT : Begun) + 0.3;      // it may have had to stop once more, on the slant already
+		if (ToLeft && !Sight.Seen(Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), Begun - L.BeforeTurn, Went)) Want(Book_("look_left"), {{Begun - L.BeforeTurn, Went, Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), 0}});
 		if (!ToLeft && !Sight.Seen(Eyes::Bits(See::RightMirror, See::Right, See::BackRight), Begun - 2 * L.BeforeTurn)) Want(Book_("hint_right_look"), {{Begun - 2 * L.BeforeTurn, T, Eyes::Bits(See::RightMirror, See::Right, See::BackRight), 0}});
 		if (P.TurnTop > Limit) Book_("slow_turn", P.TurnTop, Limit);
 		// to the side in time
@@ -719,7 +789,7 @@ private:
 		{
 			if (Push >= L.Side2) Raise(Now.BendCase, "bend_big", Push, L.Side1);
 			else if (Push >= L.Side1) Raise(Now.BendCase, "bend_small", Push, L.Side1);
-			if (std::abs(M->C->Steer) > 0.05 && Kmh > L.BendKmh && M->Brake > 0.02) Now.BendT += Now.Dt;
+			if (std::abs(M->C->Steer) > 0.05 && Kmh > L.BendKmh && M->Brake > L.BendFoot && !InFront(18)) Now.BendT += Now.Dt;
 			if (Now.BendT > L.BendS) { Raise(Now.BendCase, "bend_brake", Kmh); Now.BendT = -1e9; }
 		}
 		else if (!Turning(0.09) && !Helping)
@@ -745,6 +815,7 @@ private:
 				continue;
 			}
 			Top = std::max(Top, Kmh);
+			if (M->Them.Any && (M->Them.Wait || (M->Them.Ahead < Q.Kmh && M->Them.AheadKmh < Q.Kmh - L.Under + 1))) Top = 1e3;      // somebody slower is in front
 			if (Q.Told && Kmh > Q.Kmh + L.Over) { if (Now.OverCase[I] < 0) Now.OverCase[I] = Book_("over_speed", Kmh, Q.Kmh); else Paper.List[(size_t)Now.OverCase[I]].Value = std::max(Paper.List[(size_t)Now.OverCase[I]].Value, Kmh); }
 		}
 		// obstacles
@@ -778,6 +849,17 @@ private:
 			Book_("helped", Kmh);
 			return;
 		}
+		for (const Mover& S : M->Them.Near)                                   // where it and they will be until it stands
+			for (int I = 1; I <= 4; ++I)
+			{
+				const double Q = Way * I / 4, Time = Q / std::max(V * (1 - 0.5 * I / 4), 0.5), Half = Bend * Q / 2, Go = std::abs(Bend) < 1e-6 ? Q : 2 * std::sin(Half) / Bend, H = M->C->Yaw + 2 * Half;
+				const Solid At{"", S.X + (S.X1 - S.X) * Time, S.Y + (S.Y1 - S.Y) * Time, S.Yaw + Wrap(S.Yaw1 - S.Yaw) * std::min(Time, 1.0), S.L, S.W, 1, 0};
+				if (At.Gap(Mx + Go * std::cos(M->C->Yaw + Half) + Off * std::cos(H), My + Go * std::sin(M->C->Yaw + Half) + Off * std::sin(H), H, Hull.Long / 2, Hull.Wide / 2) > 0) continue;
+				if (std::abs(Bend) > 0.08 && I > 2) continue;                      // it is turning: the wheel is still moving, so not that far ahead
+				Helping = true;
+				Book_("helped", Kmh);
+				return;
+			}
 	}
 
 	void Hill()
@@ -810,7 +892,7 @@ private:
 	{
 		if (!Resting()) { Now.ZebraT = 0; if (Kmh > 1) Now.ZebraDone = false; if (Now.Settled && !AtBerth()) Now.Settled = false; return; }
 		Now.ZebraT += Now.Dt;
-		if (Now.ZebraT > 1 && !Now.ZebraDone)
+		if (Now.ZebraT > 1 && !Now.ZebraDone && !(!Now.Passing.empty() && T - Now.WaitT < 2.5))      // in the crossing already, waiting for somebody on foot
 			for (const Solid& Z : Map.Zebras) if (!Now.ZebraDone && Z.Gap(Bx, By, M->C->Yaw, Hull.Long / 2, Hull.Wide / 2) < -0.05) { Now.ZebraDone = true; Book_("on_zebra"); }
 		const Berth* B = AtBerth();
 		if (B && !Now.Settled && Odo > 5 && (M->Hand || M->C->G == Gear::P))

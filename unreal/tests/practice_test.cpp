@@ -132,7 +132,7 @@ int main(int N, char** V)
 		const Item* I = All.Find("board");
 		Drill D; D.Begin(I);
 		Boarding B; B.Hull = Hull; B.Begin(1); B.Free = true;
-		const Lesson None{"", {}, 100, false, {Bent({{36, 113.35, 0}, {80, 113.35, 0}})}, 12, 1.6, {}, {}, 0, 0, true, false, false, false, false};
+		const Lesson None{"", {}, 100, false, {Bent({{36, 113.35, 0}, {80, 113.35, 0}})}, 12, 1.6, {}, {}, {}, false, 0, 0, true, false, false, false, false};
 		World W(None); W.D.Key = Dash::Power::Off; W.D.Belt = false;
 		std::string Story;
 		const auto Now = [&] { const size_t At = D.At; Follow(W, D, B, Story); W.Ex.T += 0.02; return D.At - At; };

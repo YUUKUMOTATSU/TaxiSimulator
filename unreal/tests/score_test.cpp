@@ -73,7 +73,7 @@ int main(int N, char** V)
 	const Lessons All(Yard_, Ex.Book);
 	const std::string Only = N > 1 ? V[1] : "";
 	if (Only.empty()) { Papers(Ex.Book); Sights(Ex); }
-	World::Verbose = N > 2;
+	World::Verbose = N > 2; if (N > 5) { World::CarsFrom = std::atof(V[4]); World::CarsTo = std::atof(V[5]); }      // and where the others are, from and to these seconds
 
 	std::vector<double> Rates = {1 / 50.};
 	if (Only.empty()) Rates = {1 / 50., 1 / 30., 1 / 144.};

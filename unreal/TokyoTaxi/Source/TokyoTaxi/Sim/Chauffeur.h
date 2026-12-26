@@ -208,7 +208,8 @@ private:
 				P.Q.Far = A;
 				const bool Mute = Has(P, "change_signal_none"), Blindly = Has(P, "look_change");
 				if (!Mute) Act_(A - 25).List.push_back({Do::Blink, -1, -1, 0, 0});
-				if (!Blindly) Look(Act_(A - 21), {See::Room, See::RightMirror, See::BackRight});
+				Act_(A - 21).List.push_back({Do::Clear, -1, 0, 0, 0});
+				if (!Blindly) Look(P.Todo.back(), {See::Room, See::RightMirror, See::BackRight});
 				Shift(Past, A - 12, A - 3);
 				if (!Mute) Act_(A + 4).List.push_back({Do::Blink, -1, 0, 0, 0});
 			}
@@ -240,7 +241,8 @@ private:
 			if (!Quiet) { Act_(On).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); if (Room < 60) for (const double S : {B + 7.0, E - 1.5}) Act_(S).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); }      // again: it springs back after the bend
 			if (std::abs(Out - Now) > 0.05)
 			{
-				if (!Quiet) Look(Act_(S0 - 11), {See::Room, P.Q.M.Side > 0 ? See::LeftMirror : See::RightMirror, P.Q.M.Side > 0 ? See::BackLeft : See::BackRight});
+				const See Glass = P.Q.M.Side > 0 ? See::LeftMirror : See::RightMirror, Behind = P.Q.M.Side > 0 ? See::BackLeft : See::BackRight;
+				if (!Quiet) { Look(Act_(S0 - 9), {See::Room, Glass, Behind}); for (const See G : {Glass, Behind}) Act_(S0 - 0.8).List.push_back({Do::Look, -1, (double)(int)G, 0.5, 1.9}); }      // again if it was too long ago
 				Shift(Out, S0, S1);
 			}
 		}
@@ -269,13 +271,7 @@ private:
 		};
 		if (M.Id == "坡道北口") { if (M.From.Way > 0) { W.push_back({83.25, 63, 8}); W.push_back({F.first, 73, 8}); } else { W.push_back({B.first, 72, 9}); W.push_back({86.75, 60, 9}); } }
 		else if (M.Id == "坡道南口") Put(E, F, M.From.Way > 0 ? 9 : 14);
-		else if (M.Bend)
-		{
-			const bool Clock = Map.Streets[(size_t)M.From.On].Id == "外周路南侧" ? M.From.Way < 0 : Map.Streets[(size_t)M.From.On].Id == "外周路北侧" ? M.From.Way > 0 : (Map.Streets[(size_t)M.From.On].Id == "外周路西侧") == (M.From.Way > 0);
-			static const std::map<std::string, std::pair<double, double>> R = {{"西北弯道", {9.5, 7.25}}, {"东北弯道", {11, 8}}, {"东南弯道", {13, 12}}, {"西南弯道", {7, 7.25}}};
-			const auto K = R.find(M.Id);
-			Put(E, F, K == R.end() ? 8 : Clock ? K->second.first : K->second.second);
-		}
+		else if (M.Bend) Put(E, F, BendRadius(Map, M));
 		else Put(E, F, !OnStreet(M.To) ? 4.7 : !OnStreet(M.From) ? 4.8 : M.Side > 0 ? 4.4 : 5.9);
 		if (!OnStreet(M.To))                                                  // through the narrow passage
 		{
@@ -299,7 +295,7 @@ private:
 	{
 		P.Wait(1.2).Put(Do::Foot, 0.3).Wait(0.3);
 		if (!At0("belt")) P.Put(Do::Belt, 1);
-		P.Put(Do::Key, 1).Wait(0.6).Put(Do::Shift, (int)Gear::D).Look(See::BackRight).Wait(0.6).Put(Do::Hand, 0).Go();
+		P.Put(Do::Key, 1).Wait(0.6).Put(Do::Shift, (int)Gear::D).Put(Do::Clear, 2).Look(See::BackRight).Wait(0.6).Put(Do::Hand, 0).Go();
 	}
 
 	// Returns where the next part begins at the earliest.
@@ -323,8 +319,8 @@ private:
 			Cap_(S0 - 9, End + 4, Map.Narrows[(size_t)N.On - Map.Streets.size()]->Middle[1].R > 0 ? 7 : 5.5);
 			if (Has(Q, "switch_back"))
 				for (int I = 0; I < 2; ++I) P.At(S0 + 9 + I * 0.9).Stop().Look(See::BackLeft, 0.6).Wait(0.8).Look(See::BackLeft, 2).Put(Do::Back, 0.6).Go();
-			P.At(End - 3).Both();
-			if (L.M.Side) P.At(End + 0.3).Blink(L.M.Side);
+			P.At(End - 3).Put(Do::Clear).Both();
+			if (L.M.Side) P.At(End + 0.3).Blink(L.M.Side).At(End + 1.8).Blink(L.M.Side);
 			return End;
 		}
 		if (Was && Was->Q.Is == Leg_::Go::Pole) Leave(P, Q, S0, At0);
@@ -348,7 +344,7 @@ private:
 			{
 				if (!A.Is || !A.Blind || A.On != N.On || A.Way != N.Way || A.Edge < B || A.Edge > E - 1) continue;
 				Cap_(Along(A.Edge) - 9, Along(A.Edge) + 9, Has(Q, "slow_blind") ? 18 : 10);
-				if (!Has(Q, "look_blind")) { Group& U = Group_(A.Edge - (Has(Q, "slow_blind") ? 8.5 : 5)); Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); }
+				if (!Has(Q, "look_blind")) { Group& U = Group_(A.Edge - (Has(Q, "slow_blind") ? 8.5 : 5)); Put(U, Do::Clear); Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); }
 			}
 		// lines
 		bool Stopped = false;
@@ -375,14 +371,14 @@ private:
 			if (Has(Q, "line_far")) { Group& V = Group_(K.S - 2.8); V.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(V, Do::Wait, 0.5); Put(V, Do::Go); }
 			Group& V = Group_(K.S - 0.5);
 			if (Has(Q, "no_stop")) { Look(V, See::Left, 0.6); Look(V, See::Right, 0.6); continue; }
-			V.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(V, Do::Wait, 0.5); Look(V, See::Left, 0.6);
+			V.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(V, Do::Wait, 0.5); Put(V, Do::Clear); Look(V, See::Left, 0.6);
 			if (Has(Q, "look_cross") && L.M.Side < 0) V.List.pop_back();      // the other one is the side it turns to
 			if (!Has(Q, "look_cross") || L.M.Side < 0) Look(V, See::Right, 0.6);
 			Put(V, Do::Wait, 1.3);
 			if (L.M.Side > 0 && !Has(Q, "look_left")) Look(V, See::BackLeft);
 			if (L.M.Side < 0) { if (!Has(Q, "hint_right_look")) Look(V, See::Right, 0.4); }
 			if (Has(Q, "look_left")) Put(V, Do::Wait, 5.5);
-			Put(V, Do::Go);
+			Put(V, Do::Clear, 1); Put(V, Do::Go);
 		}
 		if (L.Is == Leg_::Go::Move && !L.M.Bend && L.M.Side)
 		{
@@ -391,8 +387,10 @@ private:
 			if (!Stopped)
 			{
 				Group& U = Group_(E - 6.5);
+				Put(U, Do::Clear);
 				if (L.M.Side > 0) { if (!Has(Q, "look_left")) { Look(U, See::LeftMirror); Look(U, See::BackLeft); } }
 				else if (!Has(Q, "hint_right_look")) { Look(U, See::Right); Look(U, See::BackRight); }
+				Put(U, Do::Clear, 1);
 			}
 		}
 		if (L.Is == Leg_::Go::Halt)
@@ -450,7 +448,7 @@ private:
 	{
 		if (!At0("mirrors")) P.Look(See::Room).Look(See::LeftMirror).Look(See::RightMirror).Wait(1.7);
 		if (!At0("go_signal_none")) P.Blink(-1);
-		P.Wait(3);
+		P.Wait(3).Put(Do::Clear, 2);
 		if (!At0("look_go")) P.Look(See::BackRight).Wait(0.6);
 		P.Put(Do::Hand, 0).Go();
 		if (At0("belt")) P.At(S0 + 4).Put(Do::Belt, 1);

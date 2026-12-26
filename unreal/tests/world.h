@@ -8,6 +8,7 @@
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Chauffeur.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Crossing.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Examiner.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Fleet.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Lessons.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Record.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/School.h"
@@ -67,6 +68,8 @@ struct World
 	double Idle = 0;                            // standing about: the script has lost its way
 	double Talk = 0;                            // seconds the examiner is still speaking
 	std::vector<std::string> Heard;
+	Roads Net; Fleet Rest_; Fleet::Escort Eyes_; bool Minds = false; int Round = 0;      // the others; it minds them
+	double Nearest = 1e9;
 
 	explicit World(const Lesson& From) : L(From), P(From, From.Ways.empty() ? 3.44 : School.WheelBase + Hull.Nose)
 	{
@@ -80,11 +83,21 @@ struct World
 		Ex.Hull = Hull;
 		Ex.Open(JudgeText, PointsText, CourseText, &Y, Error);
 		Ex.Exam = L.Exam;
+		if (!L.Others.empty()) { Streets(); Rest_.Invite(Ex.Map, Net, Y, L.Others); if (L.Minds) { Minds = true; Eyes_.Take(Rest_, P.Now_.Way); } }
 	}
+	void Streets() { Json All; Json::Parse(CourseText, All, Error); Net.Hills = Y.Ramps; Net.Read(All["judge"]["links"], Ex.Map, Error); }
+	// Among so many others, and it minds them.
+	void Join(int Cars, int People, unsigned Seed)
+	{
+		Streets(); Rest_.Open(Ex.Map, Net, Y, Cars, People, Seed); Rest_.Clear(C.X, C.Y);
+		Minds = true; Eyes_.Take(Rest_, P.Now_.Way);
+	}
+	Learner Me() const { const double B = Hull.Nose + School.Front - Hull.Long / 2; return {C.X + B * std::cos(C.Yaw), C.Y + B * std::sin(C.Yaw), C.Yaw, C.U, C.Steer, D.Live() ? Blinker : 0, Ex.NextSide, true}; }
 	bool Step(double Dt)                        // false: over
 	{
 		if (Ring && Lead.Leg() && Lead.Leg()->M.From.On == Ex.Map.RailOn) { Rail.Begin(); Ring = false; }
 		P.Rings = Rail.Closed();
+		if (Minds) { Eyes_.Step(Rest_, Y.Clock, P.Eye.At + P.Front, C.U); P.Far = Eyes_.Far; P.Speed = Eyes_.Speed; P.Free = Eyes_.Free; P.Behind = Eyes_.Behind; }
 		Orders O = P.Step(C, G, Y.Clock, Dt);
 		for (const Act& A : O.Touched)
 			switch (A.What)
@@ -105,7 +118,13 @@ struct World
 		const Car Was = C;
 		C.Step(In, Dt);
 		Moment M;
-		for (const Solid& S : Y.Solids)
+		if (Rest_.Is()) { Rest_.Step(Me(), Y.Clock, Dt); M.Them = Rest_.Look(Y.Clock); }
+		if (Verbose && Seconds > CarsFrom && Seconds < CarsTo && std::fmod(Seconds, 0.5) < Dt) for (const Mover& K : M.Them.Near) if (!K.Walks) { char Q[200]; std::snprintf(Q, sizeof Q, "             car %d (%.1f, %.1f) %.0f deg %.1f m/s rest %.1f  %s\n", K.Id, K.X, K.Y, K.Yaw * 57.3, K.V, Rest_.Cars[(size_t)K.Id].Rest, Rest_.Cars[(size_t)K.Id].Cause.c_str()); Story += Q; }
+		if (Verbose) for (const Bother& B : M.Them.Bothers) if (B.Brake > 0.4) { const Mover K = Rest_.Body((size_t)B.Car); char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  car %d (%.1f, %.1f) %.0f deg %.1f m/s brakes %.2f, %s  %s\n", Seconds, B.Car, K.X, K.Y, K.Yaw * 57.3, K.V, B.Brake, B.Is == Bother::Why::Behind ? "behind" : B.Is == Bother::Why::Oncoming ? "oncoming" : "crossing", Rest_.Cars[(size_t)B.Car].Cause.c_str()); Story += Q; }
+		const bool Was_ = Ex.Helping;
+		std::vector<Solid> Things = Y.Solids;
+		for (const Mover& K : M.Them.Near) { Things.push_back(Fleet::Shape(K)); const double Q = Things.back().Gap(Me().X, Me().Y, C.Yaw, Hull.Long / 2, Hull.Wide / 2); if (Q < Nearest) { Nearest = Q; if (Q < 0.6) { char Z[200]; std::snprintf(Z, sizeof Z, "      %6.2f s  nearer %.2f m: %s%d (%.1f, %.1f) %.0f deg %.1f m/s, I (%.1f, %.1f) %.0f deg %.1f km/h\n", Seconds, Q, K.Walks ? "person " : "car ", K.Id, K.X, K.Y, K.Yaw * 57.3, K.V, Me().X, Me().Y, C.Yaw * 57.3, C.Kmh()); Story += Z; } } }
+		for (const Solid& S : Things)
 		{
 			const double B = Hull.Nose + School.Front - Hull.Long / 2;
 			if (std::abs(S.X - C.X) > 60 || std::abs(S.Y - C.Y) > 60 || S.Gap(C.X + B * std::cos(C.Yaw), C.Y + B * std::sin(C.Yaw), C.Yaw, Hull.Long / 2, Hull.Wide / 2) > 0) continue;
@@ -118,7 +137,9 @@ struct World
 		const double A = std::abs(C.Steer);
 		if (Blinker) { Turned = std::max(Turned, C.Steer * Blinker); if (!L.Sticky && Turned > 0.16 && A < 0.03) Blinker = 0; }
 		M.C = &C; M.G = &G; M.D = &D; M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = Hand; M.Alarm = Rail.Closed(); M.Blinker = Blinker; M.Look = O.Look; M.Nod = O.Nod; M.Fits = Fits;
-		Ex.Step(M, Dt); Tape.Step(M, Ex, Y.Clock);
+		Ex.Step(M, Dt);
+		if (Ex.Helping && !Was_) for (const Mover& K : M.Them.Near) if (std::hypot(K.X - C.X, K.Y - C.Y) < 12) { char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  near: %s%d (%.1f, %.1f) %.0f deg %.1f m/s  %s\n", Seconds, K.Walks ? "person " : "car ", K.Id, K.X, K.Y, K.Yaw * 57.3, K.V, K.Walks ? "" : Rest_.Cars[(size_t)K.Id].Cause.c_str()); Story += Q; }
+		Tape.Step(M, Ex, Y.Clock);
 		Seconds += Dt;
 		for (const int I : Ex.News)
 		{
@@ -127,7 +148,7 @@ struct World
 			std::snprintf(Q, sizeof Q, "      %6.2f s  %s %-18s %s · %s  (%.1f, %.1f) %.1f km/h  value %.2f limit %.2f\n", F.At.T, F.At.Place.c_str(), F.R->Key.c_str(), F.R->Zh.c_str(), Ex.Paper.Says((size_t)I).c_str(), F.At.X, F.At.Y, F.At.Kmh, F.Value, F.Limit);
 			Story += Q;
 		}
-		if (Verbose && std::fmod(Seconds, 0.5) < Dt) { char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  (%.2f, %.2f) %.0f deg %.1f km/h  steer %.2f  thr %.2f brk %.2f  %s  look %s  lamp %d  off %.2f\n", Seconds, C.X, C.Y, C.Yaw * 57.3, C.Kmh(), C.Steer, In.Throttle, In.Brake, Ex.Place().c_str(), Eyes::Name(Ex.Sight.Now.At), Blinker, P.Eye.Off); Story += Q; }
+		if (Verbose && std::fmod(Seconds, 0.5) < Dt) { char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  (%.2f, %.2f) %.0f deg %.1f km/h  steer %.2f  thr %.2f brk %.2f  %s  look %s  lamp %d  off %.2f  far %.1f free %d ahead %.1f wait %d\n", Seconds, C.X, C.Y, C.Yaw * 57.3, C.Kmh(), C.Steer, In.Throttle, In.Brake, Ex.Place().c_str(), Eyes::Name(Ex.Sight.Now.At), Blinker, P.Eye.Off, std::min(P.Far, 999.0), P.Free, std::min(M.Them.Ahead, 999.0), M.Them.Wait); Story += Q; }
 		if (Speech)
 		{
 			Talk -= Dt;
@@ -144,7 +165,7 @@ struct World
 			if (Marks.Step(Ex, C, G, D, Lead)) Along.push_back(P.Eye.At);
 		}
 		Idle = std::abs(C.U) > 0.01 ? 0 : Idle + Dt;
-		return !O.Over && !Ex.Paper.Ended() && Seconds < Longest && Idle < 60;
+		return !O.Over && !Ex.Paper.Ended() && Seconds < Longest && Idle < (Minds ? 150 : 60);
 	}
 	// Stopped: once more from the last good place, driven as in this lesson.
 	bool Again(const Lesson& From)
@@ -158,4 +179,5 @@ struct World
 	}
 	void Run(double Dt) { while (Step(Dt)) {} for (double Q = 0; Q < 0.5 && !Ex.Paper.Ended(); Q += Dt) Step(Dt); }
 	static inline bool Verbose = false;
+	static inline double CarsFrom = 1e9, CarsTo = 1e9;      // also tells the others, from and to these seconds
 };
