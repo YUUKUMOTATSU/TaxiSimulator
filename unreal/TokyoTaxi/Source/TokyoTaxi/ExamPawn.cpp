@@ -63,12 +63,29 @@ void AExamPawn::BuildCar()
 	for (int32 I = 0; I < 4; ++I) Wheel[I] = Ginza::AddMesh(this, Axles, TEXT("School/wheel"));
 	TailLamp = Ginza::Lamp(School->GetShell(), TEXT("tail_lamp"));
 	HeadLamp = Ginza::Lamp(School->GetShell(), TEXT("head_lamp"));
+	BackLamp = Ginza::Lamp(School->GetShell(), TEXT("back_lamp"));
+	BackBeam = NewObject<USpotLightComponent>(this);                         // one for both
+	BackBeam->SetMobility(EComponentMobility::Movable);
+	BackBeam->SetupAttachment(Chassis);
+	BackBeam->SetRelativeLocationAndRotation(Ginza::Pos(School->Nose - School->Long + Car.S.WheelBase / 2 - 0.06, 0, 0.86), FRotator(-9, 180, 0));
+	BackBeam->SetIntensityUnits(ELightUnits::Lumens);
+	BackBeam->SetIntensity(900);
+	BackBeam->SetLightColor(FLinearColor(1.f, 0.9f, 0.76f));
+	BackBeam->SetAttenuationRadius(1400);
+	BackBeam->SetOuterConeAngle(68);
+	BackBeam->SetInnerConeAngle(20);
+	BackBeam->SetSourceRadius(12);
+	BackBeam->SetCastShadows(false);
+	BackBeam->SetVisibility(false);
+	BackBeam->RegisterComponent();
 	AmberLeft = Ginza::Lamp(School->GetGlass(), TEXT("amber_lens_l"));
 	AmberRight = Ginza::Lamp(School->GetGlass(), TEXT("amber_lens_r"));
 	if (UStaticMeshComponent* D = School->GetDoor()) if (const int32 I = D->GetMaterialIndex(TEXT("amber_lens_r")); I != INDEX_NONE && AmberRight) D->SetMaterial(I, AmberRight);
 	Board.Hull = {School->Nose, School->Long, School->Wide};
 	Board.Ready();
 }
+
+bool AExamPawn::AreBackLampsOn() const { return BackBeam && BackBeam->IsVisible(); }
 
 void AExamPawn::Tick(float Dt)
 {
@@ -371,6 +388,9 @@ void AExamPawn::Lamps(float Dt)
 	if (!Dash.Live()) Blinker = Lever;
 	else if (Lever && !Blinker) ++Sound->Knocks;                             // it sprang back
 	Ginza::Glow(TailLamp, Pedals.Brake > 0.02 ? 6.f : bLampsShown ? 1.f : 0.f);
+	const bool bBack = Dash.Live() && Car.G == sim::Gear::R;
+	Ginza::Glow(BackLamp, bBack ? 1.f : 0.f);
+	if (BackBeam && BackBeam->IsVisible() != bBack) BackBeam->SetVisibility(bBack);
 	FCabin In;
 	In.Wheel = Car.WheelTurn();
 	In.Throttle = Pedals.Throttle; In.Brake = Pedals.Brake; In.Helper = Desk.Judge.Helping ? 0.9 : 0;

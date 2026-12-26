@@ -20,6 +20,9 @@ import cars_hd as H                                                      # noqa:
 from carlib import FRONT, REAR, SIDE, TOP, Art, Body, Parts, curve, grad, line, mesh_sdf, rbox, rpoly, smax, smin   # noqa: E402
 from facade import HEAVY, LATIN_SANS                                     # noqa: E402
 from kit import Frame, Mesh, put_text                                    # noqa: E402
+import bodywork as W                                                     # noqa: E402
+import cabin                                                             # noqa: E402
+from shapes import clip, dense, facing, local, pane, put, rebuilt, ring, root, rrect, seg2, slab, solid, stamp      # noqa: E402
 
 NUMBERS = os.path.join(HERE, "..", "..", "unreal", "TokyoTaxi", "Content", "Exam", "school_car.json")
 SIZE = json.load(open(NUMBERS, encoding="utf-8"))["size"]
@@ -30,96 +33,6 @@ WHEEL, TILT = np.array([.33, -.36, .876]), .42                           # steer
 DIALS = (.705, -.36, .880, .34)                                          # instrument cluster: x, y, z, lean
 FLOOR = .27
 THICK = .045                                                             # from the paint to the lining
-
-
-# ------------------------------------------------------------------ helpers
-def facing(x, y, z, lean=0.0, side=0.0):
-    """Frame of a panel that looks at the driver: s to the right, z up along the panel, d towards the seat. side: turned towards the driver's side."""
-    up = np.array([math.sin(lean), 0, math.cos(lean)])
-    t = np.array([math.sin(side), -math.cos(side), 0.0])
-    t = t - up * (t @ up)
-    return Frame((x, y, z), t, None, up)
-
-
-def stamp(m, f, geom, mat, depth=.0008, d=0.0):
-    """A drawing (shapely, metres, x to the right, y up) raised on a panel."""
-    import mapbox_earcut as earcut
-    for g in shapely.get_parts(geom):
-        if g.geom_type != "Polygon" or g.area < 1e-10:
-            continue
-        g = shapely.geometry.polygon.orient(g)
-        rings = [np.array(r.coords)[:-1] for r in (g.exterior, *g.interiors)]
-        v = np.vstack(rings)
-        t = np.array(earcut.triangulate_float64(v, np.cumsum([len(r) for r in rings]).astype(np.uint32))).reshape(-1, 3).astype(int)
-        p = f.p(np.c_[v[:, 0], np.full(len(v), d + depth), v[:, 1]])
-        c = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]) @ f.n
-        t[c < 0] = t[c < 0][:, ::-1]
-        m.add(p, np.tile(f.n, (len(p), 1)), t, mat)
-        for r in rings:
-            a, b = r, np.roll(r, -1, 0)
-            q = np.stack([f.p(np.c_[k[:, 0], np.full(len(k), h), k[:, 1]]) for k, h in ((a, d), (b, d), (b, d + depth), (a, d + depth))], 1)
-            e = b - a
-            n = f.v(np.c_[e[:, 1], np.zeros(len(e)), -e[:, 0]] / np.maximum(np.hypot(*e.T), 1e-9)[:, None])
-            flip = np.einsum("ij,ij->i", np.cross(q[:, 1] - q[:, 0], q[:, 3] - q[:, 0]), n) < 0
-            q[flip] = q[flip][:, ::-1]
-            m.quads(q, mat, None, np.repeat(n[:, None], 4, 1))
-
-
-def pane(m, f, geom, mat, mirrored=False):
-    """Flat glass with texture coordinates 0..1 over its box, v downwards. mirrored: u runs from right to left, as the camera behind a mirror sees it."""
-    g = shapely.geometry.polygon.orient(geom)
-    v = np.array(g.exterior.coords)[:-1]
-    x0, y0, x1, y1 = g.bounds
-    c = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
-    v = np.vstack((c, v))
-    u = np.c_[(v[:, 0] - x0) / (x1 - x0), (y1 - v[:, 1]) / (y1 - y0)]
-    if mirrored:
-        u[:, 0] = 1 - u[:, 0]
-    k = np.arange(1, len(v))
-    t = np.c_[np.zeros(len(k), int), k, np.roll(k, -1)]
-    p = f.p(np.c_[v[:, 0], np.zeros(len(v)), v[:, 1]])
-    if np.cross(p[t[0, 1]] - p[t[0, 0]], p[t[0, 2]] - p[t[0, 0]]) @ f.n < 0:
-        t = t[:, ::-1]
-    m.add(p, np.tile(f.n, (len(p), 1)), t, mat, u)
-
-
-def solid(m, mat, f, lo, hi, step=.01, target=None):
-    v, n, t = mesh_sdf(f, lo, hi, step, target)
-    m.add(v, n, t, mat)
-
-
-def local(m, f, mat, fn, lo, hi, step=.006, target=None):
-    """Implicit solid drawn in the coordinates of a frame (s, d, z)."""
-    v, n, t = mesh_sdf(fn, lo, hi, step, target)
-    v, n = f.p(v), f.v(n)
-    if np.dot(np.cross(f.t, f.n), f.up) < 0:
-        t = t[:, ::-1]
-    m.add(v, n, t, mat)
-
-
-def slab(s, z, d, half, r, d0=0.0):
-    """Turn a flat distance (already evaluated in s, z) into a plate of thickness 2 half with rounded edges."""
-    a, b = s + r, np.abs(d - d0) - half + r
-    return np.sqrt(np.maximum(a, 0) ** 2 + np.maximum(b, 0) ** 2) + np.minimum(np.maximum(a, b), 0) - r
-
-
-def seg2(s, z, a, b, ra, rb):
-    """Distance to a tapering bar from a to b in the plane."""
-    dx, dz = b[0] - a[0], b[1] - a[1]
-    h = np.clip(((s - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1)
-    return np.hypot(s - a[0] - dx * h, z - a[1] - dz * h) - (ra + (rb - ra) * h)
-
-
-def rrect(w, h, r, x=0.0, y=0.0):
-    return box(x - w / 2 + r, y - h / 2 + r, x + w / 2 - r, y + h / 2 - r).buffer(r, quad_segs=6)
-
-
-def ring(r, w, x=0.0, y=0.0, a0=None, a1=None):
-    """Circle line, or an arc in degrees clockwise from the top."""
-    if a0 is None:
-        return Point(x, y).buffer(r + w / 2, quad_segs=24).difference(Point(x, y).buffer(r - w / 2, quad_segs=24))
-    a = np.radians(np.linspace(a0, a1, max(3, int(abs(a1 - a0) / 4))))
-    return LineString(np.c_[x + r * np.sin(a), y + r * np.cos(a)]).buffer(w / 2, cap_style="flat")
 
 
 # --------------------------------------------------------------------- body
@@ -162,41 +75,36 @@ def shape():
     d2 = [(-.232, .27), (-.232, 1.422), (-.86, 1.388), (-1.12, 1.283), (-1.365, 1.09), (-1.36, .97), (-1.22, .77), (-1.02, .57), (-.935, .27)]
     C.door_lines(a, d1, d2)
     a.add("black", SIDE, line([(.93, .963), (-1.34, .982)], .012), box(-.95, .1, .95, .205))
-    a.add("gap", SIDE, line([(2.2, .585), (1.70, .635)], .005), line([(-1.70, .70), (-2.4, .655)], .005),
-          rpoly([(-1.62, .80), (-1.46, .80), (-1.46, .955), (-1.62, .955)], .03).buffer(.003).difference(rpoly([(-1.62, .80), (-1.46, .80), (-1.46, .955), (-1.62, .955)], .03).buffer(-.002)))
-    a.add("lamp", SIDE, rpoly([(2.3, .655), (1.93, .655), (1.60, .80), (1.555, .865), (1.90, .815), (2.3, .73)], .018))
-    a.add("red", SIDE, rpoly([(-2.45, .765), (-2.06, .79), (-1.90, .985), (-2.45, .995)], .02))
     C.screen(a, FRONT, FRONT_SCREEN, .02)
-    up = rpoly(C.sym((.42, .655), (.40, .745)), .02)
-    low = rpoly(C.sym((.60, .265), (.50, .36), (.47, .525)), .035)
-    a.add("black", FRONT, up, low, rpoly([(.665, .30), (.70, .47), (.80, .335), (.80, .30)], .015), rpoly([(-.665, .30), (-.70, .47), (-.80, .335), (-.80, .30)], .015))
-    for k in (1, -1):                                                    # two bright wings from the badge to the lamps
-        a.add("chrome", FRONT, Polygon([(k * .055, .690), (k * .055, .712), (k * .42, .745), (k * .42, .732)]), Polygon([(k * .055, .662), (k * .055, .676), (k * .40, .692), (k * .40, .682)]))
-    oval = Point(0, 0).buffer(1, quad_segs=24).difference(Point(0, 0).buffer(.78, quad_segs=24))      # a plain ring, no maker's badge
-    a.add("chrome", FRONT, shapely.affinity.translate(shapely.affinity.scale(oval, .052, .036), 0, .70))
-    a.add("gap", FRONT, *C.bars(-.50, .50, .30, .49, 6, .006))
-    a.add("lamp", FRONT, rpoly([(.415, .652), (.405, .725), (.62, .775), (.95, .86), (.95, .70), (.70, .632)], .02), mirror=True)
-    a.add("amber", FRONT, rpoly([(.425, .662), (.418, .718), (.52, .742), (.535, .650)], .01), mirror=True)
     C.screen(a, REAR, REAR_SCREEN, .022)
-    a.add("red", REAR, rpoly([(.505, .845), (.50, .985), (.95, .995), (.95, .76), (.66, .775)], .02), mirror=True)
-    a.add("amber", REAR, rpoly([(.64, .785), (.61, .845), (.95, .845), (.95, .77)], .008), mirror=True)
-    a.add("chrome", REAR, box(-.44, .905, .44, .928))
-    a.add("gap", REAR, line([(-.60, .66), (-.592, 1.03)], .006), line([(.592, 1.03), (.60, .66)], .006), line([(-.60, .66), (.60, .66)], .006))
-    a.add("black", REAR, rpoly(C.sym((.60, .205), (.56, .285)), .02))
-    a.add("gap", TOP, line([(1.12, 0.0), (1.13, .56), (1.22, .70), (1.62, .72), (1.92, .62), (2.02, .45), (2.055, 0.0)], .006), line([(-1.80, 0.0), (-1.78, .56), (-1.86, .64), (-2.4, .66)], .006))
+    for r, g, h, v in ((FRONT, FRONT_SCREEN, .022, .009), (REAR, REAR_SCREEN, .026, .012)):      # the dark edge: h at the sides, v above and below, where the glass leans
+        g = rpoly(g, .05)
+        x0, z0, x1, z1 = g.bounds
+        W.draw(a, "frit", r, g.buffer(.002).difference(shapely.affinity.scale(g, 1 - 2 * h / (x1 - x0), 1 - 2 * v / (z1 - z0), origin="center")))
+    W.draw(a, "frit", FRONT, rpoly([(-.10, 1.40), (-.065, 1.330), (.065, 1.330), (.10, 1.40)], .010))      # where the mirror is glued on
+    W.art_of(b, a)
     return b, a
+
+
+PLATES = []                                                              # x, z, which way it faces
+
+
+def plates(m, number):
+    for at in PLATES:
+        H.plate(m, *at, ("品川 800", "さ", number), False)
 
 
 def exterior(M):
     b, art = shape()
     step, tol, pad = .017, .0045, .06
     v, _, t = mesh_sdf(b, (b.x_r - pad - .1, -b.hw - .08, b.floor - .04), (b.x_f + pad + .1, b.hw + .08, b.H + .06), step, None, 3)
-    S = H.Skin(b, art, v, t)
-    c = v[t].mean(1)
-    S.reg[(S.reg == TOP) & (np.abs(c[:, 1]) > .42) & (c[:, 2] > 1.25) & (c[:, 2] < 1.44) & (c[:, 0] < .8) & (c[:, 0] > -1.3)] = SIDE      # the doors reach up into the bend of the roof: their lines are drawn from one side only
+    S = H.Skin(b, art, v, t, 1.0, W.LAYERS)
+    W.regions(b, S)
     S.refine(3, tol)
     S.cut()
-    H.panels(M["body"], M["body_glass"], S, S.normals(), np.ones(len(S.t), bool), b, "car_white", "car_glass_front")
+    n = S.normals(.0001)                                                 # the lines are thin and dark: no bright edges beside them
+    H.panels(M["body"], M["body_glass"], S, n, W.fit(M, b, S, n), b, "car_white", "car_glass_front", False)
+    W.fittings(M, b)
     lining(M["body"], b)
     part_door(M, b)
     m, g = M["body"], M["body_glass"]
@@ -218,8 +126,8 @@ def exterior(M):
     H.parts(M["door"], D, "car_white", g)
     # number plates of a vehicle for special use, and the school's boards
     zf, zr = .415, .80
-    H.plate(m, b.x_f + float(b.nose(zf)) + .014, zf, 1, ("品川 800", "さ", "20-26"), False)
-    H.plate(m, b.x_r - float(b.tail(zr)) - .014, zr, -1, ("品川 800", "さ", "20-26"), False)
+    PLATES[:] = [(b.x_f + float(b.nose(zf)) + .014, zf, 1), (b.x_r - float(b.tail(zr)) - .014, zr, -1)]
+    plates(m, "20-26")
     for x, y, z, face, turn in ((b.x_f - .022, .345, .455, 1, 11), (b.x_r - .010, .33, .50, -1, -5)):
         f = Frame((x, y, z), (0, face, 0)).turn(-turn)
         m.box(f, -.165, .165, 0, .012, -.09, .09, "car_trim", .004)
@@ -269,61 +177,6 @@ def wiper(m, ws, name, y0, y1, up):
     m.box(Frame(mid, u, axis, np.cross(u, axis)), -.030, .030, -.004, .016, -.007, .007, "car_trim", .003)
     m.lathe(Frame(axis * -.02, u, np.cross(axis, u), axis), [(.0001, .055), (.013, .053), (.017, .046), (.018, 0)], "car_trim", 20)
     WIPERS[name] = (o, axis, move, u, (.12 * reach, reach))
-
-
-def root(f, make, a, b, n=36):
-    """Where f changes its sign between the parameters a (outside) and b (inside), for many points at once."""
-    lo, hi = a, b
-    for _ in range(n):
-        mid = (lo + hi) / 2
-        out = f(*make(mid)) > 0
-        lo, hi = np.where(out, mid, lo), np.where(out, hi, mid)
-    return (lo + hi) / 2
-
-
-def clip(v, n, t, g):
-    """The part of a surface where g (one value per vertex) is negative, cut along g = 0; returns the other part as well."""
-    pos = g[t] > 0
-    k = pos.sum(1)
-    keep, drop = [t[k == 0]], [t[k == 3]]
-    V, N, base = [v], [n], len(v)
-    for one, pick in ((1, pos), (2, ~pos)):
-        q = t[k == one]
-        if not len(q):
-            continue
-        i = pick[k == one].argmax(1)                                     # the corner that is alone on its side
-        a, b, c = (q[np.arange(len(q)), (i + j) % 3] for j in range(3))
-        cuts = []
-        for e in (b, c):
-            w = (g[a] / (g[a] - g[e]))[:, None]
-            V.append(v[a] + (v[e] - v[a]) * w)
-            N.append(n[a] + (n[e] - n[a]) * w)
-            cuts.append(np.arange(base, base + len(q)))
-            base += len(q)
-        ab, ac = cuts
-        (drop if one == 1 else keep).append(np.c_[a, ab, ac])
-        (keep if one == 1 else drop).extend((np.c_[ab, b, c], np.c_[ab, c, ac]))
-    return np.vstack(V), np.vstack(N), np.vstack(keep), np.vstack(drop)
-
-
-def dense(pts, r, grow=0.0, step=.02):
-    """Outline with rounded corners as many points."""
-    e = rpoly(pts, r).buffer(grow).exterior
-    return np.array([e.interpolate(k).coords[0] for k in np.arange(0, e.length, step)])
-
-
-def rebuilt(m):
-    """The mesh as (material, vertices, normals, coordinates, triangles), and emptied, to be filled again."""
-    v, n, u, t, s = m.arrays()
-    old = [(mat, v, n, u, t[s == i]) for i, mat in enumerate(m.mats)]
-    m.__init__(m.name)
-    return old
-
-
-def put(m, mat, v, n, u, t):
-    if len(t):
-        q, i = np.unique(t, return_inverse=True)
-        m.add(v[q], n[q], i.reshape(-1, 3), mat, None if u is None else u[q])
 
 
 def part_door(M, b):
@@ -419,7 +272,8 @@ def lining(m, b):
         v, n, t, _ = clip(v, n, t, d)
         # frame: from the glass inwards, then a lip on the lining
         rows = []
-        for grow, deep in ((0, None), (0, .003), (.012, .003), (.014, -.001)):
+        lip = .030 if near > .5 or far > 1 else .012                     # the two screens meet the lining at a slant
+        for grow, deep in ((0, None), (0, .003), (lip, .003), (lip + .002, -.001)):
             o = dense(pts, r, 0)
             c = np.array(g.centroid.coords[0])
             if grow:
@@ -431,12 +285,14 @@ def lining(m, b):
             w = -grad(b, p)[0]
             s = np.full(len(p), .006) if deep is None else root(b.liner, along(p, w), np.zeros(len(p)), np.full(len(p), .08)) + deep
             rows.append(p + w * s[:, None])
+        mid = np.array([make(np.array([c]), np.array([near]))]).reshape(3)
+        A, B = rows[1:3]                                                 # the lip faces the seats, and the rest goes on from it
+        turned = (np.cross(np.roll(B, -1, 0) - A, B - np.roll(A, -1, 0)) * (mid - A)).sum() < 0
         for A, B in zip(rows[:-1], rows[1:]):
             q = np.stack((A, np.roll(A, -1, 0), np.roll(B, -1, 0), B), 1)
             w = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1])
             w /= np.maximum(np.linalg.norm(w, axis=1), 1e-12)[:, None]
-            mid = np.array([make(np.array([c]), np.array([near]))]).reshape(3)
-            if (w * (mid - q.mean(1))).sum(1).mean() < 0:
+            if turned:
                 q, w = q[:, ::-1], -w
             s = w + np.roll(w, 1, 0)
             s /= np.maximum(np.linalg.norm(s, axis=1), 1e-9)[:, None]
@@ -567,9 +423,6 @@ def interior(M, b):
     seats(M, b)
     doors(M, b)
     room_mirrors(M)
-    for y in (-.36, .36):                                                # sun visors, folded up
-        c = Frame((.24, y, 1.378), (0, -1, 0), None, (math.sin(-1.36), 0, math.cos(-1.36)))
-        m.box(c, -.19, .19, -.008, .008, -.075, .075, "lining_light", .006)
     # firewall, carpet, and the covers of the front wheels' housings
     ax = SIZE["wheelbase"] / 2
     for k in (1, -1):
@@ -901,6 +754,7 @@ def seats(M, b):
         for q, mat in ((mid, "seat_mid"), (side, "seat_dark")):
             u, i = np.unique(q, return_inverse=True)
             m.add(v[u], n[u], i.reshape(-1, 3), mat)
+        cabin.seams(m, f, y, .135, hx - .50, hx + .30, .36, 1.14, .456)
         solid(m, "seat_dark", lambda X, Y, Z: head(X, Y - y, Z), (hx - .52, y - .16, 1.0), (hx - .22, y + .16, 1.25), .011)
         for k in (-.05, .05):
             m.tube([[hx - .325, y + k, 1.03], [hx - .355, y + k, 1.10]], .006, "steel", 10)
@@ -1035,7 +889,8 @@ def build():
     M = {k: Mesh(k) for k in NAMES}
     b = exterior(M)
     interior(M, b)
-    H.parts(M["wheel"], C.wheel(SIZE["tyre_radius"], SIZE["tyre_width"], "cap"), "car_white")
+    cabin.fit(M, b)
+    W.wheel(M["wheel"], SIZE["tyre_radius"], SIZE["tyre_width"])
     x, y, z, lean = DIALS
     f = facing(x, y, z, lean)
     c = facing(.623, 0, .80, .10).at(0, 0, -.030)

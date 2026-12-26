@@ -19,6 +19,19 @@ from facade import HEAVY, LATIN_SANS, SANS, SERIF                         # noqa
 from kit import Frame, Mesh, put_text                                    # noqa: E402
 
 LAYERS = ["glass", "gap", "black", "door", "lamp", "chrome", "amber", "red"]
+NOSE, STERN = 4, 5                                                       # two more drawings, seen across the corners at the front and at the rear: only a body that asks for them has any
+
+
+def flat(v, r):
+    """Points in the drawing r."""
+    x, y, z = v.T
+    if r == SIDE:
+        return np.c_[x, z]
+    if r == TOP:
+        return np.c_[x, np.abs(y)]
+    if r in (NOSE, STERN):
+        return np.c_[(np.abs(y) + (x if r == STERN else -x)) * math.sqrt(.5), z]
+    return np.c_[y, z]
 
 
 def region(n):
@@ -38,21 +51,20 @@ class Skin:
         n, _ = grad(body, v)
         self.reg = region(n[t].mean(1))
         self.scale = scale
+        self.calm = None                                                 # points -> where no finer triangles are needed, however near a line is
         self.shape = {}
         for c in layers:
-            for r in range(4):
+            for r in range(6):
                 g = art.g.get((c, r))
                 if g:
                     u = shapely.union_all(g)
                     if not u.is_empty:
                         shapely.prepare(u)
                         self.shape[c, r] = u
-        self.layers = [c for c in layers if any((c, r) in self.shape for r in range(4))]
+        self.layers = [c for c in layers if any((c, r) in self.shape for r in range(6))]
 
     def uv(self, v, r):
-        x, y, z = v.T
-        a = {SIDE: (x, z), TOP: (x, np.abs(y)), FRONT: (y, z), REAR: (y, z)}[r]
-        return np.c_[a[0], a[1]] * self.scale
+        return flat(v, r) * self.scale
 
     def sd(self, c, r, v):
         u = self.shape.get((c, r))
@@ -65,12 +77,14 @@ class Skin:
     def fields(self):
         """min |sd| per vertex over the regions it belongs to, used to decide where to refine."""
         m = np.full(len(self.v), 9.0)
-        for r in range(4):
+        for r in range(6):
             k = np.unique(self.t[self.reg == r])
             if len(k):
                 for c in self.layers:
                     if (c, r) in self.shape:
                         m[k] = np.minimum(m[k], np.abs(self.sd(c, r, self.v[k])))
+        if self.calm is not None:
+            m[self.calm(self.v)] = 9
         return m
 
     def refine(self, levels=2, tol=.0035):
@@ -113,7 +127,7 @@ class Skin:
         """Split triangles on every outline, then label them: flags[layer] true inside."""
         flags = {c: np.zeros(len(self.t), bool) for c in self.layers}
         for c in self.layers:
-            for r in range(4):
+            for r in range(6):
                 if (c, r) not in self.shape:
                     continue
                 k = self.reg == r
@@ -166,7 +180,7 @@ class Skin:
         n, _ = grad(self.f, self.v)
         if "gap" not in self.layers:
             return n
-        for r in range(4):
+        for r in range(6):
             if ("gap", r) not in self.shape:
                 continue
             k = np.unique(self.t[(self.reg == r)])
@@ -187,6 +201,8 @@ class Skin:
                 t[:, 0], t[:, 2] = g.T
             elif r == TOP:
                 t[:, 0], t[:, 1] = g[:, 0], g[:, 1] * np.sign(self.v[k, 1])
+            elif r in (NOSE, STERN):
+                t[:, 0], t[:, 1], t[:, 2] = g[:, 0] * math.sqrt(.5) * (1 if r == STERN else -1), g[:, 0] * math.sqrt(.5) * np.sign(self.v[k, 1]), g[:, 1]
             else:
                 t[:, 1], t[:, 2] = g.T
             n[k] = n[k] + t * w
@@ -279,7 +295,7 @@ def lamps(m, g, S, n, t, flags, kind, paint):
                     m.box(Frame((p[j, 0].mean() + .02, ym, z), (0, 1, 0), (1, 0, 0)), -.045, .045, -.004, .004, -.007, .007, "tail_lamp", .003)
 
 
-def panels(m, g, S, n, k, b, paint, glass):
+def panels(m, g, S, n, k, b, paint, glass, arches=True):
     """Turn the cut triangles `k` of a skin into panes, grooves, trim, lamps and painted sheet: solid parts into m, clear ones into g."""
     z = np.zeros(len(S.t), bool)
     fl = {c: S.flags.get(c, z) for c in LAYERS}
@@ -305,7 +321,7 @@ def panels(m, g, S, n, k, b, paint, glass):
     emit(m, S.v, n, S.t[take(fl["black"])], "car_trim", -.0008)
     arch = np.zeros(len(S.t), bool)
     c = S.v[S.t].mean(1)
-    for ax in (b.wb / 2, -b.wb / 2):
+    for ax in (b.wb / 2, -b.wb / 2) if arches else ():                   # else the drawing has them
         r = np.hypot(c[:, 0] - ax, c[:, 2] - b.tyre)
         arch |= (r < b.arch + .012) & (np.abs(c[:, 1]) < b.hw * b.prof(.45) - .012 if hasattr(b, "prof") else True)
     emit(m, S.v, n, S.t[take(arch | (n[S.t].mean(1)[:, 2] < -.8) & (c[:, 2] < b.floor + .06))], "car_gap")

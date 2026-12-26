@@ -16,13 +16,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path += [os.path.join(HERE, "..", "ginza"), os.path.join(HERE, "..", "mihama")]
 import people                                                            # noqa: E402
 import street                                                            # noqa: E402
-from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, WIPERS, pane_at, stamp      # noqa: E402
+from bodywork import without                                             # noqa: E402
+from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, WIPERS, pane_at, plates, stamp      # noqa: E402
 from facade import HEAVY, LATIN_SANS, SANS, Part, letters                # noqa: E402
 from kit import WORLD as X                                               # noqa: E402
 from kit import Frame, Mesh                                              # noqa: E402
 
 FRONT = Frame((0, 0, 0), (1, 0, 0))                                      # looks towards -y
-UNLIT = {"stop_lamp": "tail_off", "tail_lamp": "tail_off", "head_lamp": "panel_white"}
+UNLIT = {"stop_lamp": "tail_off", "tail_lamp": "tail_off", "head_lamp": "panel_white", "back_lamp": "panel_white"}
 
 
 # ------------------------------------------------------------------ signs
@@ -204,9 +205,11 @@ def obstacles():
     yield P.done()
 
 
-def whole(M, put, glass):
-    """The car with everything that is a mesh of its own in the learner's: door, steering wheel, the mirrors' faces."""
-    put(M["body"])
+def whole(M, put, glass, number):
+    """The car with everything that is a mesh of its own in the learner's: door, steering wheel, the mirrors' faces. number: on its plates."""
+    body = without(M["body"], "car_green")
+    plates(body, number)
+    put(body)
     put(M["interior"])
     put(M["door"], X.at(*HINGE))
     put(M["steer"], X.at(*WHEEL))
@@ -226,7 +229,7 @@ def others(meshes):
     """The other cars of the school: their lamps can be lit, the wheels are the learner's, a learner and an instructor sit in it."""
     M = {m.name: m for m in meshes}
     solid, glass = Mesh("other_car"), Mesh("other_car_glass")
-    whole(M, solid.merge, glass)
+    whole(M, solid.merge, glass, "31-08")
     people.seated(solid, EYE, "c", WHEEL + [-.02, 0, .02])
     people.seated(solid, EYE2, "a")
     return solid, glass
@@ -241,7 +244,7 @@ def parked(meshes):
         lit, m.mats = m.mats, [UNLIT.get(k, k) for k in m.mats]
         solid.merge(m, f)
         m.mats = lit
-    whole(M, plain, glass)
+    whole(M, plain, glass, "17-45")
     for x in (1, -1):
         for y in (1, -1):
             t = y * SIZE["track_front"] / 2

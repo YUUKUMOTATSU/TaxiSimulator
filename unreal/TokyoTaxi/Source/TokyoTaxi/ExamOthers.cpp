@@ -106,6 +106,7 @@ void AExamOthers::Tick(float Dt)
 			if (Glass) All.Add(Glass);
 			for (int32 I = 0; I < 4; ++I) if ((C.Wheel[I] = Ginza::AddMesh(this, C.Base, TEXT("School/wheel"))) != nullptr) All.Add(C.Wheel[I]);
 			C.Stop = Ginza::Lamp(Shell, TEXT("stop_lamp")); C.Tail = Ginza::Lamp(Shell, TEXT("tail_lamp")); C.Head = Ginza::Lamp(Shell, TEXT("head_lamp"));
+			Ginza::Glow(Ginza::Lamp(Shell, TEXT("back_lamp")), 0);               // none of them ever reverses
 			C.Left = Ginza::Lamp(Glass, TEXT("amber_lens_l")); C.Right = Ginza::Lamp(Glass, TEXT("amber_lens_r"));
 			C.Beam = NewObject<USpotLightComponent>(this);                       // one for both headlamps
 			C.Beam->SetMobility(EComponentMobility::Movable);

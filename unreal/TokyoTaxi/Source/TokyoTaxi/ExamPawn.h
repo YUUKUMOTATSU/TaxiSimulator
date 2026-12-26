@@ -136,6 +136,7 @@ public:
 	void WishWeather(bool bDark, bool bWet) { bNight = bDark; bRain = bWet; SetWeather(bDark, bWet); }      // and at every new start
 	void SetLamps(bool bOn) { bLampsAuto = false; bLampsOn = bOn; }
 	bool AreLampsOn() const { return bLampsShown; }
+	bool AreBackLampsOn() const;
 	/** What the body ran into since the car was parked. */
 	const TArray<FString>& GetStruck() const { return Hits; }
 
@@ -223,6 +224,8 @@ private:
 	double Driven = 0;                                                       // metres since the start; the help goes away by itself
 	UPROPERTY() TObjectPtr<AExamYard> Yard;
 	UPROPERTY() TObjectPtr<USchoolCar> School;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> BackLamp;               // reversing lamps, and what they light at night
+	UPROPERTY() TObjectPtr<USpotLightComponent> BackBeam;
 	UPROPERTY() TObjectPtr<UExamVoice> Voice;
 	bool bVoiced = false;                                                    // its files were looked for
 };

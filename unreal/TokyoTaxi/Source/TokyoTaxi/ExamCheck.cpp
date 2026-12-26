@@ -704,9 +704,10 @@ void AExamCheck::AddPractice()
 // The learner's car from close by, to see how it is made.
 void AExamCheck::AddCar()
 {
-	const auto Near = [this](const TCHAR* Name, const FVector& From, const FVector& To, float Angle, bool bNight = false)      // metres from the middle of the car: ahead, left, up
+	const auto Near = [this](const TCHAR* Name, const FVector& From, const FVector& To, float Angle, bool bNight = false, bool bBack = false)      // metres from the middle of the car: ahead, left, up; bBack: in reverse
 	{
-		FScene S{Name, 0, 36, 111.6, 0, 1, [](double, AExamPawn& Me, sim::CarInput& In) { In.Brake = 0.5; Me.SetBlinker(1); }, [](double T, const AExamPawn&) { return T > 2.2; }, [](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("at %.2f %.2f"), Me.GetCar().X, Me.GetCar().Y); return true; }};
+		FScene S{Name, 0, 36, 111.6, 0, 1, [bBack](double, AExamPawn& Me, sim::CarInput& In) { In.Brake = 0.5; Me.SetBlinker(1); if (bBack) Me.SelectGear(sim::Gear::R); }, [](double T, const AExamPawn&) { return T > 2.2; },
+			[bBack](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("at %.2f %.2f, reversing lamps %s"), Me.GetCar().X, Me.GetCar().Y, Me.AreBackLampsOn() ? TEXT("on") : TEXT("off")); return Me.AreBackLampsOn() == bBack; }};
 		S.From = From + FVector(36, 111.6, 0); S.To = To + FVector(36, 111.6, 0); S.Angle = Angle; S.bNight = bNight;
 		Scenes.Add(S);
 	};
@@ -720,6 +721,7 @@ void AExamCheck::AddCar()
 	Near(TEXT("car_above"), FVector(2.6, -2.2, 2.6), FVector(0.2, 0, 1.0), 44);
 	Near(TEXT("car_night"), FVector(4.6, -1.9, 1.35), FVector(0.3, 0, 0.7), 42, true);
 	Near(TEXT("car_night_rear"), FVector(-4.5, 2.1, 1.45), FVector(-0.3, 0, 0.7), 42, true);
+	Near(TEXT("car_night_back"), FVector(-5.6, -2.6, 1.7), FVector(-2.4, 0, 0.5), 50, true, true);
 }
 
 // Night and rain: pictures, and what they change.

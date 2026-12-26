@@ -25,11 +25,13 @@ def matt(color, rough, spec, dirt=.04):
 
 TABLE = {
     "dash_soft": matt("#26272a", .92, .12), "dash_panel": matt("#1c1d1f", .5, .3), "door_card": matt("#2c2d30", .92, .12), "lining_light": matt("#aeada7", 1, .05, .03), "slot": matt("#060606", 1, 0, 0),
-    "mat_dark": matt("#222223", 1, .02, .1), "wheel_grip": matt("#1a1b1c", .62, .25), "seat_dark": matt("#2b2c30", 1, .03), "seat_mid": matt("#505256", 1, .03), "belt": matt("#1c1d1f", .8, .15), "rubber": matt("#18181a", .9, .1),
+    "mat_dark": matt("#222223", 1, .02, .1), "wheel_grip": matt("#1a1b1c", .62, .25), "seat_dark": matt("#2b2c30", 1, .03), "seat_mid": matt("#505256", 1, .03), "door_cloth": matt("#393b40", 1, .03), "belt": matt("#1c1d1f", .8, .15), "rubber": matt("#18181a", .9, .1),
     "trim_silver": S("#a9acae", .30, .85, dirt=.02, bump=0), "buckle_red": S("#c01818", .4, dirt=0, bump=0),
     "dial_face": S("#08090a", .55, dirt=0, bump=0), "dial_white": L("#f2f6ff", 110, 4.0, rough=.6), "needle_red": L("#ff3a1c", 160, 5.0),
     "lcd_back": L("#e9a24a", 45, 6.0, .55, .5), "lcd_ink": S("#1a0f06", .7, dirt=0, bump=0), "seg_back": S("#05070c", .35, dirt=0, bump=0), "seg_blue": L("#5aa9ff", 420, 6.0), "seg_dim": L("#7fd0ff", 90, 5.0),
-    "stop_lamp": L("#ff1408", 900),
+    "stop_lamp": L("#ff1408", 900), "head_lamp": L("#fff8ee", 9000, 1.0, .45, .12), "back_lamp": L("#fff4e2", 2500, 2.0, .6, .25), "high_lamp": S("#dfe3e6", .10, .6, dirt=0, bump=0),   # nobody drives with the high beam in here
+    "lamp_house": S("#1b1d20", .22, dirt=0, bump=0), "lamp_silver": S("#c9cdd0", .12, .95, dirt=0, bump=0), "tail_house": S("#8e1114", .28, .2, dirt=0, bump=0), "reflex_red": S("#9c0f12", .12, dirt=.05, bump=0, coat=1.0),
+    "grille_dark": matt("#0a0b0c", .7, .15), "arch_lining": matt("#0c0c0d", .95, .05, .3), "heat_line": matt("#4a3a30", .7, .2, 0),
     **{f"tell_{k}": L("#23ff6a", 320, **LAMP) for k in ("left", "right", "left2", "right2", "lamps", "start")},
     **{f"tell_{k}": L("#ff2410", 320, **LAMP) for k in ("brake", "belt", "door", "bag", "oil", "battery", "hazard", "brake2")},
     "tell_engine": L("#ff9a12", 320, **LAMP),
