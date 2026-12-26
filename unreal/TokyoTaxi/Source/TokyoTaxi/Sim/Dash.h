@@ -9,7 +9,7 @@ struct Dash
 {
 	enum class Power { Off, On, Run };          // button once without the brake: electricity; with the brake: engine
 	Power Key = Power::Run;
-	bool Belt = true, Door = false;             // belt fastened, a door open
+	bool Belt = true, Door = false, Window = false;      // belt fastened; the driver's door open, their window down
 	double Idle = 750, Rpm = 750;               // engine speed
 	double Trip = 0;                            // metres
 	double Kmh = 0, Fuel = 0.7;                 // as the needles stand: speed, tank 0..1

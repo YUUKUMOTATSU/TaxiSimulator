@@ -1,0 +1,110 @@
+﻿key,points,kind,group,short,zh,says
+door,5,plain,安全措置不適,ドア,车门没关好就开车,
+mirrors,5,plain,安全措置不適,鏡,起步前没有看过三面后视镜,
+hand,5,plain,安全措置不適,手Ｂ,没放手刹就走,拉着手刹走了 {v.1} 米
+engine,5,plain,安全措置不適,Ｂ,没踩刹车也没拉手刹就点火,
+shift,5,plain,安全措置不適,Ａ変速,停着换挡时没踩刹车也没拉手刹,
+belt,10,plain,安全措置不適,帯,没系安全带就起步,
+jump,5,special,アクセルむら,急発,起步太猛,加速度 {v.2}G，标准 {l.1}G 以下
+rev,5,special,アクセルむら,空転,空踩油门,{v.0} 转，标准 {l.0} 转以下
+roll_small,10,plain,逆行小,,后溜,后溜 {v.2} 米，标准 {l.1} 米以内
+roll_mid,20,plain,逆行中,,后溜较多,后溜 {v.2} 米，标准 0.3 米以内
+roll_far,0,stop,逆行大,,后溜 1 米以上,后溜 {v.2} 米
+dawdle,5,special,発進手間どり,,该走时 {l.0} 秒没有走,
+stuck,0,stop,発進不能,信号,整个绿灯都没有起步,
+task_speed,10,plain,速度維持（課題速度）,区間,没有达到指示速度,最高 {v.1} km/h，指示 {l.0} km/h
+flow_speed,10,special,速度維持（課題外速度）,,直线上开得太慢,最高 {v.1} km/h，这里一般开 {l.0} km/h
+over_speed,20,plain,速度超過,,超过指示速度,{v.1} km/h，指示 {l.0} km/h
+go_signal_none,5,plain,合図不履行等（発進）,しない,起步没打右灯,
+go_signal_early,5,plain,合図不履行等（発進）,続,还没并入车道就关了右灯,
+go_signal_kept,5,plain,合図不履行等（発進）,もどし,起步后忘了关右灯,走直后又亮了 {v.1} 秒，标准 {l.0} 秒左右
+change_signal_none,5,special,合図不履行等（進路変更）,しない,变线没打灯,
+change_signal_early,5,special,合図不履行等（進路変更）,続,变线还没完成就关了灯,
+change_signal_kept,5,special,合図不履行等（進路変更）,もどし,变线后忘了关灯,走直后又亮了 {v.1} 秒，标准 {l.0} 秒左右
+change_signal_late,5,special,合図不履行等（進路変更）,不適,变线前打灯太晚,打灯后 {v.1} 秒就变线，标准约 3 秒
+turn_signal_none,5,special,合図不履行等（右左折）,しない,转弯没打灯,
+turn_signal_early,5,special,合図不履行等（右左折）,続,转弯途中就关了灯,
+turn_signal_kept,5,special,合図不履行等（右左折）,もどし,转弯后忘了关灯,走直后又亮了 {v.1} 秒，标准 {l.0} 秒左右
+turn_signal_late,5,special,合図不履行等（右左折）,不適,转弯前打灯太晚,路口前 {v.1} 米才打灯，标准 30 米
+look_go,10,plain,安全不確認,発進,起步前没有直接看右后方,要在起步前 {l.0} 秒以内看
+look_back,10,plain,安全不確認,後退,倒车前没有直接看后方,
+look_backing,10,plain,安全不確認,周囲,倒车途中没有直接看周围,
+look_left,10,plain,安全不確認,巻き込み,左转前没有看左侧和左后方,
+look_change,10,plain,安全不確認,変更,变线前没有看镜子和侧后方,要在变线前 {l.0} 秒以内直接看侧后方
+look_cross,10,plain,安全不確認,交差点,进路口前没有看左右,
+look_mirror,10,plain,安全不確認,後方,全程没有看过后视镜,
+look_rail,10,plain,安全不確認,踏切,过道口前没有开窗并看左右,
+look_away,10,plain,安全不確認,脇見,行驶中视线离开前方太久,{v.1} 秒没看前方
+look_out,10,plain,安全不確認,降車,下车开门前没有直接看右后方,
+brake_once,5,special,制動操作不良,断,刹车没有分几次踩,从 {v.0} km/h 一脚刹下来
+brake_wait,5,special,制動操作不良,待,停着等的时候没有踩住刹车,
+brake_rough,5,special,制動操作不良,不円滑,刹车太猛,减速度 {v.2}G，标准 {l.1}G 以下
+creep,5,plain,制動操作不良（クリープ）,,该停住时往前溜,溜了 {v.2} 米，标准 {l.1} 米以内
+brake_sharp,10,plain,急ブレーキ禁止違反,,急刹车,减速度 {v.2}G，标准 {l.1}G 以下
+bend_small,10,plain,速度速過ぎ小,カーブ,弯道里稍快,横向 {v.2}G，标准 {l.1}G 以下
+bend_big,20,plain,速度速過ぎ大,カーブ,弯道里太快,横向 {v.2}G，标准 0.3G 以下
+bend_brake,20,plain,速度速過ぎ大,カーブ,弯道里踩刹车,弯里 {v.0} km/h 时踩了刹车；要在弯前减完速
+switch_back,5,plain,切り返し,,在窄路里倒车重来,这条窄路里第 {v.0} 次；第 1 次不扣
+cannot_pass,0,stop,通過不能,４回,在同一条窄路里倒车重来 4 次,
+sharp_wheel,10,plain,急ハンドル,急,打方向太急,横向 {v.2}G，标准 {l.1}G 以下
+weave_small,10,plain,ふらつき小,Ｓ・半,左右晃动,偏出 {v.2} 米
+weave_big,20,plain,ふらつき大,Ｓ・半,左右晃动很大,偏出 {v.2} 米，半个车宽是 {l.2} 米
+line_far,5,plain,停止位置不適,線,离停止线太远就停下,离线 {v.1} 米，标准 {l.0} 米以内
+pole,5,plain,停止位置不適,前・後,终点没有对准标杆,离标杆 {v.2} 米，标准 {l.1} 米以内
+left_open,5,plain,巻き込み防止措置不適,離,左转前靠左不够,离左边 {v.2} 米，标准 {l.0} 米以内
+side_gap,20,plain,側方等間隔不保持,移・可・不,离障碍物太近,离它 {v.2} 米，标准 {l.1} 米以上
+kerb_touch,5,plain,脱輪小,,车轮碰到路缘,
+kerb_up,20,plain,脱輪中,,车轮压上路缘,要马上停下，退回原来的位置
+kerb_far,0,stop,脱輪大,,压上路缘后继续开了 1.5 米以上,压着走了 {v.1} 米
+body_light,20,plain,接触小,,车身轻轻碰到东西,
+body_hard,0,stop,接触大,,车身撞上东西，或碰着继续开,
+right_side,0,stop,右側通行,区分,开到道路右侧,
+narrow_none,5,plain,進路変更違反（狭路コース）,しない,左转进窄路前没有靠左,离左边 {v.2} 米，标准 {l.0} 米以内
+narrow_open,5,plain,進路変更違反（狭路コース）,離,左转进窄路前靠左不够,离左边 {v.2} 米，标准 {l.0} 米以内
+narrow_late,5,plain,進路変更違反（狭路コース）,遅,左转进窄路前靠左太晚,入口前 15 米时离左边还有 {v.2} 米
+narrow_swing,5,plain,進路変更違反（狭路コース）,右振,左转进窄路前先往右摆,摆出 {v.2} 米
+cross_left_none,5,plain,進路変更違反（交差点）,左しない,左转前没有靠左,离左边 {v.2} 米，标准 {l.0} 米以内
+cross_left_late,5,plain,進路変更違反（交差点）,左遅,左转前靠左太晚,路口前 15 米时离左边还有 {v.2} 米
+cross_left_swing,5,plain,進路変更違反（交差点）,右振,左转前先往右摆,摆出 {v.2} 米
+cross_right_none,5,plain,進路変更違反（交差点）,右しない,右转前没有靠中线,离中线 {v.2} 米，标准 {l.1} 米以内
+cross_right_open,5,plain,進路変更違反（交差点）,右離,右转前靠中线不够,离中线 {v.2} 米，标准 {l.1} 米以内
+cross_right_late,5,plain,進路変更違反（交差点）,右遅,右转前靠中线太晚,路口前 15 米时离中线还有 {v.2} 米
+cross_right_swing,5,plain,進路変更違反（交差点）,左振,右转前先往左摆,摆出 {v.2} 米
+left_wide,5,plain,右左折方法違反,左大回,左转绕得太大,左后轮离左边 {v.2} 米，标准 {l.1} 米以内
+right_early,5,plain,右左折方法違反,右斜,右转切得太早,离路口中心 {v.2} 米，标准 {l.0} 米以内
+right_outside,5,plain,右左折方法違反,右外,右转绕到了路口中心的外侧,
+slow_turn,20,plain,徐行違反,右左折,转弯没有徐行,{v.1} km/h，标准 {l.0} km/h 以下
+slow_blind,20,plain,徐行違反,見通,看不清左右的路口没有徐行,{v.1} km/h，标准 {l.0} km/h 以下
+slow_crest,20,plain,徐行違反,頂,坡顶附近没有徐行,{v.1} km/h，标准 {l.0} km/h 以下
+slow_steep,20,plain,徐行違反,坂,陡下坡没有徐行,{v.1} km/h，标准 {l.0} km/h 以下
+on_zebra,20,plain,交差点等進入禁止違反,横歩,停在人行横道上,
+red,0,stop,信号無視,赤出,闯红灯,
+amber,0,stop,信号無視,黄出,黄灯能停却没有停,变黄时离停止线 {v.0} 米、{l.0} km/h
+no_stop,0,stop,指定場所不停止,,一时停止没有停在停止线前,
+rail_no_stop,0,stop,踏切不停止等,手前,道口前没有停在停止线前,
+rail_alarm,0,stop,踏切不停止等,立入,警报响着或栏杆在动时进入道口,
+rail_inside,0,stop,踏切不停止等,内,停在道口里,
+park_hand,5,plain,駐車措置違反,手Ｂ,下车时没拉手刹,
+park_engine,5,plain,駐車措置違反,スイッチ,下车时没熄火,
+park_gear,5,plain,駐車措置違反,ギア,下车时没挂 P,
+park_far,5,plain,駐停車方法違反,離,停车离左边太远,离左边 {v.2} 米，标准 {l.1} 米以内
+park_askew,5,plain,駐停車方法違反,平行,停得不平行,前后相差 {v.2} 米，标准 {l.1} 米以内
+helped,0,stop,試験官補助,ブレーキ,考官帮忙踩了刹车,{v.0} km/h 时马上要撞上
+below_pass,0,stop,減点超過,,扣到合格线以下,
+hint_right_look,0,hint,提醒,,右转前看一下右侧和右后方,
+hint_go_order,0,hint,提醒,,起步前最后一眼要看右后方,
+hint_hill_look,0,hint,提醒,,坡上起步前看镜子和右后方,
+hint_hill_hand,0,hint,提醒,,坡上停车后拉手刹,
+hint_middle,0,hint,提醒,,车身压到中线,
+seat,5,later,運転姿勢不良,席,座椅位置不合适,第 3 步做上车和调座椅时一起做
+hold_wheel,5,later,運転姿勢不良,保持,直行时单手握方向盘,手柄上判断不了
+foot_ready,5,later,制動操作不良,構,该准备刹车时脚没有放过去,手柄上判断不了
+needless_change,10,later,進路変更禁止違反,みだり,没有必要地变线,要先有考试路线
+order,0,later,指示違反,,不听考官的指示,要先有考试路线和口令
+priority,10,later,優先判断不良,,让别的车减速或避让,要有其他车辆
+obstruct,0,later,進行妨害,,妨碍有优先权的车,要有其他车辆
+rear_obstruct,0,later,後車妨害,,妨碍后面的车,要有其他车辆
+signalled_car,20,later,合図車妨害,,挡住打了灯的车,要有其他车辆
+follow_gap,10,later,車間距離不保持,,跟车太近,要有其他车辆
+walker_gap,0,later,安全間隔不保持,,离行人太近又不徐行,要有行人
+horn,10,later,警音器使用制限違反等,,乱按喇叭,场地上还没有需要按喇叭的地方
