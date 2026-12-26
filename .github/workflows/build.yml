@@ -44,6 +44,8 @@ jobs:
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -I unreal/TokyoTaxi/Source/TokyoTaxi unreal/tests/sim_test.cpp -o sim_test && ./sim_test
       - name: Driving school exam
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow unreal/tests/exam_test.cpp -o exam_test && ./exam_test
+      - name: Driving school scoring
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -pthread unreal/tests/score_test.cpp -o score_test && ./score_test
       - name: Editor scripts and shader code
         run: python unreal/tests/check_python.py && python unreal/tests/check_hlsl.py
       - name: Street models

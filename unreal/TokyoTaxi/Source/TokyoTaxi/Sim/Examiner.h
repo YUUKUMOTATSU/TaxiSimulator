@@ -104,6 +104,7 @@ struct Examiner
 		T += Dt;
 		Now.Moved = First || std::abs(Ahead) > 3 ? 0 : Ahead;
 		Now.X = C.X; Now.Y = C.Y; Now.Known = true; Now.Dt = Dt;
+		Stood = Resting();
 		if (First) { Now.Was = C.G; Now.Ran = Seen.D->Runs(); Now.Door = Seen.D->Door; }
 		Odo += std::abs(Now.Moved);
 		Kmh = std::abs(C.Kmh());
@@ -179,7 +180,7 @@ private:
 		bool Leaving = false; double LeaveD = 0, LeaveOdo = 0;                // away from the side of the street
 		bool Settled = false;                                                 // at this pole it has been measured
 		// kerbs and things
-		int Roll = -1; std::vector<Mark> Marks; int Hit = -1; double HitT = -1e9, Press = 0;
+		int Roll = -1; double On4[4] = {}, KerbT = -1e9; std::vector<Mark> Marks; int Hit = -1; double HitT = -1e9, Press = 0;
 		// narrow passage
 		const Passage* In = nullptr; int Backs = 0, Paid = 0; double Back = 0, Fore = 0, BackT0 = 0, BackS = 0; bool Counted = false, Recover = false, BackSeen = true;
 		// stop line
@@ -206,7 +207,7 @@ private:
 	const Moment* M = nullptr;
 	State Now;
 	int Needed = 70;                                                          // points to pass
-	bool Checked = false;                                                     // the mirrors, before the first start
+	bool Checked = false, Stood = false;                                      // the mirrors, before the first start; at rest when this step began
 	double Kmh = 0, Cos = 1, Sin = 0, Fx = 0, Fy = 0, Mx = 0, My = 0, Bx = 0, By = 0;      // bumper; middle between the axles; middle of the body
 
 	Where Here() const { return {T, Now.X, Now.Y, M ? M->C->Yaw : 0, Kmh, Place()}; }
@@ -222,7 +223,7 @@ private:
 		else if (Paper.Raise(Case, Key, Value, Limit)) News.push_back(Case);
 	}
 	bool Resting() const { return Now.Rest >= L.Still; }
-	bool Turning() const { for (const Pass& P : Now.Passing) if (std::abs(P.Turned) > 0.35) return true; return false; }
+	bool Turning(double By = 0.35) const { for (const Pass& P : Now.Passing) if (std::abs(P.Turned) > By) return true; return false; }
 	bool OnStreet(double X, double Y) const { for (const Street& S : Map.Streets) { const double A = S.Along(X, Y, 1); if (A > 0 && A < S.L && std::abs(S.Left(X, Y, 1)) < S.Half) return true; } return false; }
 	double KerbGap(double X, double Y) const { double Best = 1e9, Ex, Ey; for (const Island& I : Yard->Islands) Best = std::min(Best, I.Edge(X, Y, Ex, Ey)); return Best - Yard->Half; }      // of a tyre, however far
 	const Berth* AtBerth() const { for (const Berth& B : Map.Berths) if (B.On == Now.On && B.Way == Now.Way && std::abs(B.Pole - Now.S) < L.BerthM && Now.D > 0) return &B; return nullptr; }
@@ -276,7 +277,7 @@ private:
 	}
 	void Kept(bool Over)
 	{
-		if (Kmh < 0.5 && !Over) { Now.ForT += Now.Dt; return; }               // waiting is not forgetting
+		if (!Over && (Kmh < 0.5 || M->C->Steer * Now.ForSide > 0.06)) { Now.ForT += Now.Dt; Now.ForOdo += std::abs(Now.Moved); return; }      // neither waiting nor still turning is forgetting
 		if (AtBerth() && Resting()) { Now.For = Why::None; return; }          // stopped at the side: that is what it was for
 		const double Late = T - Now.ForT;
 		if (!(Over ? Late > L.OffS : Odo - Now.ForOdo > L.OffM)) return;
@@ -335,6 +336,7 @@ private:
 		else if (Back >= L.Roll3) Raise(Now.Roll, "roll_far", Back, L.Roll3);
 		else if (Back >= L.Roll2) Raise(Now.Roll, "roll_mid", Back, L.Roll2);
 		else if (Back >= L.Roll1) Raise(Now.Roll, "roll_small", Back, L.Roll1);
+		for (const WheelState& W : M->G->Wheel) if (W.Is != Contact::Clear) Now.KerbT = T;
 		for (const KerbEvent& E : M->G->News)
 		{
 			if (E.Is == Contact::Clear || (E.Is == Contact::Touch && E.Was == Contact::Up)) continue;
@@ -350,9 +352,10 @@ private:
 			else { Now.Marks.push_back({Axle, Wx, Wy, Book_(Up ? "kerb_up" : "kerb_touch"), Up, false}); K = &Now.Marks.back(); }
 			if (Up) Said.push_back("车轮压上去了，马上停车，退回原来的位置。");
 		}
-		for (int I = 0; I < 4; ++I)
+		for (int I = 0; I < 4; ++I)                                           // from where it went up; the way back does not count
 		{
-			const double Way = M->G->Wheel[I].Rolled;
+			Now.On4[I] = M->G->Wheel[I].Is == Contact::Up ? Now.On4[I] + Now.Moved : 0;
+			const double Way = std::abs(Now.On4[I]);
 			if (Way < L.KerbFar) continue;
 			for (size_t K = Now.Marks.size(); K-- > 0;) if (Now.Marks[K].Axle == I / 2 && Now.Marks[K].Up) { if (!Now.Marks[K].Far) { Now.Marks[K].Far = true; Raise(Now.Marks[K].Case, "kerb_far", Way, L.KerbFar); } break; }
 		}
@@ -366,6 +369,7 @@ private:
 			Now.HitT = T;
 			Now.Recover = true;
 			if (New) { Now.Hit = -1; Now.Press = 0; }
+			for (double& Gap : Now.Gaps) if (Gap < 1e8) Gap = -1;             // too near is then no mistake of its own
 			if (K.Kmh >= L.HitHard) Raise(Now.Hit, "body_hard", K.Kmh);
 			else if (Now.Hit < 0) Now.Hit = Book_("body_light", K.Kmh);
 		}
@@ -502,7 +506,7 @@ private:
 		P.Top = std::max(P.Top, Kmh);
 		if (Turn > 0.09 && Turn < 1.3) P.TurnTop = std::max(P.TurnTop, Kmh);
 		if (P.Turned > 0.5 && P.Turned < 1.1) { double X, Y, W; M->C->WheelAt(2, 0, X, Y, W); P.RearGap = std::min(P.RearGap, KerbGap(X, Y)); }
-		if (Turn > 0.35 && !K.Tight)                                          // where the front wheels pass the middle of the crossing
+		if (!K.Tight)                                          // where the front wheels pass the middle of the crossing
 		{
 			double X, Y, W;
 			const double Cx = (K.X0 + K.X1) / 2, Cy = (K.Y0 + K.Y1) / 2;
@@ -527,6 +531,8 @@ private:
 			if (!Gone[Side]) continue;
 			if (Side == P.From) { const bool Back[4] = {Fx > K.X1, Fy > K.Y1, Fx < K.X0, Fy < K.Y0}; if (Back[Side]) return true; continue; }      // not in yet, or backed out again
 			const int Way = (Side - (P.From + 2) + 8) % 4;
+			const double Out[4] = {Mx - K.X1, My - K.Y1, K.X0 - Mx, K.Y0 - My};
+			if (Way != 0 && Turn < 1.25 && Out[Side] < 4) return false;       // still turning
 			if (Way == 0 && A.Blind && P.Top > L.Blind) Book_("slow_blind", P.Top, L.Blind);
 			if (Way == 1 || Way == 3) Turned(P, K, A, K.Arms[Side], Way == 1 ? 1 : -1);
 			return true;
@@ -543,7 +549,7 @@ private:
 		else
 		{
 			const double Before = P.Odo - B->Odo0;
-			if (Before < -0.3 || (P.Room > L.TurnSignal + 8 && Before < L.TurnSignal * 0.8)) Book_("turn_signal_late", std::max(0.0, Before));
+			if ((Before < -0.3 && !A.Narrow) || (P.Room > L.TurnSignal + 8 && Before < L.TurnSignal * 0.8)) Book_("turn_signal_late", std::max(0.0, Before));
 			else if (B->T1 < P.HalfT) Book_("turn_signal_early");
 		}
 		Served(Why::Turn, Side);
@@ -649,7 +655,7 @@ private:
 	{
 		const double Push = std::abs(M->C->Ay) / 9.81;
 		int In = -1;
-		for (size_t I = 0; I < Map.Bends.size(); ++I) if (Map.Bends[I].Inside(Bx, By)) In = (int)I;
+		for (size_t I = 0; I < Map.Bends.size(); ++I) if (Map.Bends[I].Inside(Bx, By) || Map.Bends[I].Inside(Fx, Fy) || Map.Bends[I].Inside(2 * Bx - Fx, 2 * By - Fy)) In = (int)I;
 		if (In != Now.Bend) { Now.Bend = In; Now.BendCase = -1; Now.BendT = 0; }
 		if (In >= 0)
 		{
@@ -658,7 +664,7 @@ private:
 			if (std::abs(M->C->Steer) > 0.05 && Kmh > L.BendKmh && M->Brake > 0.02) Now.BendT += Now.Dt;
 			if (Now.BendT > L.BendS) { Raise(Now.BendCase, "bend_brake", Kmh); Now.BendT = -1e9; }
 		}
-		else if (!Turning() && !Helping)
+		else if (!Turning(0.09) && !Helping)
 		{
 			if (Push >= L.Side1 && !Now.SharpOn) { Now.SharpOn = true; Book_("sharp_wheel", Push, L.Side1); }
 			Now.Sharp = Push > 0.2 ? 0 : Now.Sharp + Now.Dt;
@@ -756,8 +762,8 @@ private:
 			const Street& R = Map.Streets[(size_t)B->On];
 			double Gap[2];
 			for (int I = 0; I < 2; ++I) { const double A = I ? M->C->S.Front - M->C->S.WheelBase : M->C->S.Front; Gap[I] = R.Half - R.Left(Now.X + A * Cos - Hull.Wide / 2 * Sin, Now.Y + A * Sin + Hull.Wide / 2 * Cos, B->Way); }
-			if (std::max(Gap[0], Gap[1]) >= L.SideM) Book_("park_far", std::max(Gap[0], Gap[1]), L.SideM);
-			if (std::abs(Gap[0] - Gap[1]) >= L.Askew) Book_("park_askew", std::abs(Gap[0] - Gap[1]), L.Askew);
+			if (std::abs(Gap[0] - Gap[1]) >= L.Askew) Book_("park_askew", std::abs(Gap[0] - Gap[1]), L.Askew);      // one of its ends is then too far away as well: the same mistake
+			else if (std::max(Gap[0], Gap[1]) >= L.SideM) Book_("park_far", std::max(Gap[0], Gap[1]), L.SideM);
 		}
 	}
 
@@ -765,7 +771,7 @@ private:
 	{
 		const Car& C = *M->C;
 		const bool Foot = M->Brake > 0.02;
-		if (C.G != Now.Was && Resting() && !Foot && !M->Hand) Book_("shift");
+		if (C.G != Now.Was && Stood && !Foot && !M->Hand) Book_("shift");
 		if (M->D->Runs() && !Now.Ran && !Foot && !M->Hand) Book_("engine");
 		if (C.Ax > L.StartG * 9.81 && M->Throttle > 0.02 && Kmh < 15 && !Now.Jumped) { Now.Jumped = true; Book_("jump", C.Ax / 9.81, L.StartG); }
 		if (M->D->Rpm > L.Rev && (C.G == Gear::P || C.G == Gear::N || Resting())) { if (!Now.Reved) { Now.Reved = true; Book_("rev", M->D->Rpm, L.Rev); } }
@@ -773,7 +779,7 @@ private:
 		if (Helping) { Now.Braking = false; return; }
 		if (Foot && !Now.Braking) { Now.Braking = true; Now.Rough = false; Now.BrakeKmh = Kmh; Now.Presses = 0; Now.Pressed = false; Now.BrakePeak = 0; Now.BrakeOff = 0; }
 		if (!Now.Braking) return;
-		if (-C.Ax > L.BrakeG * 9.81 && !Now.Rough && !Now.In)
+		if (-C.Ax > L.BrakeG * 9.81 && !Now.Rough && !Now.In && T - std::max(Now.KerbT, Now.HitT) > 1)      // to save the car from a kerb it may be rough
 		{
 			Now.Rough = true;
 			Book_(Now.BrakeKmh >= L.SharpKmh ? "brake_sharp" : "brake_rough", -C.Ax / 9.81, L.BrakeG);

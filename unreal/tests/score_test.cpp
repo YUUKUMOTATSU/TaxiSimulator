@@ -10,6 +10,7 @@
 #include <thread>
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Examiner.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Lessons.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Record.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/School.h"
 using namespace sim;
 
@@ -49,7 +50,7 @@ static bool Load(std::string& Error)
 // One drive, as the game would run it.
 struct World
 {
-	Course Y = Yard_;
+	Course Y = Yard_; Record Tape;
 	Car C; Gauges G; Dash D; Examiner Ex;
 	bool Hand = false;
 	int Blinker = 0; double Turned = 0;
@@ -104,7 +105,7 @@ struct World
 		const double A = std::abs(C.Steer);
 		if (Blinker) { Turned = std::max(Turned, C.Steer * Blinker); if (!L.Sticky && Turned > 0.16 && A < 0.03) Blinker = 0; }
 		M.C = &C; M.G = &G; M.D = &D; M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = Hand; M.Alarm = L.Alarm; M.Blinker = Blinker; M.Look = O.Look; M.Nod = O.Nod;
-		Ex.Step(M, Dt);
+		Ex.Step(M, Dt); Tape.Step(M, Ex, Y.Clock);
 		Seconds += Dt;
 		for (const int I : Ex.News)
 		{
@@ -116,24 +117,51 @@ struct World
 		if (Verbose && std::fmod(Seconds, 0.5) < Dt) { char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  (%.2f, %.2f) %.0f deg %.1f km/h  steer %.2f  thr %.2f brk %.2f  %s  look %s  lamp %d  off %.2f\n", Seconds, C.X, C.Y, C.Yaw * 57.3, C.Kmh(), C.Steer, In.Throttle, In.Brake, Ex.Place().c_str(), Eyes::Name(Ex.Sight.Now.At), Blinker, P.Eye.Off); Story += Q; }
 		return !O.Over && !Ex.Paper.Ended() && Seconds < 150;
 	}
-	void Run(double Dt) { while (Step(Dt)) {} for (int I = 0; I < 25 && !Ex.Paper.Ended(); ++I) Step(Dt); }
+	void Run(double Dt) { while (Step(Dt)) {} for (double Q = 0; Q < 0.5 && !Ex.Paper.Ended(); Q += Dt) Step(Dt); }
 	static inline bool Verbose = false;
 };
 
 static std::string Join(std::vector<std::string> V) { std::sort(V.begin(), V.end()); std::string S; for (const std::string& Q : V) S += (S.empty() ? "" : " ") + Q; return S.empty() ? "nothing" : S; }
 
-struct Result { bool Ok = false; std::string Got, Story; int Score = 0; double Seconds = 0; };
+struct Result { bool Ok = false; std::string Got, Story, Tape; int Score = 0; double Seconds = 0; };
 static Result Drive(const Lesson& L, double Dt)
 {
 	World W(L);
-	if (!W.Error.empty()) return {false, W.Error, "", 0, 0};
+	if (!W.Error.empty()) return {false, W.Error, "", "", 0, 0};
 	W.Run(Dt);
 	Result R;
 	std::vector<std::string> Got;
 	for (const Fault& F : W.Ex.Paper.List) Got.push_back(F.R->Key);
-	R.Got = Join(Got); R.Score = W.Ex.Paper.Score(); R.Story = W.Story; R.Seconds = W.Seconds;
+	R.Got = Join(Got); R.Score = W.Ex.Paper.Score(); R.Story = W.Story; R.Tape = W.Tape.Text(W.Ex, L.Id); R.Seconds = W.Seconds;
 	R.Ok = R.Got == Join(L.Want) && (R.Score == L.Score || L.Ends) && (W.Ex.Paper.Ended() != nullptr) == L.Ends && W.Seconds < 149 && W.Ex.Paper.Missing().empty();
 	return R;
+}
+
+static void Papers(const Rules& Book)
+{
+	const auto Of = [&](std::initializer_list<const char*> Keys) { Sheet S; S.Book = &Book; for (const char* K : Keys) S.Add(K, {}); return S; };
+	CHECK(Of({"roll_small", "change_signal_none", "change_signal_none", "pole"}).Score() == 75, "the example of the plan: 100 - 10 - 5 x 2 - 5 = 75");
+	CHECK(Of({"roll_small", "change_signal_none", "pole"}).Score() == 85, "and 85 when the signal was forgotten only once");
+	CHECK(Of({"change_signal_none", "turn_signal_none"}).Score() == 100, "signals for lanes and for turns are counted apart");
+	CHECK(Of({"change_signal_none", "change_signal_late"}).Score() == 90, "but every way to get one of them wrong together");
+	CHECK(Of({"go_signal_none"}).Score() == 95, "the signal for starting costs its points the first time");
+	CHECK(Of({"look_go", "look_change", "look_left"}).Passed() && !Of({"look_go", "look_change", "look_left", "pole"}).Passed(), "70 points pass, 65 do not");
+	CHECK(!Of({"red"}).Passed() && Of({"red"}).Score() == 100 && Of({"hint_middle", "hint_middle"}).Score() == 100, "a red light ends it whatever the points; advice costs nothing");
+	Sheet S = Of({"kerb_touch"}); const bool Up = S.Raise(0, "kerb_up"), Down = S.Raise(0, "kerb_touch"), Far = S.Raise(0, "kerb_far"); CHECK(Up && !Down && Far && S.List.size() == 1 && S.Ended(), "one event only ever gets worse and stays one line");
+	CHECK(Of({"seat"}).List.empty() && !Of({"nonsense"}).Missing().empty(), "what cannot be judged yet and what is not in the table is refused");
+	CHECK(Sheet::Fill("离标杆 {v.2} 米，标准 {l.1} 米以内 {", 0.424, 0.3) == "离标杆 0.42 米，标准 0.3 米以内 {", "numbers in the texts");
+	Rules R; std::string E; CHECK(R.Read("key,points,kind,group,short,zh,says\r\na,5,plain,g,s,\"x, \"\"y\"\"\",z\r\n", E) && R.All.size() == 1 && R.All[0].Zh == "x, \"y\"" && R.All[0].Says == "z", "a table saved by a spreadsheet is read");
+	CHECK(!R.Read("key,points,kind,group,short,zh,says\na,5,plan,g,s,x,z\n", E) && E.find("line 2") != std::string::npos, "and a wrong line is named:%s", E.c_str());
+	int Whole = 0; for (const Rule& Q : Book.All) Whole += !Q.Zh.empty() && !Q.Group.empty() && (Q.Is == Rule::Kind::Plain || Q.Is == Rule::Kind::Special ? Q.Points > 0 && Q.Points % 5 == 0 : true); CHECK(Whole == (int)Book.All.size(), "all %d rules have a name, an item of the standard and points", Whole);
+}
+
+static void Sights(const Examiner& Ex)
+{
+	Eyes E = Ex.Sight; E.Reset(0);
+	double T = 0; const auto Look = [&](See S, double Seconds) { double Y, P; Pupil::Direction(S, Y, P); for (double Q = 0; Q < Seconds - 1e-9; Q += 0.02) E.Step(Y, P, T += 0.02); };
+	bool All = true; for (int I = 0; I < 10; ++I) { double Y, P; Pupil::Direction((See)I, Y, P); All &= E.Find(Y, P) == (See)I; } CHECK(All, "every mirror, window and dial has its own direction");
+	Look(See::Ahead, 1); Look(See::BackRight, 0.2); Look(See::Ahead, 1); CHECK(!E.Seen(Eyes::Bit(See::BackRight), 0), "a glance of 0.2 s does not count");
+	Look(See::BackRight, 0.4); const double Till = T; Look(See::Ahead, 2); CHECK(E.Seen(Eyes::Bit(See::BackRight), T - 3) && !E.Seen(Eyes::Bit(See::BackRight), T - 1.5) && E.Last(Eyes::Bits(See::BackRight, See::Room), T) == See::BackRight, "0.4 s does, for as long as it is fresh (it ended at %.1f s)", Till);
 }
 
 int main(int N, char** V)
@@ -147,6 +175,7 @@ int main(int N, char** V)
 	if (!Read || !Open) return 1;
 	const Lessons All(Yard_, Ex.Book);
 	const std::string Only = N > 1 ? V[1] : "";
+	if (Only.empty()) { Papers(Ex.Book); Sights(Ex); }
 	World::Verbose = N > 2;
 
 	std::vector<double> Rates = {1 / 50.};
@@ -165,8 +194,12 @@ int main(int N, char** V)
 		if (!J.R.Ok || N > 1) std::printf("%s", J.R.Story.c_str());
 		if (J.R.Ok) for (const std::string& K : J.L->Want) Shown.insert(K);
 	}
+	if (N > 3) { std::ofstream Out(V[3], std::ios::binary); if (!Jobs.empty()) Out << Jobs[0].R.Tape; }      // the record of the first of them
 	if (Only.empty())
 	{
+		const auto Lines = [](const std::string& S) { return (int)std::count(S.begin(), S.end(), '\n'); };
+		const Result* Pole = nullptr; for (const Job& J : Jobs) if (J.L->Id == "清单：终点离标杆 0.4 米" && !Pole) Pole = &J.R;
+		CHECK(Pole && std::abs(Lines(Pole->Tape) - Pole->Seconds * 10 - 12) < 12 && Pole->Tape.find("-5\t终点没有对准标杆\t离标杆 0.4") != std::string::npos && Pole->Tape.find("停止位置不適［前・後］") != std::string::npos, "the record holds ten lines a second and the mistake with its article (%d lines)", Pole ? Lines(Pole->Tape) : 0);
 		std::string Left;
 		for (const Rule& R : Ex.Book.All) if (R.Is != Rule::Kind::Later && !Shown.count(R.Key)) Left += " " + R.Key;
 		CHECK(Left.empty(), "every rule that is judged was broken once on purpose%s", Left.empty() ? "" : (", but not:" + Left).c_str());

@@ -103,15 +103,15 @@ private:
 		P.Wait(1.7);
 		if (M == "shift") P.Put(Do::Hand, 0).Put(Do::Foot, 0).Wait(0.3);
 		P.Put(Do::Shift, (int)Gear::D);
-		if (M == "shift") P.Put(Do::Foot, 0.25);
+		if (M == "shift") P.Wait(0.1).Put(Do::Foot, 0.25);
 		if (M != "go_signal_none") P.Blink(-1);
 		P.Wait(3);
 		if (M != "look_go") P.Look(See::BackRight).Wait(0.6);
 		if (M == "hint_go_order") P.Look(See::Room).Wait(0.6);
 		if (M != "hand") P.Put(Do::Hand, 0);
 		if (M == "jump") P.Put(Do::Raw, 1, 0, 0.5);
+		if (M == "hand") P.Put(Do::Raw, 1, 0, 4.5).Put(Do::Hand, 0);
 		P.Go();
-		if (M == "hand") P.X(38.9).Put(Do::Hand, 0);
 		if (M == "go_signal_early") P.X(45).Blink(0);
 		else if (M != "go_signal_none") P.X(M == "go_signal_kept" ? 69 : 57).Blink(0);
 		P.X(71).Stop();
@@ -149,13 +149,13 @@ private:
 		std::vector<Corner> Way = {{X, 80, 0}, {X, 10, 0}};
 		if (M == "weave_small") Way = {{X, 80, 0}, {X, 60, 60}, {X - 0.6, 48, 60}, {X, 36, 60}, {X, 10, 0}};
 		if (M == "weave_big") Way = {{X, 80, 0}, {X, 62, 60}, {X - 1.15, 48, 60}, {X, 34, 60}, {X, 10, 0}};
-		if (M == "sharp_wheel") Way = {{X, 80, 0}, {X, 48, 14}, {X - 1.6, 41, 14}, {X - 1.6, 10, 0}};
+		if (M == "sharp_wheel") Way = {{X, 80, 0}, {X, 46, 0}, {X - 1.2, 45, 0}, {X - 1.2, 10, 0}};
 		Plan P("", Way, M == "task_speed" ? 20 : M == "over_speed" ? 36 : 29);
 		P.L.Hard = M == "brake_once";
-		if (M == "sharp_wheel") P.L.Side = 9;
+		if (M == "sharp_wheel") { P.L.Side = 99; P.L.Sticky = true; }
 		P.Go();
 		if (M == "look_away") P.Y(60).Look(See::Left, 3.2);
-		if (M == "sharp_wheel") P.Y(70).Blink(-1).Y(63).Change(-1).Y(34).Blink(0);
+		if (M == "sharp_wheel") P.Y(70).Blink(-1).Y(63).Change(-1).Y(29).Blink(0);
 		if (M == "brake_sharp") P.Y(40).Put(Do::Raw, 0, 0.12, 0.3).Put(Do::Raw, 0, 0.75, 0.5);
 		P.Y(17).Stop();
 		return P.L;
@@ -169,8 +169,8 @@ private:
 		if (M == "cross_left_late") { X0 = 26.1; A = 92; B = 98; }
 		std::vector<Corner> Way = {{X0, 58, 0}, {X0, A, 25}, {X1, B, 25}, {X1, Out, 4.4}, {3, Out, 0}};
 		if (M == "cross_left_none") Way = {{X0, 58, 0}, {X0, Out, 4.4}, {3, Out, 0}};
-		if (M == "cross_left_swing") Way = {{X0, 58, 0}, {X0, A, 25}, {X1, B, 25}, {X1, 93, 8}, {X1 + 0.75, 99, 6}, {X1 + 0.75, Out, 4.2}, {3, Out, 0}};
-		if (M == "left_wide") Way = {{X0, 58, 0}, {X0, A, 25}, {X1, B, 25}, {X1, 108.4, 5.6}, {3, 108.4, 0}};
+		if (M == "cross_left_swing") Way = {{X0, 58, 0}, {X0, A, 25}, {X1, B, 25}, {X1, 93, 8}, {X1 + 0.55, 99, 6}, {X1 + 0.55, Out, 4.2}, {3, Out, 0}};
+		if (M == "left_wide") Way = {{X0, 58, 0}, {X0, A, 25}, {X1, B, 25}, {X1, 108.95, 5.6}, {3, 108.95, 0}};
 		Plan P("", Way);
 		P.L.Sticky = M == "turn_signal_kept";
 		P.Go();
@@ -185,7 +185,7 @@ private:
 		else P.Wait(1.3).Look(See::BackLeft);
 		P.Go();
 		if (M == "turn_signal_early") P.Y(106.1).Blink(0);
-		if (M == "turn_signal_kept") P.X(8.5).Blink(0);
+		if (M == "turn_signal_kept") { P.L.Caps = {{P.X(21).S, 999, 8}}; P.X(8.5).Blink(0); }
 		P.X(M == "turn_signal_kept" ? 7 : 13).Stop();
 		return P.L;
 	}
@@ -207,19 +207,20 @@ private:
 		if (M == "cross_right_late") { A = 31; B = 36; }
 		std::vector<Corner> Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, Out, R}, {60, Out, 0}};
 		if (M == "cross_right_none") Way = {{X0, 9.5, 0}, {X0, Out, R}, {60, Out, 0}};
-		if (M == "cross_right_swing") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 34, 8}, {X1 - 0.75, 40.5, 8}, {X1 - 0.75, Out, R}, {60, Out, 0}};
-		if (M == "right_early") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 45, 6}, {30.2, 49.9, 6}, {60, 49.9, 0}};
+		if (M == "cross_right_swing") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 34, 8}, {X1 - 0.5, 40.5, 8}, {X1 - 0.5, 50.4, 6.2}, {60, 50.4, 0}};
+		if (M == "right_early") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 41.5, 6}, {32.5, 49.9, 6}, {60, 49.9, 0}};
 		if (M == "right_outside") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 51.4, 3.7}, {60, 51.4, 0}};
 		Plan P("", Way);
 		P.L.Clock = M == "amber" ? 10.2 : M == "stuck" || M == "dawdle" ? 30 : 23;
 		P.Go().Y(15.5).Blink(-1).Y(34).Look(See::RightMirror);
-		if (M == "creep") P.Y(37.9).Stop().Wait(1).Put(Do::Raw, 0, 0.02, 1.5).Put(Do::Raw, 0, 0.4, 0.6).Put(Do::Foot, 0.3).Put(Do::Green, 1).Go();
+		if (M == "creep") P.Y(37.9).Stop().Wait(1).Put(Do::Raw, 0, 0.02, 1.5).Put(Do::Raw, 0, 0.4, 0.6).Put(Do::Hold).Put(Do::Foot, 0.3).Put(Do::Green, 1).Go();
 		else if (M == "brake_wait") P.Y(38.7).Stop().Put(Do::Shift, (int)Gear::N).Put(Do::Foot, 0).Wait(2.5).Put(Do::Foot, 0.3).Wait(0.5).Put(Do::Shift, (int)Gear::D).Put(Do::Green, 1).Go();
 		else if (M == "stuck") return P.Y(38.7).Stop().Put(Do::Green, 1).Wait(19.5), P.L;
 		else if (M != "red" && M != "amber") { P.Y(38.7).Stop().Put(Do::Green, 1); if (M == "dawdle") P.Wait(6.5); P.Go(); }
 		if (M != "hint_right_look") P.Look(See::Right).Look(See::BackRight);
 		else { for (Act& Q : P.L.Acts) if (Q.What == Do::Look) Q.A = (int)See::Room; }
 		if (M == "on_zebra") P.X(35.8).Stop().Wait(2).Go();
+		if (M == "right_early") { P.L.Sticky = true; P.X(39).Blink(0); }
 		P.X(42).Stop();
 		return P.L;
 	}
@@ -264,7 +265,7 @@ private:
 			P.Put(Do::Back, M == "look_backing" ? 1.8 : 0.6).Go();
 		}
 		if (M == "cannot_pass") { P.L.Want = {"switch_back", "switch_back", "cannot_pass"}; return P.L; }
-		P.X(14).Both().Blink(-1).Y(92).Stop();
+		P.X(13).Both().X(8.6).Blink(-1).Y(92).Stop();
 		return P.L;
 	}
 
@@ -306,9 +307,9 @@ private:
 	Lesson Goal(const std::string& M) const
 	{
 		const double Y = M == "park_far" ? 113.2 : 113.42;
-		std::vector<Corner> Way = {{2.25, 86, 0}, {2.25, Y, 11}, {60, Y, 0}};
+		std::vector<Corner> Way = {{2.25, 86, 0}, {2.25, 112.7, 9.5}, {12.5, 112.7, 12}, {17.5, Y, 12}, {60, Y, 0}};
 		if (M == "park_askew") Way = {{2.25, 86, 0}, {2.25, 113.0, 11}, {17.2, 113.0, 5}, {60, 121.5, 0}};
-		Plan P("", Way);
+		Plan P("", Way, 9.5);
 		P.Go().Y(96).Blink(1).Look(M == "look_mirror" ? See::LeftMirror : See::Room);
 		P.X(M == "pole" ? 21.6 : M == "pole_near" ? 21.8 : 21.97).Stop().Wait(0.5);
 		if (M != "park_hand") P.Put(Do::Hand, 1);
@@ -323,7 +324,7 @@ private:
 
 	Lesson Bend(const std::string& M) const
 	{
-		Plan P("", {{77.75, 46, 0}, {77.75, 2, 13}, {15, 2, 0}}, M == "bend_small" ? 24 : M == "bend_big" ? 28 : 15);
+		Plan P("", {{77.75, 46, 0}, {77.75, 2, 13}, {15, 2, 0}}, M == "bend_small" ? 22.2 : M == "bend_big" ? 28 : 15);
 		if (M == "bend_small" || M == "bend_big") P.L.Side = 9;
 		P.Go();
 		if (M == "bend_brake") P.X(72).Put(Do::Raw, 0, 0.1, 0.5);
@@ -387,6 +388,12 @@ private:
 			Lesson L = LeftTurn("");
 			for (Act& A : L.Acts) if (A.What == Do::Stop) { A.At += 103.375 + 0.10 - 103.1; break; }
 			Add(L, "车头超过停止线 10 厘米才停", {"no_stop"}, 100, true);
+		}
+		{
+			Lesson L = Start("door");
+			for (size_t I = L.Acts.size(); I-- > 0;) { const Act& A = L.Acts[I]; if (A.What == Do::Belt || A.What == Do::Blink || (A.What == Do::Look && A.A != (int)See::Room)) L.Acts.erase(L.Acts.begin() + (long)I); }
+			L.Exam = true;
+			Add(L, "扣到 70 分以下就中止", {"door", "belt", "mirrors", "look_go", "go_signal_none", "below_pass"}, 65, true);
 		}
 		{                                                                     // the wrong way round and back again: only the look that was forgotten counts
 			Plan P("", {{25.75, 58, 0}, {25.75, 76, 25}, {25.35, 85, 25}, {25.35, 106.9, 4.4}, {7.4, 106.9, 6}, {7.4, 51.1, 4.4}, {30, 51.1, 0}}, 18);

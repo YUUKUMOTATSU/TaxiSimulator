@@ -64,6 +64,7 @@ struct Pupil
 		const CarInput Wheel = Eye.Step(C);
 		const double S = Eye.At + Front;
 		const bool Rest = std::abs(C.U) < 0.01;
+		Slope = G.Slope;
 		CarInput& In = O.In;
 		In.Steer = Wheel.Steer;
 		bool Busy = false;
@@ -115,7 +116,7 @@ private:
 	std::deque<Gaze> Glances;
 	size_t Next = 0;
 	bool Held = true;                           // stands, the foot on the brake
-	double Foot = 0.25, Passed = 0, Hold = 0, From = 0, Pump = 0;
+	double Slope = 0, Foot = 0.25, Passed = 0, Hold = 0, From = 0, Pump = 0;
 	int Stage = 0, Tap = 0;                     // of the act; of slowing down: 1 a light touch, 2 off again, 3 properly
 
 	void Take(size_t I) { Now_.Way = L->Ways[I]; Now_.Kmh = L->Kmh; Eye = Pilot(&Now_); }
@@ -124,8 +125,8 @@ private:
 	void Drive(const Car& C, double S, CarInput& In, double Dt)
 	{
 		const double V = std::max(0.0, C.U), Reach = Clamp(0.9 + 0.55 * V, 1.3, 7);
-		double Want = L->Kmh / 3.6, Need = 0, Least = Want;
-		const auto Limit = [&](double Far, double Speed) { if (Far <= 0) Want = std::min(Want, Speed); if (V > Speed) { const double A = (V * V - Speed * Speed) / (2 * std::max(Far, 0.05)); if (A > Need) { Need = A; Least = Speed; } } Want = std::min(Want, std::sqrt(Speed * Speed + 2 * 1.3 * std::max(Far, 0.0))); };
+		double Want = L->Kmh / 3.6, Need = 0;
+		const auto Limit = [&](double Far, double Speed) { if (Far <= 0) Want = std::min(Want, Speed); if (V > Speed) { const double A = (V * V - Speed * Speed) / (2 * std::max(Far, 0.05)); Need = std::max(Need, A); } Want = std::min(Want, std::sqrt(Speed * Speed + 2 * 1.3 * std::max(Far, 0.0))); };
 		for (const Cap& Q : L->Caps) if (S < Q.To) Limit(Q.From - S, Q.Kmh / 3.6);
 		for (double D = 0; D < 4 + V * V / 2; D += 0.7)
 		{
@@ -140,13 +141,14 @@ private:
 		if (Tap == 2) { if ((Pump += Dt) > 0.4) { Tap = 3; Pump = 0; } return; }
 		if (Tap == 3)
 		{
-			if (Need > 0.4 || (Halt && Least == 0 && V > 0)) { In.Brake = Clamp((Need - 0.12) / 9.1 + (V < 1.7 ? 0.075 * (1.7 - V) / 1.7 : 0), 0.0, 0.42); Hold = 0; return; }
+			if (Need > (L->Hard ? 0.05 : 0.5)) { In.Brake = Clamp((Need - 0.12) / 9.1 + (V < 1.7 ? 0.075 * (1.7 - V) / 1.7 : 0), 0.0, 0.42); Hold = 0; return; }
 			Tap = 0;
 		}
 		const double E = Want - V;
 		Hold = Clamp(Hold + E * 0.2 * Dt, 0, 0.5);
 		In.Throttle = Clamp(E * 0.25 + Hold, 0, 0.8);
-		if (E < -0.4) { In.Throttle = 0; In.Brake = Clamp((-E - 0.3) * 0.5, 0, 0.3); }
+		const double Free = Slope < -0.02 ? 0.2 : 0.5;                        // downhill the car does not slow down by itself
+		if (E < -Free) { In.Throttle = 0; In.Brake = Clamp((-E - Free) * 0.6, 0, 0.3); }
 	}
 
 	// Back: into R and this far back the way it came. Roll: the foot off the brake on a slope.

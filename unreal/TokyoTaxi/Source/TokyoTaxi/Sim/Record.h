@@ -1,0 +1,54 @@
+#pragma once
+// One drive as text: ten lines a second of what the car and the driver did, and every mistake with what the standard calls it and where in the drive to look at it again. No engine types.
+#include <cstdio>
+#include <string>
+#include "Examiner.h"
+
+namespace sim
+{
+struct Record
+{
+	static constexpr double Around = 5;         // seconds to show before and after a mistake
+	std::string Lines;                          // the drive so far
+	double Next = 0;
+
+	void Clear() { Lines.clear(); Next = 0; }
+	void Step(const Moment& M, const Examiner& E, const Signals& Clock)
+	{
+		if (E.T < Next) return;
+		Next = E.T + 0.1 - 1e-6;
+		static const char* const Gears[] = {"P", "R", "N", "D"};
+		static const char* const Keys[] = {"off", "on", "run"};
+		const Car& C = *M.C;
+		Lines += Print("%.1f\t%.2f\t%.2f\t%.1f\t%.1f\t%.0f\t%.2f\t%.2f\t%s\t%d\t%d\t%s\t%.0f\t%.0f\t%s\t%d\t%d\t%d\t%.1f\n", E.T, C.X, C.Y, C.Yaw * 57.29577951308232, C.Kmh(), C.WheelTurn() * 57.29577951308232, M.Throttle, M.Brake, Gears[(int)C.G], M.Hand ? 1 : 0, M.Blinker,
+			Eyes::Name(E.Sight.Now.At), M.Look, M.Nod, Keys[(int)M.D->Key], M.D->Belt ? 1 : 0, M.D->Window ? 1 : 0, M.D->Door ? 1 : 0, Clock.T);
+	}
+	// The whole file. Title: which course, when.
+	std::string Text(const Examiner& E, const std::string& Title) const
+	{
+		const Sheet& S = E.Paper;
+		std::string O = "\xEF\xBB\xBF" + Title + "\n";
+		O += Print("得分\t%d\t合格线\t%d\t结果\t%s\n", S.Score(), S.Pass, S.Ended() ? "考试中止" : S.Passed() ? "合格" : "不合格");
+		O += "\n[扣分]\n时间\t分数\t项目\t说明\t条文\t地点\tx\ty\t方向\tkm/h\t数值\t标准\t回放从\t到\n";
+		for (size_t I = 0; I < S.List.size(); ++I) if (S.List[I].R->Is != Rule::Kind::Hint) O += Line(S, I);
+		O += "\n[提醒]\n";
+		for (size_t I = 0; I < S.List.size(); ++I) if (S.List[I].R->Is == Rule::Kind::Hint) O += Line(S, I);
+		return O + "\n[行驶]\n时间\tx\ty\t方向\tkm/h\t方向盘\t油门\t刹车\t挡位\t手刹\t转向灯\t视线\t左右角\t上下角\t电源\t安全带\t车窗\t车门\t信号\n" + Lines;
+	}
+	static std::string Points(const Sheet& S, size_t I)
+	{
+		const Rule& R = *S.List[I].R;
+		return R.Is == Rule::Kind::Stop ? "中止" : R.Is == Rule::Kind::Hint ? "提醒" : S.Held(I) ? "记 1 次，不扣" : "-" + std::to_string(R.Points);
+	}
+	// As the national standard writes it: 安全不確認[発進]
+	static std::string Article(const Rule& R) { return R.Is == Rule::Kind::Hint ? "" : R.Group + (R.Short.empty() ? "" : "［" + R.Short + "］"); }
+
+private:
+	static std::string Line(const Sheet& S, size_t I)
+	{
+		const Fault& F = S.List[I];
+		return Print("%.1f\t", F.At.T) + Points(S, I) + "\t" + F.R->Zh + "\t" + S.Says(I) + "\t" + Article(*F.R) + "\t" + F.At.Place + Print("\t%.2f\t%.2f\t%.1f\t%.1f\t%.3f\t%.3f\t%.1f\t%.1f\n", F.At.X, F.At.Y, F.At.Yaw * 57.29577951308232, F.At.Kmh, F.Value, F.Limit, std::max(0.0, F.At.T - Around), F.At.T + Around);
+	}
+	template <class... A> static std::string Print(const char* Format, A... Values) { char Q[400]; std::snprintf(Q, sizeof Q, Format, Values...); return Q; }
+};
+}
