@@ -232,7 +232,7 @@ private:
 		// narrow passage
 		const Passage* In = nullptr; int Backs = 0, Paid = 0; double Back = 0, Fore = 0, BackT0 = 0, BackS = 0; bool Counted = false, Recover = false, BackSeen = true;
 		// stop line
-		int Line = -1; double LineStop = -1, LineStopT = 0, EarlyBy = 0, GreenT = -1, AmberBy = 0, AmberT = -9, AmberKmh = 0, WaitS = 0; int Dawdle = -1; bool Whole = false, CanStop = false, Loose = false, Crept = false; Lamp Shone = Lamp::Red;
+		int Line = -1; double LineStop = -1, LineStopT = 0, EarlyBy = 0, GreenT = -1, AmberBy = 0, AmberT = -9, AmberKmh = 0, WaitS = 0; int Dawdle = -1; bool Whole = false, CanStop = false, Loose = false, Crept = false, Pulls = false; Lamp Shone = Lamp::Red;
 		double LastStopT = -1e9;                                              // when it stood before the last line it passed
 		// crossing
 		std::vector<Pass> Passing; std::vector<bool> WasIn;
@@ -395,7 +395,11 @@ private:
 			Now.Lever = Lever;
 			Now.For = Why::None;
 		}
-		else if (Now.For != Why::None) Kept(false);
+		else
+		{
+			if (Now.For != Why::None) Kept(false);
+			for (Pass& P : Now.Passing) if (P.Kept && P.KeptEnd == 0 && (Kmh < 0.5 || M->C->Steer * P.Kept > 0.06)) { P.KeptT += Now.Dt; P.KeptOdo += std::abs(Now.Moved); }      // the same in the next crossing
+		}
 	}
 	void Kept(bool Over)
 	{
@@ -600,7 +604,8 @@ private:
 		// waiting at the red lamp the car must not creep on
 		if (Signal && Now.LineStop >= 0 && Lit_ != Lamp::Green)
 		{
-			if (Rest || M->Throttle > 0.02) { Now.WaitS = Now.S; Now.Crept = false; }
+			if (Rest) Now.Pulls = false; else if (M->Throttle > 0.02) Now.Pulls = true;      // it moves up on purpose, until it stands again
+			if (Rest || Now.Pulls) { Now.WaitS = Now.S; Now.Crept = false; }
 			else if (!Now.Crept && Now.S - Now.WaitS > L.Creep) { Now.Crept = true; Book_("creep", Now.S - Now.WaitS, L.Creep); }
 		}
 	}

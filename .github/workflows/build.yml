@@ -77,3 +77,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: whole tests on every route, every mistake, wrong turns, taken up again
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -pthread unreal/tests/tour_test.cpp -o tour_test && ./tour_test
+      - name: a stop of three seconds anywhere on the routes
+        run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -pthread unreal/tests/pause_test.cpp -o pause_test && ./pause_test
