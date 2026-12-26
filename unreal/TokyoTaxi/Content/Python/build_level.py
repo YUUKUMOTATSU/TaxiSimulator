@@ -17,7 +17,7 @@ import unreal
 import ginza_materials
 
 NAME, MESH, TEMP, LEVEL = "Ginza", "/Game/Ginza/Meshes", "/Game/Ginza/_in", "/Game/Ginza/Ginza"      # set again by main() for other areas
-LEAVES = ("leaf", "palm", "hedge")
+LEAVES = ("leaf", "palm", "hedge", "grass_blade", "weed")
 EAL = unreal.EditorAssetLibrary
 
 

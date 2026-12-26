@@ -101,5 +101,6 @@ private:
 	UPROPERTY() TObjectPtr<class AVolumetricCloud> Clouds;
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Shape;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Meadow;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Marks;                       // of tyres, tar and oil on the ground
 	UPROPERTY() TObjectPtr<class UBoxComponent> Floor;
 };

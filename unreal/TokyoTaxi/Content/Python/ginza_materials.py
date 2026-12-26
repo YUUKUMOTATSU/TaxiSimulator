@@ -77,6 +77,13 @@ float k = saturate(q.F(P * 3.0, 3) * 1.2 + (Rnd - 0.5) * 0.3);
 return lerp(A, B, k) * lerp(1.0, 0.72, Wet);
 """, 3, ["A", "B", "P", "Rnd", "Wet"])
 
+# Marks on the ground: UV.x is how strong, UV.y runs across (0 and 1 the edges). Grain breaks them up; Soft is the share of the width in which they fade.
+STAIN = (NOISE + """
+float s = saturate(min(UV.y, 1.0 - UV.y) * 2.0 / max(Soft, 0.01));
+float g = lerp(1.0, smoothstep(0.28, 0.62, q.F(P * Grain, 4)), Rag);
+return saturate(UV.x * smoothstep(0.0, 1.0, s) * g * Alpha);
+""", 1, ["UV", "P", "Alpha", "Soft", "Grain", "Rag"])
+
 WIND = ("""
 float h = saturate((P.z - 2.0) * 0.25);
 float3 a = P * 1.7 + T * float3(1.1, 0.9, 0.7);
@@ -325,6 +332,14 @@ def leaf(name):
     return g.done()
 
 
+def stain(name):
+    """Something that has soaked into what lies under it: a decal made of flat pieces of mesh."""
+    g = Graph(name, material_domain=unreal.MaterialDomain.MD_DEFERRED_DECAL, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT)
+    g.out(g.color("Color"), MP.MP_BASE_COLOR)
+    g.out(g.code(STAIN, UV=(g.node(unreal.MaterialExpressionTextureCoordinate), ""), P=(g.position(), ""), Alpha=(g.scalar("Alpha", .5), ""), Soft=(g.scalar("Soft", 1), ""), Grain=(g.scalar("Grain", 3), ""), Rag=(g.scalar("Rag", .5), "")), MP.MP_OPACITY)
+    return g.done()
+
+
 def mirror(name):
     """Glass that shows a picture taken from behind it: the game sets View (a render target) and Gain (back to cd/m2)."""
     path = f"{ROOT}/RT_{name}"
@@ -388,7 +403,7 @@ def build(folder):
     if os.path.exists(os.path.join(tex, "means.json")):
         means = json.load(open(os.path.join(tex, "means.json")))
     weather_collection()
-    M = dict(solid=solid("M_Solid"), photo=solid("M_Photo", photo=True), coat=solid("M_Coat", coat=True), light=light("M_Light"), glass=glass("M_Glass"), leaf=leaf("M_Leaf"), rain=rain("M_Rain"), mirror=mirror("M_Mirror"))
+    M = dict(solid=solid("M_Solid"), photo=solid("M_Photo", photo=True), coat=solid("M_Coat", coat=True), light=light("M_Light"), glass=glass("M_Glass"), leaf=leaf("M_Leaf"), rain=rain("M_Rain"), mirror=mirror("M_Mirror"), stain=stain("M_Stain"))
     out = {}
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     for name, p in table.items():
@@ -426,6 +441,10 @@ def build(folder):
             col("Transmit", [c ** .5 for c in p["color"]]), num("Alpha", p["alpha"]), num("Rough", max(p["rough"], .015)), num("Milk", .55 if p["rough"] > .2 else .02 + p["alpha"] * .05)
             col("Color", p["color"] if name.startswith(("amber", "tail")) else [c * .08 for c in p["color"]])
             num("Drops", 1 if name.startswith("car_glass") else 0)
+        elif kind == "stain":
+            col("Color", p["color"])
+            for k in ("alpha", "soft", "grain", "rag"):
+                num(k.capitalize(), p[k])
         elif kind == "leaf":
             col("Color", p["color"]), col("Color2", p["color2"]), num("Rough", p["rough"])
         MEL.update_material_instance(mi)

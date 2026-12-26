@@ -16,13 +16,13 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "ExamGround.h"
 #include "ExamOthers.h"
 #include "GameFramework/PlayerController.h"
 #include "GinzaUnits.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "StaticMeshAttributes.h"
 #include "TaxiPawn.h"
 
 namespace
@@ -31,69 +31,12 @@ void Tune(const TCHAR* Name, int32 Value) { if (IConsoleVariable* V = IConsoleMa
 
 using sim::Outline;
 using sim::Point;
+using Ground::FBuilder;
+using Ground::Inset;
 constexpr double Thin = 0.006;                                              // paint above the asphalt
 constexpr double Far = 3000;                                                // where the meadow ends, lost in the haze
 
 FString Say(const std::string& S) { return UTF8_TO_TCHAR(S.c_str()); }
-
-// Outline moved inwards by D (counter-clockwise outlines).
-Outline Inset(const Outline& P, double D)
-{
-	Outline O;
-	const size_t N = P.size();
-	for (size_t I = 0; I < N; ++I)
-	{
-		const Point &A = P[(I + N - 1) % N], &B = P[I], &C = P[(I + 1) % N];
-		const double La = std::hypot(B.first - A.first, B.second - A.second), Lb = std::hypot(C.first - B.first, C.second - B.second);
-		const double Nx = -(B.second - A.second) / La, Ny = (B.first - A.first) / La, Mx = -(C.second - B.second) / Lb, My = (C.first - B.first) / Lb;
-		const double K = D / FMath::Max(0.2, 1 + Nx * Mx + Ny * My);
-		O.push_back({B.first + (Nx + Mx) * K, B.second + (Ny + My) * K});
-	}
-	return O;
-}
-
-/** Polygons in the slice frame (counter-clockwise seen from outside), one mesh section per material. */
-struct FBuilder
-{
-	FMeshDescription D;
-	FStaticMeshAttributes Attr;
-	TMap<FName, FPolygonGroupID> Groups;
-	FBuilder() : Attr(D) { Attr.Register(); }
-
-	void Face(const TCHAR* Material, const TArray<FVector>& P, bool bWall)
-	{
-		FPolygonGroupID* G = Groups.Find(Material);
-		if (!G)
-		{
-			G = &Groups.Add(Material, D.CreatePolygonGroup());
-			Attr.GetPolygonGroupMaterialSlotNames()[*G] = Material;
-		}
-		FVector Up = FVector::ZeroVector;                                    // Newell: also right for outlines with dents
-		for (int32 I = 0, J = P.Num() - 1; I < P.Num(); J = I++) Up += FVector((P[J].Y - P[I].Y) * (P[J].Z + P[I].Z), (P[J].Z - P[I].Z) * (P[J].X + P[I].X), (P[J].X - P[I].X) * (P[J].Y + P[I].Y));
-		Up.Normalize();
-		const FVector Along = bWall ? (P[1] - P[0]).GetSafeNormal() : FVector(1, 0, 0);
-		TArray<FVertexInstanceID> Loop;
-		for (const FVector& Q : P)
-		{
-			const FVertexID V = D.CreateVertex();
-			Attr.GetVertexPositions()[V] = FVector3f(Ginza::Pos(Q.X, Q.Y, Q.Z));
-			const FVertexInstanceID W = D.CreateVertexInstance(V);
-			Attr.GetVertexInstanceNormals()[W] = FVector3f(Up.X, -Up.Y, Up.Z);
-			Attr.GetVertexInstanceTangents()[W] = FVector3f(Along.X, -Along.Y, Along.Z);
-			Attr.GetVertexInstanceBinormalSigns()[W] = 1.f;
-			Attr.GetVertexInstanceColors()[W] = FVector4f(1, 1, 1, 1);
-			Attr.GetVertexInstanceUVs().Set(W, 0, bWall ? FVector2f(FVector::DotProduct(Q, Along), -Q.Z) : FVector2f(Q.X, -Q.Y));
-			Loop.Add(W);
-		}
-		D.CreatePolygon(*G, Loop);
-	}
-	void Flat(const TCHAR* Material, const Outline& P, double Z) { TArray<FVector> Q; for (const Point& V : P) Q.Add(FVector(V.first, V.second, Z)); Face(Material, Q, false); }
-	void Strip(const TCHAR* Material, double X0, double Y0, double X1, double Y1, double Width, double Z)
-	{
-		const double L = FMath::Max(std::hypot(X1 - X0, Y1 - Y0), 1e-6), Nx = -(Y1 - Y0) / L * Width / 2, Ny = (X1 - X0) / L * Width / 2;
-		Flat(Material, {{X0 - Nx, Y0 - Ny}, {X1 - Nx, Y1 - Ny}, {X1 + Nx, Y1 + Ny}, {X0 + Nx, Y0 + Ny}}, Z);
-	}
-};
 }
 
 AExamYard::AExamYard()
@@ -108,6 +51,11 @@ AExamYard::AExamYard()
 	Meadow->SetMobility(EComponentMobility::Movable);
 	Meadow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Meadow->SetCastShadow(false);
+	Marks = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Marks"));
+	Marks->SetupAttachment(Shape);
+	Marks->SetMobility(EComponentMobility::Movable);
+	Marks->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Marks->SetCastShadow(false);
 	Floor = CreateDefaultSubobject<UBoxComponent>(TEXT("Floor"));
 	Floor->SetupAttachment(Shape);
 	Floor->SetMobility(EComponentMobility::Movable);
@@ -159,7 +107,7 @@ bool AExamYard::Open(const FString& Name)
 
 void AExamYard::Build()
 {
-	FBuilder B, Field;                                                        // Field: the meadow, kilometres wide; it casts no shadow, or the shadow maps would have to cover all of it
+	FBuilder B, Stains, Field;                                                // Field: the meadow, kilometres wide; it casts no shadow, or the shadow maps would have to cover all of it
 	if (Sim.Outer)
 	{
 		// the ground around the course lies as high as its kerb: seen from the middle every piece of the edge has its own strip of meadow behind it
@@ -171,12 +119,11 @@ void AExamYard::Build()
 		B.Flat(TEXT("asphalt"), I.Pts, 0);
 		for (size_t K = 0, J = I.Pts.size() - 1; K < I.Pts.size(); J = K++)
 		{
-			const Point &P = I.Pts[J], &Q = I.Pts[K], &R = Out[K], &S = Out[J];
+			const Point &R = Out[K], &S = Out[J];
 			const FVector Up(0, 0, I.High);
-			B.Face(TEXT("kerb"), {FVector(Q.first, Q.second, 0), FVector(P.first, P.second, 0), FVector(P.first, P.second, I.High), FVector(Q.first, Q.second, I.High)}, true);
-			B.Face(TEXT("kerb"), {FVector(Q.first, Q.second, I.High), FVector(P.first, P.second, I.High), FVector(S.first, S.second, I.High), FVector(R.first, R.second, I.High)}, false);
 			Field.Face(TEXT("lawn"), {FVector(R.first, R.second, I.High), FVector(S.first, S.second, I.High), Away(S) + Up, Away(R) + Up}, false);
 		}
+		Ground::Kerb(B, Stains, I, [](size_t) { return 0.0; });
 	}
 	else
 	{
@@ -192,14 +139,9 @@ void AExamYard::Build()
 		for (const Point& P : I.Pts) { Mx += P.first / I.Pts.size(); My += P.second / I.Pts.size(); }
 		const Outline In = Inset(I.Pts, 0.15);
 		TArray<FVector> Top;
-		for (size_t K = 0, J = I.Pts.size() - 1; K < I.Pts.size(); J = K++)
-		{
-			const Point &P = I.Pts[J], &Q = I.Pts[K];
-			const double Zp = Base(P.first, P.second, Mx, My), Zq = Base(Q.first, Q.second, Mx, My);
-			B.Face(TEXT("kerb"), {FVector(P.first, P.second, 0), FVector(Q.first, Q.second, 0), FVector(Q.first, Q.second, Zq + I.High), FVector(P.first, P.second, Zp + I.High)}, true);
-			B.Face(TEXT("kerb"), {FVector(P.first, P.second, Zp + I.High), FVector(Q.first, Q.second, Zq + I.High), FVector(In[K].first, In[K].second, Zq + I.High), FVector(In[J].first, In[J].second, Zp + I.High)}, false);
-			Top.Add(FVector(In[K].first, In[K].second, Zq + I.High));
-		}
+		const auto Foot = [&](size_t K) { return Base(I.Pts[K].first, I.Pts[K].second, Mx, My); };
+		for (size_t K = 0; K < I.Pts.size(); ++K) Top.Add(FVector(In[K].first, In[K].second, Foot(K) + I.High));
+		Ground::Kerb(B, Stains, I, Foot);
 		B.Face(*Say(I.Top), Top, false);
 	}
 	for (const sim::Ramp& R : Sim.Ramps)
@@ -260,7 +202,9 @@ void AExamYard::Build()
 		Mesh->BuildFromMeshDescriptions({&From.D}, Params);
 		In->SetStaticMesh(Mesh);
 	};
+	Ground::Wear(Stains, Sim);
 	Show(B, Shape);
+	Show(Stains, Marks);
 	Show(Field, Meadow);
 }
 
@@ -296,6 +240,23 @@ void AExamYard::Furnish()
 			Known = &Kinds.Add(Name, C);
 		}
 		if (*Known) (*Known)->AddInstance(FTransform(Ginza::Yaw(P.Yaw) + FRotator(FMath::RadiansToDegrees(P.Pitch), 0, 0), Ginza::Pos(P.X, P.Y, P.Z)));
+	}
+	TArray<FTransform> Tufts, Weeds;
+	Ground::Grass(Sim, Tufts, Weeds);
+	for (const bool bWeed : {false, true})
+	{
+		UStaticMesh* M = Ginza::LoadMesh(this, bWeed ? TEXT("School/weed") : TEXT("School/grass_tuft"));
+		if (!M) { ++MissingMeshes; continue; }
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(M);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetupAttachment(Shape);
+		C->SetCastShadow(false);
+		C->SetCullDistances(2200, 3200);
+		C->RegisterComponent();
+		C->AddInstances(bWeed ? Weeds : Tufts, false);
+		Things.Add(C);
 	}
 	for (const sim::Prop& P : Sim.Props)
 	{
@@ -383,7 +344,13 @@ void AExamYard::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (!bHeld) { Sim.Clock.Step(Dt); Rail.Step(Dt, bNear); }
-	if (Fresh > 0 && (Fresh -= Dt) <= 0) Tune(TEXT("r.Lumen.RadianceCache.ForceFullUpdate"), 0);
+	if (Fresh > 0)
+	{
+		const double Was = Fresh;
+		Fresh -= FMath::Min(Dt, 0.05f);                                      // a long frame, as when the game has just begun, is one frame all the same
+		if (Was > 3.5 && Fresh <= 3.5) Tune(TEXT("r.LumenScene.SurfaceCache.Reset"), 1);      // the sky's light comes some frames after the sun's
+		if (Fresh <= 0) Tune(TEXT("r.Lumen.RadianceCache.ForceFullUpdate"), 0);
+	}
 	Others->bHeld = bHeld;
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	const ATaxiPawn* Me = PC ? Cast<ATaxiPawn>(PC->GetPawn()) : nullptr;

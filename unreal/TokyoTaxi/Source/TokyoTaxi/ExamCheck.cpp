@@ -892,7 +892,7 @@ void AExamCheck::Tick(float Dt)
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	AExamPawn* Me = PC ? Cast<AExamPawn>(PC->GetPawn()) : nullptr;
 	if (!Me || !Me->GetYard()) return;
-	Clock += Dt;
+	Clock += FMath::Min(Dt, 0.1f);                                           // the long frames at the start are no time to look
 	Step = Dt;
 	++Frames;
 	if (Now >= Scenes.Num()) { if (Clock > 1.5) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); return; }

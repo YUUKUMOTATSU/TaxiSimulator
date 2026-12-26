@@ -327,7 +327,7 @@ private:
 		}
 	}
 
-	// "path" with corner radii, "width", "dash": [stroke, gap], "repeat": [dx, dy, times].
+	// "path" with corner radii, "width", "dash": [stroke, gap], "repeat": [dx, dy, times], "lift" as of an area.
 	void Line(const Json& O)
 	{
 		const double W = O["width"].Num(0.15) / 2, On = O["dash"].At(0).Num(), Off = O["dash"].At(1).Num();
@@ -355,7 +355,7 @@ private:
 				double Na[2], Nb[2];
 				Side(I - 1, Na[0], Na[1]); Side(I, Nb[0], Nb[1]);
 				const auto At = [&](double T, double D) { return Point{A.first + (B.first - A.first) * T + (Na[0] + (Nb[0] - Na[0]) * T) * D, A.second + (B.second - A.second) * T + (Na[1] + (Nb[1] - Na[1]) * T) * D}; };
-				const auto Stroke = [&](double T0, double T1) { if ((T1 - T0) * L > 1e-3) Paints.push_back({O["color"].Text("white"), {At(T0, -W), At(T1, -W), At(T1, W), At(T0, W)}, 1}); };
+				const auto Stroke = [&](double T0, double T1) { if ((T1 - T0) * L > 1e-3) Paints.push_back({O["color"].Text("white"), {At(T0, -W), At(T1, -W), At(T1, W), At(T0, W)}, 1, O["lift"].Num()}); };
 				if (On <= 0) Stroke(0, 1);
 				else for (double Q = std::floor(S / (On + Off)) * (On + Off); Q < S + L; Q += On + Off) Stroke(Clamp((Q - S) / L, 0, 1), Clamp((Q + On - S) / L, 0, 1));
 				S += L;
@@ -381,11 +381,13 @@ private:
 				Stands(M.Text(), O["id"].Text(), X, Y, Yaw, Z, Sizes);
 			}
 	}
-	// The same thing again and again along a path, "step" apart, each turned along it; with "tilt" also up and down with the ground.
+	// The same thing again and again along a path, "step" apart, each turned along it; with "tilt" also up and down with the ground. "mix": several kinds that take turns.
 	void Row(const Json& O, const Json& Sizes)
 	{
 		const Outline P = Bent(Corners(O["path"]));
 		const double Step = std::max(O["step"].Num(2), 0.1), Turn = Rad(O["turn"].Num());
+		const std::vector<Json>& Mix = O["mix"].A;
+		size_t Count = 0;
 		double Next = O["first"].Num(Step / 2), S = 0;
 		for (size_t I = 1; I < P.size(); ++I)
 		{
@@ -394,8 +396,9 @@ private:
 			{
 				const double T = (Next - S) / L, X = P[I - 1].first + Dx * T, Y = P[I - 1].second + Dy * T, Yaw = std::atan2(Dy, Dx) + Turn, Z = O["z"].Num(Stand(X, Y));
 				const double Cx = Dx / L * Step / 2 * 0.98, Cy = Dy / L * Step / 2 * 0.98;
-				Props.push_back({O["mesh"].Text(), X, Y, Z, Yaw, O["tilt"].Num() ? std::atan2(Stand(X + Cx, Y + Cy) - Stand(X - Cx, Y - Cy), Step * 0.98) : 0});
-				Stands(O["mesh"].Text(), O["id"].Text(), X, Y, Yaw, Z, Sizes);
+				const std::string Mesh = Mix.empty() ? O["mesh"].Text() : Mix[Count++ % Mix.size()].Text();
+				Props.push_back({Mesh, X, Y, Z, Yaw, O["tilt"].Num() ? std::atan2(Stand(X + Cx, Y + Cy) - Stand(X - Cx, Y - Cy), Step * 0.98) : 0});
+				Stands(Mesh, O["id"].Text(), X, Y, Yaw, Z, Sizes);
 			}
 			S += L;
 		}

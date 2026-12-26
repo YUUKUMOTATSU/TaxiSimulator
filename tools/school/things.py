@@ -1,12 +1,12 @@
-"""What stands about on the driving school's course: signs, signals, the level crossing, obstacles, fence, hedges, trees, buildings.
+"""What stands about on the driving school's course: signs, signals, the level crossing, obstacles, fence, hedges, trees, grass; buildings are in town.py.
 
 Where they stand is written in Content/Exam/course.json. Axes: metres, z up, the ground at 0. What faces somebody (signs, signals) looks towards -y, and
 a word on the road is read driving towards +y: turned by the driver's direction minus 90 degrees it is right for them. Cars, hedges, fences run along x.
 """
 import math
 import os
-import random
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import shapely
@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path += [os.path.join(HERE, "..", "ginza"), os.path.join(HERE, "..", "mihama")]
 import people                                                            # noqa: E402
 import street                                                            # noqa: E402
+import town                                                              # noqa: E402
 from bodywork import without                                             # noqa: E402
 from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, WIPERS, pane_at, plates, stamp      # noqa: E402
 from facade import HEAVY, LATIN_SANS, SANS, Part, letters                # noqa: E402
@@ -293,6 +294,26 @@ def hedge():
     return P.done()
 
 
+def blades(name, n, R, low, high, wide, lean, mat):
+    """Loose blades of grass around the origin, each of three pieces that bend outwards."""
+    rng = street.rng_of("blades", name)
+    P = Part(name)
+    a, r = rng.uniform(0, 2 * np.pi, n), R * np.sqrt(rng.random(n))
+    foot = np.c_[r * np.cos(a), r * np.sin(a), np.full(n, -.012)]
+    d = a + rng.normal(0, 1.1, n)
+    out, side = np.c_[np.cos(d), np.sin(d), np.zeros(n)], np.c_[-np.sin(d), np.cos(d), np.zeros(n)]
+    h, w, b = rng.uniform(low, high, n)[:, None], rng.uniform(.7, 1.3, n)[:, None] * wide / 2, rng.uniform(.1, 1, n)[:, None] * lean
+    up = np.array([0, 0, 1.0])
+    p = [foot + out * h * b * t ** 2 + up * h * t * (1 - .25 * b * t) for t in (0, .45, .8, 1)]
+    s = [w, w * .9, w * .55, w * .06]
+    v = np.stack([q for c, k in zip(p, s) for q in (c - side * k, c + side * k)], 1)
+    f = np.array([[0, 1, 3], [0, 3, 2], [2, 3, 5], [2, 5, 4], [4, 5, 7], [4, 7, 6]])
+    nrm = up * .8 + np.cross(side, up) * -.25 + rng.normal(0, .12, (n, 3))      # lit like the lawn that they stand on
+    nrm /= np.linalg.norm(nrm, axis=1)[:, None]
+    P.m.add(v.reshape(-1, 3), np.repeat(nrm, 8, 0), (f[None] + (np.arange(n) * 8)[:, None, None]).reshape(-1, 3), mat)
+    return P.done()
+
+
 def fence():
     """4 m of green mesh fence along x."""
     P = Part("fence")
@@ -316,117 +337,13 @@ def rail(name="hill_rail"):
     return P.done()
 
 
-LIT = random.Random(5)                                                   # who is at home in the evening
-
-
-def windows(P, f, s0, s1, z0, z1, n, w, sill, head, wall, d=0.0):
-    """A plain front: a wall with n panes, their frames, and a dark room behind the glass that is only painted."""
-    step = (s1 - s0) / n
-    P.b(f, s0, s1, d - .3, d, z0, z0 + sill, wall, .01)
-    P.b(f, s0, s1, d - .3, d, z0 + head, z1, wall, .01)
-    for i in range(n + 1):
-        a, b = (s0 if i == 0 else s0 + i * step - (step - w) / 2), (s1 if i == n else s0 + i * step + (step - w) / 2)
-        P.b(f, a, b, d - .3, d, z0 + sill, z0 + head, wall, .01)
-    for i in range(n):
-        a, b = s0 + i * step + (step - w) / 2, s0 + (i + 1) * step - (step - w) / 2
-        P.b(f, a, b, d - .2, d - .16, z0 + sill, z0 + head, "pane_lit" if LIT.random() < .3 else "pane_dark", .001)
-        for q in (a, (a + b) / 2 - .03, b - .06):
-            P.b(f, q, q + .06, d - .17, d - .12, z0 + sill, z0 + head, "alu", .004)
-        for q in (sill, head - .06):
-            P.b(f, a, b, d - .17, d - .11, z0 + q, z0 + q + .06, "alu", .004)
-
-
-def box_house(P, L, W, z1, wall, trim="concrete", parapet=.6):
-    """The flat roof and the parapet of a building L along x and W along y."""
-    P.b(X, -L / 2 + .2, L / 2 - .2, -W / 2 + .2, W / 2 - .2, z1 - .2, z1, trim, .01)
-    for a, b, c, d in ((-L / 2, L / 2, -W / 2, -W / 2 + .2), (-L / 2, L / 2, W / 2 - .2, W / 2), (-L / 2, -L / 2 + .2, -W / 2, W / 2), (L / 2 - .2, L / 2, -W / 2, W / 2)):
-        P.b(X, a, b, c, d, z1 - .3, z1 + parapet, wall, .01)
-        P.b(X, a - .03, b + .03, c - .03, d + .03, z1 + parapet, z1 + parapet + .05, "alu", .01)
-
-
-def sides(L, W):
-    """Frames of the four fronts, each with its length."""
-    return ((Frame((0, -W / 2, 0), (1, 0, 0)), L), (Frame((0, W / 2, 0), (-1, 0, 0)), L), (Frame((L / 2, 0, 0), (0, 1, 0)), W), (Frame((-L / 2, 0, 0), (0, -1, 0)), W))
-
-
-def buildings():
-    P = Part("school_house")                                             # 42 x 8 m, two storeys; its front looks onto the course
-    L, W = 42.0, 8.0
-    for i, (f, l) in enumerate(sides(L, W)):
-        for k in range(2):
-            z = .15 + k * 3.5
-            if i == 0 and k == 0:                                        # the hall with the glass front in the middle
-                windows(P, f, -l / 2, -5, z, z + 3.5, 8, 1.7, .8, 2.6, "wall_cream")
-                windows(P, f, 5, l / 2, z, z + 3.5, 8, 1.7, .8, 2.6, "wall_cream")
-                windows(P, f, -5, 5, z, z + 3.5, 5, 1.85, .05, 2.75, "wall_cream")
-            else:
-                windows(P, f, -l / 2, l / 2, z, z + 3.5, max(2, round(l / 2.1)), 1.7 if l > 20 else 1.2, .8, 2.6, "wall_cream")
-        P.b(f, -l / 2 - .02, l / 2 + .02, 0, .03, 3.35, 3.65, "wall_blue", .005)
-        P.b(f, -l / 2, l / 2, -.3, .02, -.1, .15, "concrete", .01)
-    box_house(P, L, W, 7.15, "wall_cream")
-    f = FRONT.at(0, W / 2, 0)
-    P.b(f, -5.5, 5.5, 0, 2.4, 3.05, 3.3, "panel_white", .02)
-    for s in (-5.2, 5.2):
-        P.m.cyl(X.at(s, -W / 2 - 2.2, 0), .07, 0, 3.05, "panel_white", 16)
-    letters(P, f, 0, 7.15, "自動車教習所", .75, "wall_blue", d=.0, font=HEAVY, depth=.06)
-    P.b(X, 12, 16, -1.5, 1.5, 7.15, 9.0, "wall_cream", .02)
-    yield P.done()
-
-    P = Part("small_house")                                              # 8 x 5 m, the shed near the level crossing
-    for f, l in sides(8.0, 5.0):
-        windows(P, f, -l / 2, l / 2, .1, 2.9, max(1, round(l / 2.6)), 1.4, .9, 2.1, "wall_grey")
-        P.b(f, -l / 2, l / 2, -.3, .02, -.1, .1, "concrete", .01)
-    box_house(P, 8.0, 5.0, 2.9, "wall_grey", parapet=.2)
-    yield P.done()
-
-    for name, L, W, n, wall in (("flats_a", 44.0, 11.0, 10, "wall_cream"), ("flats_b", 30.0, 12.0, 7, "wall_brick")):      # far away: slabs, balconies, dark glass
-        P = Part(name)
-        P.b(X, -L / 2, L / 2, -W / 2 + 1.4, W / 2 - 1.2, 0, n * 2.9 + .6, wall, .02)
-        P.b(X, -2.2, 2.2, -2, 2, n * 2.9 + .6, n * 2.9 + 3.2, wall, .02)
-        k = round(L / 6)
-        for i in range(n):
-            z = i * 2.9 + .3
-            for s, d in ((-1, 1.4), (1, 1.2)):
-                e = s * W / 2
-                P.b(X, -L / 2, L / 2, min(e, e - s * d), max(e, e - s * d), z - .2, z, "concrete", .01)
-                P.b(X, -L / 2, L / 2, min(e, e - s * .12), max(e, e - s * .12), z, z + 1.1, "wall_white", .01)
-            for j in range(k):
-                a = -L / 2 + j * L / k
-                P.b(X, a - .06, a + .06, -W / 2 + .1, -W / 2 + 1.4, z, z + 2.7, wall, .01)
-                P.b(X, a + .7, a + L / k - .9, -W / 2 + 1.34, -W / 2 + 1.42, z + .05, z + 2.15, "pane_dark", .001)
-                P.b(X, a + 1.2, a + 2.1, W / 2 - 1.22, W / 2 - 1.17, z, z + 2.1, "paint_grey", .002)
-                P.b(X, a + 2.8, a + 4.0, W / 2 - 1.22, W / 2 - 1.17, z + .9, z + 2.0, "pane_dark", .002)
-        yield P.done()
-
-    for name, wall, roof in (("home_a", "wall_white", "roof_dark"), ("home_b", "wall_grey", "roof_brown"), ("home_c", "wall_brick", "roof_dark")):
-        P = Part(name)                                                   # 9 x 7 m, two storeys, gable along x
-        L, W = 9.0, 7.0
-        for f, l in sides(L, W):
-            for k in range(2):
-                windows(P, f, -l / 2, l / 2, .3 + k * 2.8, 3.1 + k * 2.8, 3 if l > 8 else 2, 1.5, .9, 2.1, wall)
-            P.b(f, -l / 2, l / 2, -.3, .03, -.1, .3, "concrete", .01)
-        z, top, o = 5.9, 7.6, .5
-        for s in (-1, 1):
-            a = np.array([[-L / 2 - o, s * (W / 2 + o), z - .22], [L / 2 + o, s * (W / 2 + o), z - .22], [L / 2 + o, 0, top], [-L / 2 - o, 0, top]])
-            up = a + [0, 0, .12]
-            P.m.quads([up if s < 0 else up[::-1], a[::-1] if s < 0 else a], roof)
-            P.m.quads([[a[0], a[1], up[1], up[0]] if s < 0 else [a[1], a[0], up[0], up[1]]], roof)
-        for s in (-1, 1):
-            x = s * L / 2
-            g = np.array([[x, -W / 2, z - .02], [x, W / 2, z - .02], [x, 0, top - .02]])
-            g = g if s > 0 else g[::-1]
-            P.m.add(g, np.tile([s, 0, 0.0], (3, 1)), [[0, 1, 2]], wall)
-            for t in (-1, 1):                                            # barge boards close the ends of the roof
-                b = np.array([[x + s * o, t * (W / 2 + o), z - .22], [x + s * o, 0, top], [x + s * o, 0, top + .12], [x + s * o, t * (W / 2 + o), z - .10]])
-                P.m.quads([b if s * t < 0 else b[::-1]], roof)
-        yield P.done()
-
-
 def build(car_meshes):
     """[(mesh, kind)] of everything."""
     out = []
-    for P in (*signs(), *words(), *crossing(), *obstacles(), yard_lamp(), hedge(), fence(), rail(), *buildings(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), street.tree("tree_a", 11, 6.4, 1.7, 2.2, 9000), street.tree("tree_b", 12, 7.4, 2.0, 2.4, 10000)):
+    for P in (*signs(), *words(), *crossing(), *obstacles(), yard_lamp(), hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), rail(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), street.tree("tree_a", 11, 6.4, 1.7, 2.2, 9000), street.tree("tree_b", 12, 7.4, 2.0, 2.4, 10000)):
         out.append((P.m, "props"))
         if P.g.n:
             out.append((P.g, "props"))
+    with ProcessPoolExecutor(4) as pool:
+        out += [(m, "props") for pair in pool.map(town.car, range(len(town.CARS))) for m in pair]
     return [*out, *((m, "props") for m in (*parked(car_meshes), *others(car_meshes))), *((m, "part") for m in people.walkers())]

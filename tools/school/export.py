@@ -49,6 +49,18 @@ TABLE.update({
     "wall_white": S("#dcdcd8", .8, dirt=.35, bump=.1), "wall_grey": S("#a9aaa6", .8, dirt=.35, bump=.1), "wall_brick": S("#9a6f58", .8, dirt=.35, bump=.2), "roof_dark": S("#3b4046", .6, dirt=.3, bump=.2), "roof_brown": S("#6b4a3a", .65, dirt=.3, bump=.2),
 })
 
+# the town and the school's own buildings
+TABLE.update({
+    "side_white": S("#dad9d3", .78, dirt=.16, bump=.05), "side_cream": S("#cfc4a8", .78, dirt=.16, bump=.05), "side_grey": S("#8f9396", .7, dirt=.16, bump=.05), "side_brown": S("#6d5444", .75, dirt=.16, bump=.05), "side_brick": S("#93604a", .8, tex="rectangular_facade_tiles", scale=2.0, tint=.9, dirt=.15, bump=.5),
+    "roof_tile": S("#4c5358", .42, dirt=.2, bump=.1), "roof_steel": S("#4b5257", .4, .3, dirt=.15, bump=.02), "roof_edge": S("#58534c", .6, dirt=.1, bump=0),
+    "frame_brown": S("#4b3a2e", .4, .3, dirt=.05, bump=0), "frame_dark": S("#2a2b2d", .35, .4, dirt=.05, bump=0), "door_wood": S("#5b3a25", .5, dirt=.05, bump=0), "door_steel": S("#7f8a8c", .45, .1, dirt=.12, bump=0),
+    "pane_lace": S("#8f938f", .10, dirt=.02, bump=0), "unit_white": S("#d6d5cd", .5, dirt=.14, bump=0), "unit_grey": S("#9a9d9c", .5, .2, dirt=.15, bump=0), "unit_grille": S("#3b3e40", .6, dirt=.05, bump=0),
+    "wall_block": S("#9c9a93", .9, dirt=.45, bump=.2), "joint_grey": S("#5f5d58", .95, dirt=0, bump=0), "gravel": S("#8e8a80", .95, tex="asphalt_floor", scale=.8, tint=.7, dirt=.3, bump=1.0), "brick_red": S("#8a4a36", .85, tex="rectangular_facade_tiles", scale=1.0, tint=.9, dirt=.2, bump=.5),
+    "cloth_wash_a": matt("#d9dbdc", .95, .05, .02), "cloth_wash_b": matt("#7d93ad", .95, .05, .02), "cloth_wash_c": matt("#c7a08c", .95, .05, .02),
+    "pole_grey": S("#8d8b85", .85, dirt=.3, bump=.1), "wire_black": S("#151516", .6, dirt=0, bump=0), "post_orange": S("#d9601a", .4, dirt=.1, bump=0), "mirror_steel": S("#e8ecee", .02, 1.0, dirt=.02, bump=0), "rail_white": S("#d9dad6", .4, .1, dirt=.2, bump=0),
+    "vending_lit": L("#e8f1ff", 260, .5, .8, .2), "can_a": S("#b3201c", .3, .2, dirt=.03, bump=0), "can_b": S("#2b5fa8", .4, .1, dirt=.05, bump=0), "can_c": S("#2f7a45", .3, .2, dirt=.03, bump=0), "can_d": S("#c9a227", .3, .2, dirt=.03, bump=0), "can_e": S("#e2e0da", .3, .2, dirt=.03, bump=0),
+})
+
 # the people
 TABLE.update({
     "skin_a": matt("#c99a78", .55, .3, 0), "skin_b": matt("#d8ae90", .52, .3, 0), "lip": matt("#a8685a", .5, .3, 0), "eye_white": matt("#d8d6d0", .3, .4, 0), "eye_dark": matt("#1a120d", .15, .5, 0),
@@ -57,7 +69,21 @@ TABLE.update({
     "cloth_black": matt("#1f2023", .92, .08, .05), "cloth_wine": matt("#7a2230", .7, .2, 0), "shoe_dark": matt("#1c1715", .4, .4, .05), "shoe_light": matt("#c9c8c4", .7, .2, .1),
 })
 
-COURSE = ("asphalt", "asphalt_new", "lawn", "kerb", "paint_white", "paint_yellow", "paint_orange", "panel_red", "panel_white", "paver_light")      # what the game builds the course from (ExamYard.cpp)
+
+
+def T(color, alpha, soft, grain, rag):
+    """A mark on the ground: how strong it is, the share of its width in which it fades, how fine and how much it is broken up."""
+    return dict(kind="stain", color=S(color, 1)["color"], alpha=alpha, soft=soft, grain=grain, rag=rag)
+
+
+STAINS = {
+    "stain_joint": T("#1d1b18", .85, .5, 9.0, .35), "stain_age": T("#4d4a40", .34, .02, 3.0, .55), "stain_dust": T("#48443b", .55, 1.0, 2.6, .8), "stain_tyre": T("#1b1b1c", .34, 1.0, 1.1, .55),
+    "stain_tar": T("#0d0d0e", .88, .35, 6.0, .3), "stain_crack": T("#121212", .75, .6, 9.0, .6), "stain_oil": T("#141210", .62, 1.0, 5.0, .5),
+}
+TABLE.update(STAINS)
+TABLE.update({"grass_blade": dict(kind="leaf", color=S("#5f7638", 1)["color"], color2=S("#8b9147", 1)["color"], rough=.6), "weed_leaf": dict(kind="leaf", color=S("#4a6a2c", 1)["color"], color2=S("#8a8440", 1)["color"], rough=.55)})
+
+COURSE = (*STAINS, "gutter", "asphalt", "asphalt_new", "lawn", "kerb", "paint_white", "paint_yellow", "paint_orange", "panel_red", "panel_white", "paver_light")      # what the game builds the course from (ExamYard.cpp)
 
 
 def main():

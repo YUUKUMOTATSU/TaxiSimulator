@@ -123,6 +123,7 @@ void USchoolCar::Build(USceneComponent* Chassis)
 		const FJsonObject& O = *Dials.GetObjectField(NeedleNames[I]);
 		Needles[I] = {Way(O.GetArrayField(TEXT("axis"))), O.GetNumberField(TEXT("zero")), O.GetNumberField(TEXT("per")), O.GetNumberField(TEXT("top"))};
 		Hands[I] = Ginza::AddMesh(GetOwner(), Base, TEXT("School/") + O.GetStringField(TEXT("mesh")), Spot(O.GetArrayField(TEXT("at"))));
+		if (Hands[I]) Hands[I]->SetVisibleInRayTracing(false);                 // the hood keeps them out of the windscreen, for the rays it is too thin
 	}
 	for (int32 I = 0; I < 10; ++I)
 	{
