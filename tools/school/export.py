@@ -37,6 +37,7 @@ TABLE = {
 
 # signs, obstacles and buildings of the course
 TABLE.update({
+    "rail_lamp_l": L("#ff1408", 900, 4.0, .12, .3), "rail_lamp_r": L("#ff1408", 900, 4.0, .12, .3),
     "lawn": S("#4a5f35", .95, tex="leafy_grass", scale=2.0, tint=.75, dirt=.3, bump=.9),
     "paint_orange": S("#c4622a", .7, dirt=.35, bump=.5), "sign_paper": S("#eceeec", .42, dirt=.05, bump=0), "sign_scarlet": S("#c3141d", .4, dirt=.05, bump=0), "sign_navy": S("#0d4aa3", .4, dirt=.05, bump=0),
     "sign_amber": S("#eeb20c", .42, dirt=.08, bump=0), "sign_ink": S("#131416", .5, dirt=.05, bump=0), "cone_red": S("#d8391c", .5, dirt=.12, bump=0), "tail_off": S("#4a0b0c", .25, dirt=.05, bump=0),

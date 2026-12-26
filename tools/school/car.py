@@ -125,7 +125,12 @@ def ring(r, w, x=0.0, y=0.0, a0=None, a1=None):
 # --------------------------------------------------------------------- body
 SIDES = [[(.895, .992), (.165, 1.372), (-.185, 1.392), (-.185, .982)], [(-.275, .982), (-.275, 1.390), (-.80, 1.362), (-.965, 1.315), (-.965, .992)],
          [(-1.005, .996), (-1.005, 1.298), (-1.17, 1.215), (-1.315, 1.095), (-1.285, 1.008)]]                                                      # windows, x and z
-FRONT_SCREEN, REAR_SCREEN = C.sym((.715, 1.0), (.592, 1.372)), C.sym((.680, 1.045), (.545, 1.365))                                                 # y and z
+FRONT_SCREEN, REAR_SCREEN = C.sym((.715, 1.0), (.592, 1.372)), C.sym((.664, 1.086), (.545, 1.365))                                                 # y and z
+
+
+DOOR = [(.885, .27), (.925, .975), (.165, 1.398), (-.232, 1.422), (-.232, .27)]      # outline of the front doors on the paint
+DOOR_IN = [(.868, .335), (.902, .975), (.165, 1.388), (-.212, 1.407), (-.212, .335)]    # and on the lining
+HINGE = np.array([.880, -.795, 0])                                       # of the driver's door; it opens towards -y
 
 
 class School(Body):
@@ -153,8 +158,8 @@ def shape():
     a = Art()
     C.windows(a, SIDES, trim=.018,
               pillars=[[(-.18, .975), (-.18, 1.397), (-.28, 1.397), (-.28, .975)], [(-.96, .985), (-.96, 1.32), (-1.01, 1.30), (-1.01, .985)]])
-    d1 = [(.885, .27), (.925, .975), (.165, 1.405), (-.232, 1.432), (-.232, .27)]
-    d2 = [(-.232, .27), (-.232, 1.432), (-.86, 1.398), (-1.12, 1.29), (-1.365, 1.09), (-1.36, .97), (-1.22, .77), (-1.02, .57), (-.935, .27)]
+    d1 = DOOR
+    d2 = [(-.232, .27), (-.232, 1.422), (-.86, 1.388), (-1.12, 1.283), (-1.365, 1.09), (-1.36, .97), (-1.22, .77), (-1.02, .57), (-.935, .27)]
     C.door_lines(a, d1, d2)
     a.add("black", SIDE, line([(.93, .963), (-1.34, .982)], .012), box(-.95, .1, .95, .205))
     a.add("gap", SIDE, line([(2.2, .585), (1.70, .635)], .005), line([(-1.70, .70), (-2.4, .655)], .005),
@@ -176,7 +181,7 @@ def shape():
     a.add("red", REAR, rpoly([(.505, .845), (.50, .985), (.95, .995), (.95, .76), (.66, .775)], .02), mirror=True)
     a.add("amber", REAR, rpoly([(.64, .785), (.61, .845), (.95, .845), (.95, .77)], .008), mirror=True)
     a.add("chrome", REAR, box(-.44, .905, .44, .928))
-    a.add("gap", REAR, line([(-.60, .66), (-.59, 1.045), (.59, 1.045), (.60, .66)], .006), line([(-.60, .66), (.60, .66)], .006))
+    a.add("gap", REAR, line([(-.60, .66), (-.592, 1.03)], .006), line([(.592, 1.03), (.60, .66)], .006), line([(-.60, .66), (.60, .66)], .006))
     a.add("black", REAR, rpoly(C.sym((.60, .205), (.56, .285)), .02))
     a.add("gap", TOP, line([(1.12, 0.0), (1.13, .56), (1.22, .70), (1.62, .72), (1.92, .62), (2.02, .45), (2.055, 0.0)], .006), line([(-1.80, 0.0), (-1.78, .56), (-1.86, .64), (-2.4, .66)], .006))
     return b, a
@@ -187,22 +192,30 @@ def exterior(M):
     step, tol, pad = .017, .0045, .06
     v, _, t = mesh_sdf(b, (b.x_r - pad - .1, -b.hw - .08, b.floor - .04), (b.x_f + pad + .1, b.hw + .08, b.H + .06), step, None, 3)
     S = H.Skin(b, art, v, t)
+    c = v[t].mean(1)
+    S.reg[(S.reg == TOP) & (np.abs(c[:, 1]) > .42) & (c[:, 2] > 1.25) & (c[:, 2] < 1.44) & (c[:, 0] < .8) & (c[:, 0] > -1.3)] = SIDE      # the doors reach up into the bend of the roof: their lines are drawn from one side only
     S.refine(3, tol)
     S.cut()
     H.panels(M["body"], M["body_glass"], S, S.normals(), np.ones(len(S.t), bool), b, "car_white", "car_glass_front")
     lining(M["body"], b)
+    part_door(M, b)
     m, g = M["body"], M["body_glass"]
-    P = Parts()
+    P, D = Parts(), Parts()                                              # D: what moves with the driver's door
     P.box("frame", (0, 0, b.floor + .01), (b.wb / 2 - b.arch - .02, b.hw * .86, .02), .015)
     P.cyl("metal", (-1.95, -.52, b.floor + .06), (-2.215, -.52, b.floor + .05), .024)
     for k in (1, -1):
         for x, z in ((-.10, .845), (-1.08, .855)):                       # door handles
             y = float(b.width(np.array([x]), np.array([z]))[0])
-            P.box("paint", (x, k * (y + .017), z), (.085, .011, .016), .010)
+            Q = D if k < 0 and x > -.5 else P
+            Q.box("paint", (x, k * (y + .017), z), (.085, .011, .016), .010)
             for e in (-.07, .07):
-                P.box("paint", (x + e, k * (y + .006), z), (.012, .014, .012), .008)
-        mirror_case(P, m, g, k)
+                Q.box("paint", (x + e, k * (y + .006), z), (.012, .014, .012), .008)
+        if k > 0:
+            mirror_case(P, m, g, k)
+        else:
+            mirror_case(D, M["door"], M["door"], k)
     H.parts(m, P, "car_white", g)
+    H.parts(M["door"], D, "car_white", g)
     # number plates of a vehicle for special use, and the school's boards
     zf, zr = .415, .80
     H.plate(m, b.x_f + float(b.nose(zf)) + .014, zf, 1, ("品川 800", "さ", "20-26"), False)
@@ -221,9 +234,9 @@ def exterior(M):
         m.tube(pts, .006, "car_trim", 8)
         m.tube(pts - [.008, 0, .006], .004, "rubber", 6)
     # stop lamp in the rear window
-    f = Frame((-1.60, 0, 1.005), (0, -1, 0))
-    m.box(f, -.10, .10, -.03, .02, 0, .03, "car_trim", .006)
-    m.box(f, -.085, .085, .02, .023, .006, .024, "stop_lamp", .001)
+    f = Frame((-1.565, 0, 1.052), (0, -1, 0))
+    m.box(f, -.10, .10, -.03, .02, -.06, .042, "car_trim", .006)
+    m.box(f, -.085, .085, .02, .023, .016, .036, "stop_lamp", .001)
     return b
 
 
@@ -266,6 +279,88 @@ def dense(pts, r, grow=0.0, step=.02):
     """Outline with rounded corners as many points."""
     e = rpoly(pts, r).buffer(grow).exterior
     return np.array([e.interpolate(k).coords[0] for k in np.arange(0, e.length, step)])
+
+
+def rebuilt(m):
+    """The mesh as (material, vertices, normals, coordinates, triangles), and emptied, to be filled again."""
+    v, n, u, t, s = m.arrays()
+    old = [(mat, v, n, u, t[s == i]) for i, mat in enumerate(m.mats)]
+    m.__init__(m.name)
+    return old
+
+
+def put(m, mat, v, n, u, t):
+    if len(t):
+        q, i = np.unique(t, return_inverse=True)
+        m.add(v[q], n[q], i.reshape(-1, 3), mat, None if u is None else u[q])
+
+
+def part_door(M, b):
+    """Cuts the driver's door out of the body: its paint and its lining, with an edge all round on both sides of the gap, and its glass, which goes down on its own."""
+    wall = lambda x, z: root(b, lambda a: (x, a, z), np.full(len(x), .95), np.full(len(x), .15))
+    outer, inner = rpoly(DOOR, .05), rpoly(DOOR_IN, .045)
+
+    def inside(g, x, z):
+        p = shapely.points(x, z)
+        return np.where(shapely.contains(g, p), 1, -1) * shapely.distance(g.exterior, p)
+    for mat, v, n, u, t in rebuilt(M["body"]):
+        c = v[t]
+        near = (c[..., 1].max(1) < -.35) & (c[..., 0].max(1) > -.30) & (c[..., 0].min(1) < 1.0) & (c[..., 2].max(1) > .2)
+        put(M["body"], mat, v, n, u, t[~near])
+        if not near.any():
+            continue
+        q, i = np.unique(t[near], return_inverse=True)
+        v, n, t = v[q], n[q], i.reshape(-1, 3)
+        x, z = v[:, 0], v[:, 2]
+        deep = wall(x, z) + v[:, 1]                                      # how far inside the paint
+        d = np.where(b.solid(x, v[:, 1], z) > -.024, inside(outer, x, z), np.minimum(inside(inner, x, z), .12 - deep))
+        v, n, keep, drop = clip(v, n, t, d)
+        put(M["body"], mat, v, n, None, keep)
+        put(M["door"], mat, v, n, None, drop)
+    # the edges: from the paint to the lining, once for the door and once for the opening
+    m = 240
+    ring_ = lambda g, w: np.array([g.exterior.interpolate(k, normalized=True).coords[0] for k in w])
+    w = np.arange(m) / m
+    o, i = ring_(outer, w), ring_(inner, w)
+    j = np.argmin(((i[None] - o[:, None]) ** 2).sum(2), 1)               # the point of the inner line next to each of the outer one
+    i = i[j]
+    at = lambda q, deep: np.c_[q[:, 0], -(wall(q[:, 0], q[:, 1]) - deep), q[:, 1]]
+    mid = np.array([.3, -.75, .8])
+    lined = at(i, 0)
+    out = -grad(b, lined)[0]
+    lined = lined + out * (root(b.liner, lambda s: (lined + out * s[:, None]).T, np.zeros(m), np.full(m, .09)) - .001)[:, None]
+    for name, grow, deep, sign in (("door", -.005, .012, 1), ("body", .002, .012, -1)):
+        e = np.roll(o, -1, 0) - np.roll(o, 1, 0)
+        e = np.c_[e[:, 1], -e[:, 0]] / np.maximum(np.hypot(*e.T), 1e-9)[:, None]
+        e *= np.where(((o - o.mean(0)) * e).sum(1) > 0, 1, -1)[:, None]
+        rows = [at(o + e * grow, .001), at(o + e * grow, deep), lined]
+        for A, B in zip(rows[:-1], rows[1:]):
+            q = np.stack((A, np.roll(A, -1, 0), np.roll(B, -1, 0), B), 1)
+            f = np.cross(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1])
+            f /= np.maximum(np.linalg.norm(f, axis=1), 1e-12)[:, None]
+            flip = ((q.mean(1) - mid) * [1, 0, 1] * f).sum(1).mean() * sign < 0
+            if flip:
+                q, f = q[:, ::-1], -f
+            M[name].quads(q, "car_white" if name == "door" else "rubber" if B is lined else "car_white", None, np.repeat(f[:, None], 4, 1))
+    # the pane
+    pane_ = rpoly(SIDES[0], .03).buffer(.03)
+    for mat, v, n, u, t in rebuilt(M["body_glass"]):
+        c = v[t].mean(1)
+        k = (c[:, 1] < -.4) & shapely.contains(pane_, shapely.points(c[:, 0], c[:, 2])) & (mat == "car_glass_front")
+        put(M["body_glass"], mat, v, n, u, t[~k])
+        put(M["door_glass"], mat, v, n, u, t[k])
+
+
+def pane_down(b):
+    """The window goes down on an arc into the door: middle of the arc in the plane across the car, and degrees."""
+    y = lambda z, deep: -(root(b, lambda a: (np.full(1, .3), a, np.full(1, z)), np.full(1, .95), np.full(1, .15))[0] - deep)
+    a, c = np.array([y(.985, .003), .985]), np.array([y(1.372, .003), 1.372])
+    A, B = np.array([y(.575, .022), .575]), np.array([y(.962, .022), .962])
+    turn_ = math.atan2(*(B - A)[::-1]) - math.atan2(*(c - a)[::-1])
+    R = np.array([[math.cos(turn_), -math.sin(turn_)], [math.sin(turn_), math.cos(turn_)]])
+    p, q = (a + c) / 2, (A + B) / 2
+    o = np.linalg.solve(np.eye(2) - R, q - R @ p)
+    return [0, float(o[0]), float(o[1])], math.degrees(turn_)
 
 
 def lining(m, b):
@@ -839,10 +934,10 @@ def belts(M, hx):
 
 def doors(M, b):
     """Inner side of the doors: arm rest, handle, window switches."""
-    m = M["interior"]
     for k in (1, -1):
         y = k * .765
-        for x, dx in ((.28, .34), (-.62, .27)):
+        for x, dx in ((-.62, .27), (.28, .34)):
+            m = M["door" if k < 0 and x > 0 else "interior"]
             solid(m, "dash_soft", lambda X, Y, Z: smin(rbox((X, Y, Z), (x, y, .705), (dx, .040, .030), .024), rbox((X, Y, Z), (x, k * .795, .62), (dx, .022, .085), .02), .03), (x - dx - .03, y - .09, .50), (x + dx + .03, y + .09, .76), .010)
             m.box(Frame((x + dx * .45, k * .762, .835), (1, 0, 0), (0, -k, 0)), -.070, .070, -.012, .008, -.030, .030, "dash_panel", .012)
             m.box(Frame((x + dx * .45 + .006, k * .762, .835), (1, 0, 0), (0, -k, 0)), -.045, .045, .008, .020, -.011, .011, "trim_silver", .005)
@@ -894,7 +989,7 @@ def swaps(lean_speed, lean_dial):
     return o
 
 
-NAMES = ("body", "body_glass", "interior", "interior_glass", "lamps", "steer", "blinker", "wiper", "selector", "handbrake", "throttle", "brake", "brake2", "belt_on", "belt_off", "wheel")
+NAMES = ("body", "body_glass", "door", "door_glass", "interior", "interior_glass", "lamps", "steer", "blinker", "wiper", "selector", "handbrake", "throttle", "brake", "brake2", "belt_on", "belt_off", "wheel")
 
 
 def build():
@@ -907,9 +1002,13 @@ def build():
     f = facing(x, y, z, lean)
     c = facing(.623, 0, .80, .10).at(0, 0, -.030)
     r = lambda v: [round(float(q), 5) for q in v]
+    o, down = pane_down(b)
+    for m, at in (("door", HINGE), ("door_glass", np.array(o))):         # their pivots
+        M[m].V = [v - at for v in M[m].V]
     spec = dict(
         eye=r(EYE), bonnet=[1.35, 0, 1.12], fov=86, hull=[SIZE["length"] / 2, SIZE["width"] / 2, .68], hull_z=.99, hull_x=round((b.x_f + b.x_r) / 2, 4),
         beams=[[2.02, .58, .70], [2.02, -.58, .70]],
+        door=dict(at=r(HINGE), axis=[0, 0, 1], reach=round(float(HINGE[0] - DOOR[-1][0]), 3)), pane=dict(at=r(o), axis=[1, 0, 0], move=round(down, 3)),
         steer=dict(at=r(WHEEL), axis=r(AXIS)),
         blinker=dict(at=r(WHEEL + AXIS * .075), axis=r(AXIS), move=8), wiper=dict(at=r(WHEEL + AXIS * .075), axis=r(AXIS), move=8),
         selector=dict(at=r(LEVER), axis=[0, 1, 0], P=STEPS["P"], R=STEPS["R"], N=STEPS["N"], D=STEPS["D"]),

@@ -367,7 +367,7 @@ private:
 				Group& U = Group_(K.S - 5);
 				if (!Has(Q, "look_rail")) Put(U, Do::Window, 1);
 				if (Has(Q, "rail_no_stop")) { Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); }
-				else { Group& V = Group_(K.S - 0.5); V.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(V, Do::Wait, 0.5); Look(V, See::Left, 0.6); Look(V, See::Right, 0.6); Put(V, Do::Wait, 1.3); Put(V, Do::Go); }
+				else { Group& V = Group_(K.S - 0.5); V.List.push_back({Do::Stop, 0, 0, 0, 0}); if (!Has(Q, "rail_alarm")) Put(V, Do::Quiet); Put(V, Do::Wait, 0.5); Look(V, See::Left, 0.6); Look(V, See::Right, 0.6); Put(V, Do::Wait, 1.3); Put(V, Do::Go); }
 				Put(Group_(K.S + 9), Do::Window, 0);
 				continue;
 			}

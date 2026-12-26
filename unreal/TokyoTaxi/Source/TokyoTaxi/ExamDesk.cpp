@@ -79,6 +79,38 @@ bool FExamDesk::Again(sim::Car& Car, sim::Gauges& Gauges, sim::Dash& Dash)
 	return true;
 }
 
+void FExamDesk::Card(int32 I, double Now)
+{
+	Cards.RemoveAll([I](const FCard& C) { return C.Line == I; });             // it got worse: the same line, shown again
+	Cards.Add({I, Now});
+	const sim::Fault& F = Judge.Paper.List[I];
+	UE_LOG(LogGinza, Display, TEXT("exam: %.1f s %s, %s: %s %s"), F.At.T, *Say(F.At.Place), *Say(sim::Record::Points(Judge.Paper, I)), *Say(F.R->Zh), *Say(Judge.Paper.Says(I)));
+}
+
+void FExamDesk::Hint(const char* Key, double Value, double Now)
+{
+	if (!bOpen || bOver) return;
+	if (const int32 I = Judge.Note(Key, Value); I >= 0) Card(I, Now);
+}
+
+FString FExamDesk::PartOf(const sim::Fault& F) const
+{
+	if (!IsLed()) return FString();
+	const int32 I = F.At.Leg - 1;
+	if (I < 0) return TEXT("上车");
+	if (I >= (int32)Way.Legs.size()) return TEXT("停车下车");
+	const sim::Words::Phrase* P = nullptr;
+	for (int32 K = I; K >= 0 && !P; --K) if (!Way.Legs[K].Say.empty()) P = Speech.Find(Way.Legs[K].Say);
+	return FString::Printf(TEXT("第 %d 段"), F.At.Leg) + (P && P->Zh.size() < 60 ? TEXT("「") + Say(P->Zh).Replace(TEXT("。"), TEXT("")) + TEXT("」") : FString());
+}
+
+const FExamDesk::FLine* FExamDesk::Speaking(double Now) const
+{
+	const FLine* L = nullptr;
+	for (const FLine& S : Lines) if (Now >= S.At && Now < S.At + FMath::Max(S.For, 2.0) + 1.2) L = &S;
+	return L;
+}
+
 void FExamDesk::Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const sim::Signals& Signals, double Dt, double Now)
 {
 	Said.Reset();
@@ -93,13 +125,7 @@ void FExamDesk::Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const s
 		Marks.Step(Judge, *Seen.C, *Seen.G, *Seen.D, Lead);
 	}
 	else for (const std::string& S : Judge.Said) Speak(S, Now);
-	for (const int32 I : Judge.News)
-	{
-		Cards.RemoveAll([I](const FCard& C) { return C.Line == I; });         // it got worse: the same line, shown again
-		Cards.Add({I, Now});
-		const sim::Fault& F = Judge.Paper.List[I];
-		UE_LOG(LogGinza, Display, TEXT("exam: %.1f s %s, %s: %s %s"), F.At.T, *Say(F.At.Place), *Say(sim::Record::Points(Judge.Paper, I)), *Say(F.R->Zh), *Say(Judge.Paper.Says(I)));
-	}
+	for (const int32 I : Judge.News) Card(I, Now);
 	if (!Judge.Paper.Missing().empty()) UE_LOG(LogGinza, Error, TEXT("exam: no such rule:%s"), *Say(Judge.Paper.Missing()));
 	bOver = IsLed() ? Lead.Is == sim::Guide::Stage::Over : Judge.Done || (bTest && Judge.Paper.Ended());
 	if (bOver || Judge.News.size()) Save();

@@ -91,9 +91,20 @@ void USchoolCar::Build(USceneComponent* Chassis)
 	Glass = Part(TEXT("body_glass"));
 	Part(TEXT("interior"));
 	Part(TEXT("interior_glass"));
+	if (Data->HasField(TEXT("door")))
+	{
+		Door = Part(TEXT("door"), TEXT("door"));
+		const FJsonObject &D = *Data->GetObjectField(TEXT("door")), &G = *Data->GetObjectField(TEXT("pane"));
+		Hinge = Spot(D.GetArrayField(TEXT("at")));
+		Reach = D.GetNumberField(TEXT("reach"));
+		Moving.Add(TEXT("pane"), {Way(G.GetArrayField(TEXT("axis"))), G.GetNumberField(TEXT("move"))});
+		if (Door) Pane = Ginza::AddMesh(GetOwner(), Door, TEXT("School/door_glass"), Spot(G.GetArrayField(TEXT("at"))) - Hinge);
+		if (Pane) Parts.Add(TEXT("pane"), Pane);
+	}
 	BeltOn = Part(TEXT("belt_on"));
 	BeltOff = Part(TEXT("belt_off"));
 	for (const TCHAR* N : {TEXT("steer"), TEXT("blinker"), TEXT("wiper"), TEXT("selector"), TEXT("handbrake"), TEXT("throttle"), TEXT("brake"), TEXT("brake2")}) Part(N, N);
+	Column = Spot(Data->GetObjectField(TEXT("steer"))->GetArrayField(TEXT("at")));
 	const FJsonObject& Lever = *Data->GetObjectField(TEXT("selector"));
 	const TCHAR* Gears[4] = {TEXT("P"), TEXT("R"), TEXT("N"), TEXT("D")};
 	for (int32 I = 0; I < 4; ++I) Selector[I] = Lever.GetNumberField(Gears[I]);
@@ -151,9 +162,10 @@ void USchoolCar::Build(USceneComponent* Chassis)
 		M.Normal = Way(O.GetArrayField(TEXT("n")));
 		M.Up = (FVector::UpVector - M.Normal * M.Normal.Z).GetSafeNormal();
 		M.Wide = O.GetNumberField(TEXT("w")) * 100; M.High = O.GetNumberField(TEXT("h")) * 100; M.Bend = O.GetNumberField(TEXT("bend")) * 100;
-		UStaticMeshComponent* Pane = Ginza::AddMesh(GetOwner(), Base, FString(TEXT("School/mirror_")) + MirrorNames[I], M.At);
-		if (!Pane || Set->MirrorPixels < 16) continue;
-		Pane->SetCastShadow(false);
+		M.Spot = M.At; M.Facing = M.Normal;
+		UStaticMeshComponent* Face = Faces[I] = Ginza::AddMesh(GetOwner(), Base, FString(TEXT("School/mirror_")) + MirrorNames[I], M.At);
+		if (!Face || Set->MirrorPixels < 16) continue;
+		Face->SetCastShadow(false);
 
 		UTextureRenderTarget2D* T = NewObject<UTextureRenderTarget2D>(this);
 		T->RenderTargetFormat = RTF_RGBA16f;
@@ -161,7 +173,7 @@ void USchoolCar::Build(USceneComponent* Chassis)
 		const double Fine = Set->MirrorPixels / 24.5 * (I ? 1.3 : 1.0);         // the side mirrors are further away but show more
 		T->InitAutoFormat(FMath::Max(16, FMath::RoundToInt(M.Wide * Fine)), FMath::Max(16, FMath::RoundToInt(M.High * Fine)));
 		Targets[I] = T;
-		if (UMaterialInstanceDynamic* D = Pane->CreateDynamicMaterialInstance(0))
+		if (UMaterialInstanceDynamic* D = Face->CreateDynamicMaterialInstance(0))
 		{
 			D->SetTextureParameterValue(TEXT("View"), T);
 			D->SetScalarParameterValue(TEXT("Gain"), (float)(1.2 * FMath::Pow(2.0, MirrorEv) * Set->MirrorBright));
@@ -186,7 +198,8 @@ void USchoolCar::Build(USceneComponent* Chassis)
 		P.AutoExposureBias = 0;
 		C->PostProcessBlendWeight = 1;
 		if (Glass) C->HiddenComponents.Add(Glass);
-		C->HiddenComponents.Add(Pane);
+		if (Pane) C->HiddenComponents.Add(Pane);
+		C->HiddenComponents.Add(Face);
 		C->RegisterComponent();
 		Views[I] = C;
 	}
@@ -197,6 +210,24 @@ void USchoolCar::Turn(const TCHAR* Name, double Degrees)
 	const FPart* P = Moving.Find(Name);
 	const TObjectPtr<UStaticMeshComponent>* C = Parts.Find(Name);
 	if (P && C && *C) (*C)->SetRelativeRotation(Around(P->Axis, Degrees));
+}
+
+void USchoolCar::Aim(const FCabin& In)
+{
+	for (int32 I = 0; I < 3; ++I)
+	{
+		const double Turned = I == 2 ? DoorNow : 0;
+		if (Shown[I] == In.Askew[I] && (I != 2 || ShownDoor == Turned)) continue;
+		Shown[I] = In.Askew[I];
+		if (I == 2) ShownDoor = Turned;
+		FMirror& M = Glasses[I];
+		const FVector Up = (FVector::UpVector - M.Facing * M.Facing.Z).GetSafeNormal(), Right = FVector::CrossProduct(Up, M.Facing);
+		const FQuat Hand = FQuat(Up, FMath::DegreesToRadians(In.Askew[I])) * FQuat(Right, FMath::DegreesToRadians(In.Askew[I] * 0.5)), Swung = Around(FVector::UpVector, Turned), Q = Swung * Hand;
+		M.At = I == 2 ? Hinge + Swung.RotateVector(M.Spot - Hinge) : M.Spot;
+		M.Normal = Q.RotateVector(M.Facing);
+		M.Up = Q.RotateVector(Up);
+		if (Faces[I]) Faces[I]->SetRelativeLocationAndRotation(M.At, Q);
+	}
 }
 
 void USchoolCar::Light(FName Lamp, bool bOn, float Level)
@@ -217,6 +248,11 @@ void USchoolCar::Show(const FCabin& In, const sim::Dash& Dash, const sim::Car& C
 	Turn(TEXT("selector"), Toward(SelectorNow, Selector[(int32)In.Gear], 70));
 	Turn(TEXT("blinker"), -Share(TEXT("blinker")) * Toward(StalkNow, In.Stalk, 12));
 	Turn(TEXT("wiper"), 0);
+	if (const TObjectPtr<UStaticMeshComponent>* C = Parts.Find(TEXT("steer")); C && *C) (*C)->SetRelativeLocation(Column + FVector(0, 0, In.Tilt * 2.5));
+	DoorNow = FMath::RadiansToDegrees(2 * std::asin(FMath::Clamp(In.Door / 2 / Reach, 0.0, 0.7)));
+	Turn(TEXT("door"), DoorNow);
+	Turn(TEXT("pane"), Share(TEXT("pane")) * Toward(PaneNow, In.bWindow ? 1 : 0, 0.45));
+	Aim(In);
 	Turn(TEXT("throttle"), Share(TEXT("throttle")) * Toward(ThrottleNow, In.Throttle, 6));
 	Turn(TEXT("brake"), Share(TEXT("brake")) * Toward(BrakeNow, FMath::Sqrt(FMath::Clamp(FMath::Max(In.Brake, In.Helper), 0.0, 1.0)), 6));      // it gives at first, then only the force grows
 	Turn(TEXT("brake2"), Share(TEXT("brake2")) * Toward(HelperNow, FMath::Sqrt(FMath::Clamp(In.Helper, 0.0, 1.0)), 6));
@@ -272,9 +308,9 @@ bool USchoolCar::InMirror(int32 I, const FVector& Eye, const FVector& Point, FVe
 {
 	const FMirror& M = Glasses[I];
 	const FVector V = M.From(Eye), Right = FVector::CrossProduct(M.Up, M.Normal), D = Point - V;
-	const double Deep = FVector::DotProduct(D, M.Normal), Pane = FVector::DotProduct(M.At - V, M.Normal);
-	if (Deep <= Pane) return false;
-	const FVector Q = V + D * (Pane / Deep) - M.At;
+	const double Deep = FVector::DotProduct(D, M.Normal), Sheet = FVector::DotProduct(M.At - V, M.Normal);
+	if (Deep <= Sheet) return false;
+	const FVector Q = V + D * (Sheet / Deep) - M.At;
 	Where = FVector2D(0.5 - FVector::DotProduct(Q, Right) / M.Wide, 0.5 - FVector::DotProduct(Q, M.Up) / M.High);     // the driver looks at it from the other side
 	return Where.X > 0 && Where.X < 1 && Where.Y > 0 && Where.Y < 1;
 }

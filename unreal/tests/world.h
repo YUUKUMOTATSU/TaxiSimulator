@@ -6,11 +6,13 @@
 #include <set>
 #include <string>
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Chauffeur.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Crossing.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Examiner.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Lessons.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Record.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/School.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Tour.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Trips.h"
 using namespace sim;
 
 static std::string Text(const char* Name)       // a file of Content/Exam
@@ -23,6 +25,8 @@ static std::string Text(const char* Name)       // a file of Content/Exam
 
 // Rules that only a whole test can show: tour_test.cpp breaks them.
 inline const std::set<std::string>& OnlyInTour() { static const std::set<std::string> K = {"seat", "needless_change", "order"}; return K; }
+// And those about getting in and out, with nobody driving: board_test.cpp.
+inline const std::set<std::string>& OnlyOnBoard() { static const std::set<std::string> K = {"hint_walk", "hint_in_look", "hint_door_close", "hint_lock", "hint_mirror_set", "hint_engine_order", "hint_lamps", "hint_foot", "hint_out_ready", "hint_door_stop", "hint_out_close", "hint_out_lock"}; return K; }
 
 static CarSpec School;
 static Body Hull;
@@ -53,6 +57,7 @@ struct World
 	Car C; Gauges G; Dash D; Examiner Ex;
 	bool Hand = false, Fits = true;
 	int Blinker = 0; double Turned = 0;
+	Crossing Rail; bool Ring = false;           // Ring: it begins once, when the learner is almost there
 	const Lesson& L; Pupil P;
 	Lesson Rest;                                // how it goes on after it was stopped
 	Bookmarks Marks; std::vector<double> Along; // and how far along its way the learner was at each of them
@@ -71,12 +76,15 @@ struct World
 		Hand = L.Cold;
 		D.Belt = !L.Cold; if (L.Cold) { D.Key = Dash::Power::Off; D.Rpm = 0; }
 		Y.Clock.T = L.Clock;
+		Rail.Set(L.Alarm ? Crossing::Mode::On : Crossing::Mode::Off);
 		Ex.Hull = Hull;
 		Ex.Open(JudgeText, PointsText, CourseText, &Y, Error);
 		Ex.Exam = L.Exam;
 	}
 	bool Step(double Dt)                        // false: over
 	{
+		if (Ring && Lead.Leg() && Lead.Leg()->M.From.On == Ex.Map.RailOn) { Rail.Begin(); Ring = false; }
+		P.Rings = Rail.Closed();
 		Orders O = P.Step(C, G, Y.Clock, Dt);
 		for (const Act& A : O.Touched)
 			switch (A.What)
@@ -106,10 +114,10 @@ struct World
 			M.Hits.push_back({S.Id, V * 3.6});
 			break;
 		}
-		D.Step(C, In.Throttle, Dt); G.Step(C); Y.Clock.Step(Dt);
+		D.Step(C, In.Throttle, Dt); G.Step(C); Y.Clock.Step(Dt); Rail.Step(Dt, false);
 		const double A = std::abs(C.Steer);
 		if (Blinker) { Turned = std::max(Turned, C.Steer * Blinker); if (!L.Sticky && Turned > 0.16 && A < 0.03) Blinker = 0; }
-		M.C = &C; M.G = &G; M.D = &D; M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = Hand; M.Alarm = L.Alarm; M.Blinker = Blinker; M.Look = O.Look; M.Nod = O.Nod; M.Fits = Fits;
+		M.C = &C; M.G = &G; M.D = &D; M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = Hand; M.Alarm = Rail.Closed(); M.Blinker = Blinker; M.Look = O.Look; M.Nod = O.Nod; M.Fits = Fits;
 		Ex.Step(M, Dt); Tape.Step(M, Ex, Y.Clock);
 		Seconds += Dt;
 		for (const int I : Ex.News)
@@ -143,14 +151,11 @@ struct World
 	{
 		const Bookmark* B = Marks.Back(Ex, C, G, D, Lead);
 		if (!B) return false;
-		const double S = Along[B->Number] + P.Front;
-		const Leg_* Q = Lead.Leg();
-		Rest = Chauffeur::Rest(From, S, Q && Q->Is == Leg_::Go::Move && !Q->M.Bend && !Q->M.Narrow && Q->M.S - Where(*Q) < 55 ? Q->M.Side : 0);
+		Rest = Trips::Rest(From, Lead, C, Along[B->Number], P.Front);
 		P = Pupil(Rest, P.Front); P.Place(Along[B->Number]);
 		Hand = true; Blinker = 0; Turned = 0; Idle = 0; Talk = 0;
 		return true;
 	}
-	double Where(const Leg_& Q) const { const Street& R = Lead.Map->Streets[(size_t)Q.M.From.On]; return Q.M.From.On < (int)Lead.Map->Streets.size() ? R.Along(C.X, C.Y, Q.M.From.Way) : 0; }
 	void Run(double Dt) { while (Step(Dt)) {} for (double Q = 0; Q < 0.5 && !Ex.Paper.Ended(); Q += Dt) Step(Dt); }
 	static inline bool Verbose = false;
 };

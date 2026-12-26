@@ -173,17 +173,23 @@ function Step-Tour {
 }
 
 function Step-ExamCheck {
-    # what needs no picture runs beside it in games without graphics: the long ways through the course, and every mistake the examiner knows, made on purpose, in three parts
+    # what needs no picture runs in games without graphics: beside the pictures the long ways through the course, and every mistake the examiner knows, made on purpose, in three parts; after them the whole tests in five parts
     $Saved = Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs'
     $Beside = [ordered]@{ 'ExamDrives' = '-ExamDrives'; 'ExamLessons1' = '-ExamLessons=1/3'; 'ExamLessons2' = '-ExamLessons=2/3'; 'ExamLessons3' = '-ExamLessons=3/3' }
-    $Games = foreach ($Name in $Beside.Keys) {
-        $Log = Join-Path $Saved "$Name.log"
-        if (Test-Path $Log) { Remove-Item $Log }
-        Start-Process (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') -PassThru -WindowStyle Hidden -ArgumentList @("`"$Project`"", '/Engine/Maps/Entry?game=/Script/TokyoTaxi.ExamGameMode', '-game', '-nullrhi', '-nosound', '-unattended', '-UseFixedTimeStep', '-FPS=50', '-ExamCheck', $Beside[$Name], "-abslog=`"$Log`"")
+    $After = [ordered]@{}
+    1..5 | ForEach-Object { $After["ExamTests$_"] = "-ExamTests=$_/5" }
+    function Start-Games($List) {
+        foreach ($Name in $List.Keys) {
+            $Log = Join-Path $Saved "$Name.log"
+            if (Test-Path $Log) { Remove-Item $Log }
+            Start-Process (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') -PassThru -WindowStyle Hidden -ArgumentList @("`"$Project`"", '/Engine/Maps/Entry?game=/Script/TokyoTaxi.ExamGameMode', '-game', '-nullrhi', '-nosound', '-unattended', '-UseFixedTimeStep', '-FPS=50', '-ExamCheck', $List[$Name], "-abslog=`"$Log`"")
+        }
     }
+    $Games = Start-Games $Beside
     Step-Play @('-ExamCheck', '-unattended')
     foreach ($Game in $Games) { $Game.WaitForExit() }
-    foreach ($Log in @('TokyoTaxi') + @($Beside.Keys) | ForEach-Object { Join-Path $Saved "$_.log" }) {
+    foreach ($Game in (Start-Games $After)) { $Game.WaitForExit() }
+    foreach ($Log in @('TokyoTaxi') + @($Beside.Keys) + @($After.Keys) | ForEach-Object { Join-Path $Saved "$_.log" }) {
         $Lines = @(if (Test-Path $Log) { Select-String -Path $Log -Pattern 'exam check' | ForEach-Object Line })
         $Lines | ForEach-Object { Write-Host "   $_" }
         if (-not ($Lines -match 'passed') -or ($Lines -match 'FAIL')) { throw "the exam mode did not pass its own check; see $Log" }

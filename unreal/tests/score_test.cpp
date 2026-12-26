@@ -98,7 +98,7 @@ int main(int N, char** V)
 		const Result* Pole = nullptr; for (const Job& J : Jobs) if (J.L->Id == "清单：终点离标杆 0.4 米" && !Pole) Pole = &J.R;
 		CHECK(Pole && std::abs(Lines(Pole->Tape) - Pole->Seconds * 10 - 12) < 12 && Pole->Tape.find("-5\t终点没有对准标杆\t离标杆 0.4") != std::string::npos && Pole->Tape.find("停止位置不適［前・後］") != std::string::npos, "the record holds ten lines a second and the mistake with its article (%d lines)", Pole ? Lines(Pole->Tape) : 0);
 		std::string Left;
-		for (const Rule& R : Ex.Book.All) if (R.Is != Rule::Kind::Later && !Shown.count(R.Key) && !OnlyInTour().count(R.Key)) Left += " " + R.Key;
+		for (const Rule& R : Ex.Book.All) if (R.Is != Rule::Kind::Later && !Shown.count(R.Key) && !OnlyInTour().count(R.Key) && !OnlyOnBoard().count(R.Key)) Left += " " + R.Key;
 		CHECK(Left.empty(), "every rule that is judged was broken once on purpose%s", Left.empty() ? "" : (", but not:" + Left).c_str());
 	}
 	std::printf("%s\n", Bad ? "FAILED" : "all passed");

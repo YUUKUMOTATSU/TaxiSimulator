@@ -173,7 +173,7 @@ struct Examiner
 	// The start that is judged in full, from standing at the pole.
 	void Formal() { Muted = false; Now.Formal = Now.Parked = Now.Settled = true; Now.Checked = false; Now.Open.clear(); Now.Side = false; Now.For = Why::None; }
 	// Something that was judged elsewhere: getting in, or not following the examiner.
-	int Note(const char* Key, double Value = 0, double Limit = 0) { return Book_(Key, Value, Limit); }
+	int Note(const char* Key, double Value = 0, double Limit = 0) { const bool Was = Muted; Muted = false; const int I = Book_(Key, Value, Limit); Muted = Was; return I; }
 
 private:
 	enum class Why { None, Go, Change, Turn };

@@ -256,7 +256,8 @@ void AExamYard::Build()
 void AExamYard::Furnish()
 {
 	for (UPrimitiveComponent* C : Things) if (C) C->DestroyComponent();
-	Things.Reset(); Solids.Reset(); Heads.Reset();
+	Things.Reset(); Solids.Reset(); Heads.Reset(); Arms.Reset();
+	RailLamp[0] = RailLamp[1] = nullptr; RailLit = -1;
 	MissingMeshes = 0;
 	TMap<FString, UInstancedStaticMeshComponent*> Kinds;
 	for (const sim::Prop& P : Sim.Props)
@@ -282,6 +283,15 @@ void AExamYard::Furnish()
 		}
 		if (*Known) (*Known)->AddInstance(FTransform(Ginza::Yaw(P.Yaw) + FRotator(FMath::RadiansToDegrees(P.Pitch), 0, 0), Ginza::Pos(P.X, P.Y, P.Z)));
 	}
+	for (const sim::Prop& P : Sim.Props)
+	{
+		if (P.Mesh != "rail_gate") continue;
+		const double Side = -0.22;                                            // the arm turns beside the box
+		UStaticMeshComponent* C = Ginza::AddMesh(this, Shape, TEXT("School/rail_arm"), Ginza::Pos(P.X - Side * std::sin(P.Yaw), P.Y + Side * std::cos(P.Yaw), P.Z + 0.88), Ginza::Yaw(P.Yaw));
+		if (!C) { ++MissingMeshes; continue; }
+		Things.Add(C); Arms.Add(C);
+	}
+	if (UInstancedStaticMeshComponent** C = Kinds.Find(TEXT("rail_alarm")); C && *C) { RailLamp[0] = Ginza::Lamp(*C, TEXT("rail_lamp_l")); RailLamp[1] = Ginza::Lamp(*C, TEXT("rail_lamp_r")); }
 	for (const sim::Solid& S : Sim.Solids)
 	{
 		UBoxComponent* C = NewObject<UBoxComponent>(this);
@@ -311,6 +321,9 @@ void AExamYard::Furnish()
 
 void AExamYard::ShowSignals()
 {
+	const double Up = FMath::SmoothStep(0.0, 1.0, Rail.Arm) * 86;
+	for (UStaticMeshComponent* C : Arms) if (C && !FMath::IsNearlyEqual(C->GetRelativeRotation().Pitch, Up, 1e-3)) C->SetRelativeRotation(FRotator(Up, C->GetRelativeRotation().Yaw, 0));
+	if (RailLit != Rail.Lamp()) { RailLit = Rail.Lamp(); for (int32 I = 0; I < 2; ++I) Ginza::Glow(RailLamp[I], RailLit == I + 1 ? 1.f : 0.f); }
 	for (FHead& H : Heads)
 	{
 		int32 On = (int32)Sim.Clock.Car(H.Phase);
@@ -325,6 +338,8 @@ void AExamYard::ShowSignals()
 	}
 }
 
+double AExamYard::ArmAngle() const { return Arms.Num() && Arms[0] ? Arms[0]->GetRelativeRotation().Pitch : -1; }
+
 FString AExamYard::SignalsNow() const
 {
 	FString S;
@@ -335,7 +350,7 @@ FString AExamYard::SignalsNow() const
 void AExamYard::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	Sim.Clock.Step(Dt);
+	if (!bHeld) { Sim.Clock.Step(Dt); Rail.Step(Dt, bNear); }
 	ShowSignals();
 }
 

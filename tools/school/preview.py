@@ -14,6 +14,8 @@ import numpy as np
 from PIL import Image
 
 VIEWS = {  # eye, target, width of the picture in degrees
+    "roof": ((-.5, -1.35, 1.72), (-.02, -.62, 1.36), 45), "lid": ((-3.3, -.4, 1.65), (-1.75, 0, 1.03), 45),
+    "door": ((-1.6, -3.6, 1.5), (.3, -.8, .75), 42), "door2": ((2.6, -3.2, 1.5), (.3, -.8, .75), 42), "door_in": ((.1, -.2, 1.15), (.3, -.95, .75), 95), "sill": ((.2, -2.2, 1.7), (.3, -.7, .6), 70),
     "driver": ((-.08, -.36, 1.155), (.6, -.30, .98), 86), "wide": ((-.30, -.20, 1.22), (.7, -.10, .75), 95), "dials": ((-.05, -.36, 1.12), (.70, -.36, .893), 34), "wheel": ((-.02, -.36, 1.18), (.33, -.36, .86), 62),
     "centre": ((-.05, -.20, 1.08), (.62, -.02, .79), 40), "console": ((-.25, -.30, 1.05), (.25, -.02, .52), 60), "feet": ((.35, -.36, .80), (.95, -.36, .38), 70), "feet2": ((.35, .36, .80), (.95, .36, .38), 70),
     "left": ((-.08, -.36, 1.155), (.3, .60, 1.02), 80), "right": ((-.08, -.36, 1.155), (.5, -.95, 1.02), 70), "room": ((-.08, -.36, 1.155), (.39, 0, 1.28), 40), "back": ((.2, -.05, 1.15), (-1.2, 0, .85), 90), "belt": ((.55, .0, 1.15), (-.2, -.35, .75), 60),
@@ -45,13 +47,18 @@ def turn(axis, deg):
 
 def assemble(folder):
     q = json.load(open(os.path.join(folder, "school.json"), encoding="utf-8"))["car"]
-    st = {"steer": 0, "handbrake": 1, "selector": "P", "blinker": 0, "belt": 1, "speed": 0, "rpm": .75, "fuel": .7, **json.loads(os.environ.get("STATE", "{}"))}
+    st = {"steer": 0, "handbrake": 1, "selector": "P", "blinker": 0, "belt": 1, "door": 0, "pane": 0, "speed": 0, "rpm": .75, "fuel": .7, **json.loads(os.environ.get("STATE", "{}"))}
     I, o = np.eye(3), []
 
     def put(name, at=(0, 0, 0), R=I):
         o.extend((m, v @ R.T + at, n @ R.T, t) for m, v, n, t in glb(os.path.join(folder, "meshes", name + ".glb")))
     for n in ("body", "body_glass", "interior", "interior_glass", "lamps", "belt_on" if st["belt"] else "belt_off"):
         put(n)
+    a = turn(q["door"]["axis"], st["door"])
+    put("door", q["door"]["at"], a)
+    d = turn(q["pane"]["axis"], q["pane"]["move"] * st["pane"])
+    for m, v, n, t in glb(os.path.join(folder, "meshes", "door_glass.glb")):
+        o.append((m, (v @ d.T + np.array(q["pane"]["at"]) - q["door"]["at"]) @ a.T + q["door"]["at"], n @ d.T @ a.T, t))
     put("steer", q["steer"]["at"], turn(q["steer"]["axis"], st["steer"]))
     put("selector", q["selector"]["at"], turn(q["selector"]["axis"], q["selector"][st["selector"]]))
     for n, k in (("handbrake", st["handbrake"]), ("blinker", st["blinker"]), ("wiper", 0), ("throttle", 0), ("brake", 0), ("brake2", 0)):

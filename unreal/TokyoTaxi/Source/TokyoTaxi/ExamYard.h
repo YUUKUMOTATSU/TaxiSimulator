@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Sim/Course.h"
+#include "Sim/Crossing.h"
 #include "ExamYard.generated.h"
 
 /** Numbers that are tuned by driving: Config/DefaultExam.ini. */
@@ -23,6 +24,7 @@ public:
 	UPROPERTY(Config) bool KeepGoing = false;
 	UPROPERTY(Config) FString Route = TEXT("route_1");
 	UPROPERTY(Config) int32 Subtitles = 2;
+	UPROPERTY(Config) double VoiceLoud = 1;
 	UPROPERTY(Config) double KeyThrottle = 0.35;
 	UPROPERTY(Config) double KeyBrake = 0.40;
 	UPROPERTY(Config) double KeyLightBrake = 0.03;
@@ -62,7 +64,11 @@ public:
 	FString SolidName(const UPrimitiveComponent* Hit) const;
 	/** The lamps that are lit, one letter for each head: G, Y, R, - for none. */
 	FString SignalsNow() const;
+	sim::Crossing Rail;                                                      // bell, lamps and arms of the level crossing
+	double ArmAngle() const;                                                  // of its arms, 0: across the road
 	int32 MissingMeshes = 0;
+	bool bNear = false;                                                       // the car is close to the level crossing: it does not begin to ring now
+	bool bHeld = false;                                                       // the signals stand still while the game is paused
 
 private:
 	void Build();
@@ -71,6 +77,9 @@ private:
 	struct FHead { std::string Phase; bool bWalk = false; class UMaterialInstanceDynamic* Lamp[3] = {}; int32 Lit = -1; };       // green, yellow, red
 	void ShowSignals();
 	TArray<FHead> Heads;
+	class UMaterialInstanceDynamic* RailLamp[2] = {};
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Arms;
+	int32 RailLit = -1;
 	TMap<const UPrimitiveComponent*, FString> Solids;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Things;               // everything that stands on the ground
 	UPROPERTY() TObjectPtr<class ADirectionalLight> Sun;

@@ -127,16 +127,18 @@ def crossing():
         g = FRONT.at(s, .07, 2.05)
         l = Frame(g.o, g.t, -g.up, g.n)
         P.m.lathe(l, [(.0001, -.01), (.19, -.01), (.19, .012), (.155, .014)], "sign_ink", 32)
-        P.m.lathe(l, [(.15, .012), (.10, .035), (.0001, .045)], "tail_off", 32)
+        P.m.lathe(l, [(.15, .012), (.10, .035), (.0001, .045)], "rail_lamp_l" if s < 0 else "rail_lamp_r", 32)
     P.m.lathe(X.at(0, 0, 3.17), [(.0001, .16), (.07, .13), (.1, .04), (.11, 0), (.0001, 0)], "paint_grey", 20)
     P.b(FRONT, -.2, .2, .05, .22, 1.0, 1.5, "paint_grey", .015)
     yield P.done()
 
-    P = Part("rail_gate")                                                # the arm stands up; the road is to its +x side
+    P = Part("rail_gate")                                                # its arm turns about (0, -.22, .88); the road is to its +x side
     P.b(X, -.2, .2, -.2, .2, 0, .12, "concrete", .015)
     P.b(X, -.17, .17, -.15, .15, .12, 1.05, "sign_amber", .02)
     P.b(X, -.05, .05, -.2, -.15, .78, .98, "sign_ink", .01)
-    f = Frame((0, -.22, .88), (math.sin(math.radians(4)), 0, math.cos(math.radians(4))), (0, -1, 0), (-math.cos(math.radians(4)), 0, math.sin(math.radians(4))))
+    yield P.done()
+    P = Part("rail_arm")                                                 # lies along +x
+    f = Frame((0, 0, 0), (1, 0, 0), (0, -1, 0), (0, 0, 1))
     P.b(f, -.55, -.1, -.03, .03, -.09, .09, "paint_grey", .01)
     for i in range(11):
         P.m.cyl(Frame(f.p([[i * .36, 0, 0]])[0], f.n, f.up, f.t), .03 - i * .0012, 0, .36, "sign_ink" if i % 2 else "sign_amber", 12, caps=i == 10)

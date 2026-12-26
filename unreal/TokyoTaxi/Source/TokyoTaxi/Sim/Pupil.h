@@ -12,7 +12,7 @@ namespace sim
 {
 struct Act
 {
-	enum class Do { Look, Blink, Stop, Wait, Green, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way, Light } What;      // Light: up to this line of the signal (A = 1 or 0, its phase A or B), and on when it is green
+	enum class Do { Look, Blink, Stop, Wait, Green, Quiet, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way, Light } What;      // Quiet: until the level crossing is open; Light: up to this line of the signal (A = 1 or 0, its phase A or B), and on when it is green
 	double At = -1;                             // when the bumper has come this far along the way, metres; below 0: right after the one before
 	double A = 0, B = 0, C = 0;
 };
@@ -47,6 +47,7 @@ struct Pupil
 	Route Now_;
 	Pilot Eye;
 	double Front = 3.44;                        // rear axle to bumper
+	bool Rings = false;                         // it hears and sees the level crossing
 
 	explicit Pupil(const Lesson& From, double Reach = 3.44) : L(&From), Front(Reach) { Take(0); }
 	void Pose(const CarSpec& S, double& X, double& Y, double& Yaw) const { Eye.Pose(S, 0, X, Y, Yaw); }
@@ -81,6 +82,7 @@ struct Pupil
 				break;
 			case Act::Do::Wait: if ((Passed += Dt) < A.A) Busy = true; break;
 			case Act::Do::Green: Busy = Clock.Car(A.A > 0 ? "A" : "B") != Lamp::Green; break;
+			case Act::Do::Quiet: Busy = Rings; break;
 			case Act::Do::Raw: Busy = (Passed += Dt) <= A.C; if (Busy) { In.Throttle = A.A; In.Brake = A.B; } else { Hold = A.A; Held = false; } break;
 			case Act::Do::Kerb:                                               // on until a wheel touches (A = 0) or has gone up and this far
 			{

@@ -3,13 +3,16 @@
 #include "GameFramework/Actor.h"
 #include "Sim/Course.h"
 #include "Sim/Lessons.h"
+#include "Sim/Trips.h"
 #include "ExamCheck.generated.h"
 
 class AExamPawn;
 
 /**
  * -ExamCheck: drives a list of small situations in the running game, compares what the car reports with what it must be, takes a picture of each and closes the game.
+ * -ExamCheck -ExamOnly=board+rail: only the scenes whose names begin like this.
  * -ExamCheck -ExamDrives: every way through the course from end to end instead. Needs no picture; build.ps1 runs it beside the other with -nullrhi and a fixed time step.
+ * -ExamCheck -ExamTests=1/5: the first fifth of the whole tests of Sim/Trips.h, as unreal/tests/tour_test.cpp drives them, and one that is begun, sat in, got out of and ended with nothing but the buttons of a pad.
  * -ExamCheck -ExamLessons=1/3: the first third of the lessons of Sim/Lessons.h, each with one mistake or none, as unreal/tests/score_test.cpp drives them, but in the game. The other thirds run beside it.
  */
 UCLASS()
@@ -35,6 +38,7 @@ private:
 		const char* Route = nullptr;                                          // the car follows this way through the course instead of Drive
 		const char* Lesson = nullptr;                                         // a learner drives this lesson instead
 		bool bTest = false;                                                   // as a mock test
+		int32 Trip = -1;                                                      // a whole test of the list
 		FVector From = FVector::ZeroVector, To = FVector::ZeroVector;         // a picture from here to there (metres) when Angle is not 0
 		float Angle = 0;
 	};
@@ -44,6 +48,23 @@ private:
 	void AddDrives();
 	void AddDesk();                                                           // the examiner in the game: looks, window, door, mock test, sheet, record
 	void AddLessons();
+	void AddTests(AExamPawn& Me);
+	void AddBoarding();                                                       // pictures of getting in, and of the menus
+	bool Tried(const AExamPawn& Me, FString& Found);                          // is the sheet of the whole test what it should be?
+	/** The hands of someone with a pad: one thing after another, each until it is done. */
+	struct FHands
+	{
+		struct FDo { const TCHAR* Name; TFunction<bool(AExamPawn& Me, double T)> Do; };
+		TArray<FDo> List;
+		int32 At = 0;
+		double T = 0;
+		bool Done() const { return At >= List.Num(); }
+		const TCHAR* Name() const { return Done() ? TEXT("done") : List[At].Name; }
+		bool Past(const TCHAR* Name) const { for (int32 I = 0; I < FMath::Min(At, List.Num()); ++I) if (!FCString::Strcmp(List[I].Name, Name)) return true; return false; }
+		void Step(AExamPawn& Me, double Dt);
+	};
+	FHands Hands;
+	void Board(bool bAll);                                                    // fills Hands: the way in, and all the rest of a test
 	void Learn(AExamPawn& Me, sim::CarInput& In);
 	bool Graded(const AExamPawn& Me, FString& Found) const;                   // did the examiner write down what the lesson says?
 	void Follow(AExamPawn& Me, sim::CarInput& In);
@@ -54,6 +75,12 @@ private:
 	sim::Course Plan;                                                         // the course the lessons were made for
 	TUniquePtr<sim::Lessons> Lessons;
 	TUniquePtr<sim::Pupil> Pupil;
+	TUniquePtr<sim::Chauffeur> Driver;
+	TUniquePtr<sim::Trips> Trips;
+	sim::Lesson Drive, Rest;                                                  // of the whole test that is going on; how it goes on after a stop
+	std::vector<double> Along;                                                // how far it had come at each bookmark
+	FString StoppedBy;                                                             // what stopped it before it was taken up again
+	bool bTests = false, bRing = false;                                       // bRing: the level crossing is still to begin
 	double Over = -1;                                                         // when the learner was through
 	int32 Part = 0, Parts = 0;
 	double Nearest = 9;                                                       // metres from a tyre to a kerb while following a way

@@ -9,6 +9,7 @@
 #include "Misc/Parse.h"
 #include "SchoolCar.h"
 #include "TaxiSynth.h"
+#include "ExamVoice.h"
 
 namespace
 {
@@ -34,12 +35,19 @@ void AExamPawn::BeginPlay()
 	Dash.Idle = Dash.Rpm = School->Idle;
 	if (Yard) { Yard->Sim.Radius = Car.S.Tyre; Yard->Sim.Half = School->TyreWidth / 2; Car.Road = &Yard->Sim; }
 	Gauges.Against = Set->KerbTouch; Gauges.Away = Set->KerbTouch * 3; Gauges.UpShare = Set->KerbUp; Gauges.Forget = Set->RollForget;
+	Subtitles = FMath::Clamp(Set->Subtitles, 0, 3);
 	Neck.Mirror = Set->LookMirror; Neck.Side = Set->LookWindow; Neck.Back = Set->LookBack; Neck.Quick = Set->LookQuick;
 	Traction = Car.S.Traction;
 	Desk.bKeep = !FParse::Param(FCommandLine::Get(), TEXT("ExamCheck"));
 	Hands.Fine = Set->SteerFine; Hands.Turn = Set->SteerTurn; Hands.Back = Set->SteerBack;
 	Meter.Set(sim::Flag::Off);
 	Super::BeginPlay();
+	Voice = NewObject<UExamVoice>(this);
+	Voice->SetupAttachment(RootComponent);
+	Voice->Loud = (float)Set->VoiceLoud;
+	Voice->RegisterComponent();
+	Voice->Start();
+	Desk.Voice = [this](const FString& Key) { return Voice->Speak(Key); };
 	GoTo(0);
 	SetView(0);
 	if (!bCar) Note(TEXT("教习车还没有生成：先运行 build.ps1 -Area exam"), 2);
@@ -53,13 +61,22 @@ void AExamPawn::BuildCar()
 	HeadLamp = Ginza::Lamp(School->GetShell(), TEXT("head_lamp"));
 	AmberLeft = Ginza::Lamp(School->GetGlass(), TEXT("amber_lens_l"));
 	AmberRight = Ginza::Lamp(School->GetGlass(), TEXT("amber_lens_r"));
+	if (UStaticMeshComponent* D = School->GetDoor()) if (const int32 I = D->GetMaterialIndex(TEXT("amber_lens_r")); I != INDEX_NONE && AmberRight) D->SetMaterial(I, AmberRight);
+	Board.Hull = {School->Nose, School->Long, School->Wide};
+	Board.Ready();
 }
 
 void AExamPawn::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	Sound->Rpm = (float)Dash.Rpm;
-	Sound->bBlink = bHazard || (Blinker && Dash.Live());
+	Sound->bBlink = (bHazard || (Blinker && Dash.Live())) && !IsFrozen();
+	Sound->Inside = IsOnFoot() ? 0.f : (float)FMath::Clamp(1 - Board.Door * 1.2 - (Dash.Window ? 0.35 : 0), 0.1, 1.0);
+	double Bell = 0;
+	if (Yard && Desk.Judge.Map.RailOn >= 0) { const sim::Box& Z = Desk.Judge.Map.Rail; Yard->bNear = std::hypot((Z.X0 + Z.X1) / 2 - Car.X, (Z.Y0 + Z.Y1) / 2 - Car.Y) < 10; }
+	if (Yard && Yard->Rail.Rings() && !IsFrozen())
+		for (const sim::Prop& P : Yard->Sim.Props) if (P.Mesh == "rail_alarm") Bell = FMath::Max(Bell, FMath::Pow(8 / FMath::Max(8.0, std::hypot(P.X - Car.X, P.Y - Car.Y)), 1.3));
+	Sound->Bell = (float)(Bell * (1 - 0.6 * Sound->Inside));                // the window lets it in
 }
 
 void AExamPawn::EndPlay(const EEndPlayReason::Type Why)
@@ -97,10 +114,20 @@ void AExamPawn::Park(double X, double Y, double Yaw)
 	Notes.Reset();
 	Hits.Reset();
 	Knocks.clear();
-	bSheet = bSticky = bAlarm = false;
+	bSheet = bSticky = bGone = false;
+	Ask = EAsk::None; SheetTop = 0;
+	Board.Ready();
 	Car.S.Traction = Traction;
 	if (!Yard) return;
+	Voice->Hush();
 	if (Judged != Yard->Opened) { Judged = Yard->Opened; Desk.Open(*Yard, {School->Nose, School->Long, School->Wide}); }
+	if (!bVoiced && Desk.Speech.All.size())
+	{
+		bVoiced = true;
+		TArray<FString> Keys;
+		for (const auto& P : Desk.Speech.All) Keys.Add(FExamDesk::Say(P.Key));
+		Voice->Load(Keys);
+	}
 	Desk.Begin(false, Yard->Spots.IsValidIndex(Spot) ? Yard->Spots[Spot].Id : FString());
 }
 
@@ -108,21 +135,88 @@ void AExamPawn::SetTest(bool bOn)
 {
 	if (!bOn)
 	{
-		const bool bGone = Desk.IsTest() && !Desk.IsOver();
-		if (bGone) Desk.Leave();
+		const bool bAway = Desk.IsTest() && !Desk.IsOver();
+		if (bAway) Desk.Leave();
 		GoTo(Spot);
-		Note(bGone ? TEXT("模拟考试放弃了，回到练习") : TEXT("回到练习：扣分当场显示"));
+		Note(bAway ? TEXT("模拟考试放弃了，回到练习") : TEXT("回到练习：扣分当场显示"));
 		return;
 	}
 	GoTo(0);
-	if (!Desk.IsOpen()) { Note(TEXT("这块场地没有考官"), 1); return; }
+	if (!Desk.IsOpen() || !Desk.HasRoute()) { Note(Desk.IsOpen() ? TEXT("没有考试路线，见日志") : TEXT("这块场地没有考官"), 1); return; }
+	Park(Desk.Way.X, Desk.Way.Y, Desk.Way.Yaw);
 	Dash.Key = sim::Dash::Power::Off; Dash.Belt = false; Dash.Rpm = 0;       // as the car stands when it is handed over
-	Desk.Begin(true, Yard->Spots[0].Id);
+	Desk.Begin(true, FExamDesk::Say(Desk.Way.Title), true);
+	Board.Begin((unsigned)FPlatformTime::Cycles());
 	SetTopView(false);
 	SetView(0);
 	FreeYaw = FreePitch = 0; Neck = {Neck.Mirror, Neck.Side, Neck.Back, Neck.Quick};
 	bShowHelp = false;
-	Note(TEXT("模拟考试开始：考完才公布扣分。请准备好后出发"));
+	UE_LOG(LogGinza, Display, TEXT("exam: a mock test begins on foot at %.2f %.2f"), Car.X, Car.Y);
+}
+
+void AExamPawn::LeadCheck(const sim::Lesson& L, double X, double Y, double Yaw)
+{
+	SetTest(true);
+	Teleport(X, Y, Yaw);
+	Board.Ready(); Board.Free = false;
+	Desk.Judge.Exam = L.Exam;
+	if (Yard) { Yard->Sim.Clock.T = L.Clock; Yard->Rail.Set(L.Alarm ? sim::Crossing::Mode::On : sim::Crossing::Mode::Off); }
+}
+
+FString AExamPawn::NameOf(EChoice C) const
+{
+	static const TCHAR* Words[] = {TEXT("关"), TEXT("日语"), TEXT("中文"), TEXT("日语和中文")};
+	switch (C)
+	{
+	case EChoice::GoOn: return TEXT("继续考试");
+	case EChoice::Words: return FString(TEXT("字幕：")) + Words[Subtitles];
+	case EChoice::GiveUp: return TEXT("放弃考试");
+	case EChoice::Again: return TEXT("从这个课题前重来");
+	case EChoice::Sheet: return TEXT("看成绩表");
+	case EChoice::Restart: return TEXT("再考一次");
+	default: return TEXT("回到练习");
+	}
+}
+
+void AExamPawn::Open(EAsk What)
+{
+	Ask = What; Chosen = 0;
+	Choices.Reset();
+	if (What == EAsk::Pause) Choices = {EChoice::GoOn, EChoice::Words, EChoice::GiveUp};
+	if (What == EAsk::Stopped) { if (!Desk.Marks.All.empty()) Choices.Add(EChoice::Again); Choices.Append({EChoice::Sheet, EChoice::Restart, EChoice::Practice}); }
+	if (What == EAsk::Over) { if (Desk.IsStopped() && !Desk.WasLeft() && !Desk.Marks.All.empty()) Choices.Add(EChoice::Again); Choices.Append({EChoice::Restart, EChoice::Practice, EChoice::Sheet}); }
+	if (Yard) Yard->bHeld = IsFrozen();
+	Voice->bHeld = IsFrozen();
+}
+
+void AExamPawn::Choose(EChoice C)
+{
+	if (C == EChoice::Words) { Subtitles = (Subtitles + 1) % 4; return; }
+	Open(EAsk::None);
+	switch (C)
+	{
+	case EChoice::GiveUp: Desk.Leave(); bSheet = true; SheetTop = 0; Note(TEXT("考试放弃了")); break;
+	case EChoice::Sheet: bSheet = true; SheetTop = 0; break;
+	case EChoice::Restart: SetTest(true); break;
+	case EChoice::Practice: SetTest(false); break;
+	case EChoice::Again:
+		if (!Desk.Again(Car, Gauges, Dash)) { Note(TEXT("没有可以重来的地方"), 1); bSheet = true; break; }
+		{ const sim::Car Was = Car; Teleport(Was.X, Was.Y, Was.Yaw); Car = Was; }      // the body and the camera follow at once
+		bHand = true; Blinker = 0; bHazard = bSheet = bGone = false; Hands.At = 0;
+		Board.Again();
+		Knocks.clear(); Hits.Reset(); Notes.Reset();
+		Note(TEXT("从这个课题前重新开始，这次的成绩不算正式成绩"));
+		break;
+	default: break;
+	}
+}
+
+void AExamPawn::SetLock(bool bOn)
+{
+	const bool bWas = Board.Locked;
+	Board.SetLock(bOn);
+	if (Board.Locked != bWas) Note(bOn ? TEXT("车门锁上") : TEXT("车门开锁"));
+	else if (Board.Door > sim::Boarding::Ajar) Note(TEXT("车门没关，锁不上"));
 }
 
 void AExamPawn::Ready(const sim::Lesson& L, double X, double Y, double Yaw)
@@ -131,9 +225,9 @@ void AExamPawn::Ready(const sim::Lesson& L, double X, double Y, double Yaw)
 	bHand = L.Cold;
 	if (!L.Cold) Car.G = sim::Gear::D;
 	else { Dash.Key = sim::Dash::Power::Off; Dash.Belt = false; Dash.Rpm = 0; }
-	bSticky = L.Sticky; bAlarm = L.Alarm;
+	bSticky = L.Sticky;
 	if (L.Traction > 0) Car.S.Traction = L.Traction;
-	if (Yard) Yard->Sim.Clock.T = L.Clock;
+	if (Yard) { Yard->Sim.Clock.T = L.Clock; Yard->Rail.Set(L.Alarm ? sim::Crossing::Mode::On : sim::Crossing::Mode::Off); }
 	Desk.Judge.Exam = L.Exam;
 }
 
@@ -145,7 +239,10 @@ void AExamPawn::Touch(const sim::Act& A)
 	case Do::Blink: SetBlinker((int32)A.A); break;
 	case Do::Hand: SetHandBrake(A.A > 0); break;
 	case Do::Shift: SelectGear((sim::Gear)(int32)A.A); break;
-	case Do::Door: Dash.Door = A.A > 0; break;
+	case Do::Door:
+		Board.Door = A.A > 0 ? 0.3 : 0;
+		if (A.A <= 0 && Desk.Judge.Out) { Board.Is = sim::Boarding::Phase::Away; Board.Locked = true; }      // out of the car, and away
+		break;
 	case Do::Window: SetWindow(A.A > 0); break;
 	case Do::Belt: SetBelt(A.A > 0); break;
 	case Do::Key: Dash.Key = A.A > 0 ? sim::Dash::Power::Run : sim::Dash::Power::Off; if (A.A > 0) Dash.Rpm = 1300; break;
@@ -198,15 +295,6 @@ void AExamPawn::SetWindow(bool bDown)
 	Note(bDown ? TEXT("驾驶座车窗打开") : TEXT("驾驶座车窗关上"));
 }
 
-void AExamPawn::SetDoor(bool bOpen)
-{
-	if (bOpen == Dash.Door) return;
-	if (bOpen && Car.Speed() > 0.1) { Note(TEXT("车还在动，不能开门")); return; }
-	Dash.Door = bOpen;
-	Sound->Knocks += bOpen ? 2 : 4;
-	Note(bOpen ? TEXT("驾驶座车门打开") : TEXT("驾驶座车门关上"));
-}
-
 void AExamPawn::PushStart()
 {
 	++Sound->Knocks;
@@ -234,6 +322,8 @@ void AExamPawn::Lamps(float Dt)
 	In.Stalk = Blinker; In.Gear = Car.G;
 	In.bHazard = bHazard; In.bHand = bHand; In.bLamps = bLampsShown;
 	In.bFlashLeft = bBlinkOn && (bHazard || Blinker > 0); In.bFlashRight = bBlinkOn && (bHazard || Blinker < 0);
+	In.Door = Board.Door; In.bWindow = Dash.Window; In.Tilt = (Board.Wheel.At - 0.5) * 2;
+	for (int32 I = 0; I < 3; ++I) In.Askew[I] = Board.Off[I];
 	School->Show(In, Dash, Car, Dt);
 }
 
@@ -244,7 +334,7 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 	const UExamSettings* Set = GetDefault<UExamSettings>();
 	PollPad(PC);
 	const sim::Pad& P = PadNow;
-	double Stick = -P.Lx, LookX = 0, LookY = 0;
+	double Stick = -P.Lx, LookX = 0, LookY = 0, MenuX = 0, Ahead = 0, Aside = 0;
 	bool bHold = P.L3;
 	sim::See Eyes = P.R3 ? sim::See::Room : sim::See::Ahead;
 	In.Throttle = sim::Pedal(P.R2, Set->ThrottleFine);
@@ -256,10 +346,19 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 			{EKeys::C, ActView}, {EKeys::Q, ActLeft}, {EKeys::E, ActRight}, {EKeys::H, ActHorn}, {EKeys::F1, ActHelp}, {EKeys::F2, ActHud},
 			{EKeys::One, ExP}, {EKeys::Two, ExR}, {EKeys::Three, ExN}, {EKeys::Four, ExD}, {EKeys::SpaceBar, ExHand}, {EKeys::T, ExNext}, {EKeys::BackSpace, ExBack},
 			{EKeys::I, ExStart}, {EKeys::B, ExBelt}, {EKeys::G, ExHazard}, {EKeys::F, ActLamps},
-			{EKeys::R, ExWindow}, {EKeys::Y, ExDoor}, {EKeys::F3, ExSheet}, {EKeys::F4, ExTest},
+			{EKeys::R, ExWindow}, {EKeys::F3, ExSheet}, {EKeys::F4, ExTest}, {EKeys::Tab, ExMenu}, {EKeys::Y, ExAct}, {EKeys::Enter, ExYes}, {EKeys::P, ExPause}, {EKeys::Semicolon, ExLock},
 		};
 		for (const FBind& K : Keys) if (PC->IsInputKeyDown(K.Key)) A |= K.Act;
-		const auto Down = [PC](FKey X, FKey Y) { return PC->IsInputKeyDown(X) || PC->IsInputKeyDown(Y); };
+		const bool bArrows = Ask == EAsk::None && !Board.Menu && !bSheet;     // otherwise they move in the menu
+		const auto Down = [PC, bArrows](FKey X, FKey Y) { return PC->IsInputKeyDown(X) || (bArrows && PC->IsInputKeyDown(Y)); };
+		if (!bArrows)
+		{
+			if (PC->IsInputKeyDown(EKeys::Up)) A |= ExUp;
+			if (PC->IsInputKeyDown(EKeys::Down)) A |= ExDown;
+			MenuX = (PC->IsInputKeyDown(EKeys::Right) ? 1 : 0) - (PC->IsInputKeyDown(EKeys::Left) ? 1 : 0);
+		}
+		Ahead = (Down(EKeys::W, EKeys::Up) ? 1 : 0) - (Down(EKeys::S, EKeys::Down) ? 1 : 0);
+		Aside = (Down(EKeys::D, EKeys::Right) ? 1 : 0) - (Down(EKeys::A, EKeys::Left) ? 1 : 0);
 		if (Down(EKeys::W, EKeys::Up)) In.Throttle = FMath::Max(In.Throttle, Set->KeyThrottle);
 		if (Down(EKeys::S, EKeys::Down)) In.Brake = FMath::Max(In.Brake, Set->KeyBrake);
 		else if (PC->IsInputKeyDown(EKeys::X)) In.Brake = FMath::Max(In.Brake, Set->KeyLightBrake);
@@ -271,10 +370,42 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 		PC->GetInputMouseDelta(Mx, My);
 		LookX = Mx * 1.6; LookY = My * 1.6;
 	}
-	const FButton Buttons[] = {{P.Create, ActView}, {P.L1, ActLeft}, {P.R1, ActRight}, {P.Up, ExUp}, {P.Down, ExDown}, {P.Cross, ExHand}, {P.Triangle, ExStart}, {P.Right, ExBelt}, {P.Square, ExHazard}, {P.Left, ExWindow}, {P.Circle, ExDoor}, {P.Touch, ExSheet}};
+	const FButton Buttons[] = {{P.Create, ActView}, {P.L1, ActLeft}, {P.R1, ActRight}, {P.Up, ExUp}, {P.Down, ExDown}, {P.Cross, ExHand}, {P.Triangle, ExStart}, {P.Right, ExBelt}, {P.Left, ExWindow}, {P.Circle, ExAct}, {P.Touch, ExSheet}};
+	const bool bAsking = Ask != EAsk::None || bSheet, bChoosing = bAsking || Board.Menu;
 	for (const FButton& B : Buttons) if (B.bDown) A |= B.Act;
-	if (P.Options) { MenuHeld += Dt; if (MenuHeld > 1) A |= ExTest; }         // the menu button: short for the next place, long for a mock test
-	else { if (MenuHeld > 0 && MenuHeld <= 1) A |= ExNext; MenuHeld = 0; }
+	if (bChoosing)                                                           // the stick and the lower button belong to the menu
+	{
+		if (P.Cross) A = (A & ~(uint32)ExHand) | ExYes;
+		if (P.Ly > 0.6f) A |= ExUp;
+		if (P.Ly < -0.6f) A |= ExDown;
+		if (FMath::Abs(P.Lx) > 0.12f && FMath::Abs(P.Ly) < 0.6f) MenuX = P.Lx;
+		Stick = 0; bHold = true;
+	}
+	if (P.Options) { MenuHeld += Dt; if (MenuHeld > 1 && !Desk.IsTest()) A |= ExTest; }      // the menu button: short for the next place, in a test for its menu; long for a mock test
+	else { if (MenuHeld > 0 && MenuHeld <= 1) A |= Desk.IsTest() ? ExPause : ExNext; MenuHeld = 0; }
+	// the left button: short for the hazard lamps, on foot for the lock; long for seat, mirrors and lock
+	if (P.Square)
+	{
+		if (Board.Menu && SquareHeld == 0) { A |= ExMenu; bSquareUsed = true; }
+		SquareHeld += Dt;
+		if (SquareHeld > 0.45 && !bSquareUsed) { A |= ExMenu; bSquareUsed = true; }
+	}
+	else { if (SquareHeld > 0 && !bSquareUsed) A |= IsOnFoot() ? ExLock : ExHazard; SquareHeld = 0; bSquareUsed = false; }
+	BoardIn.Ahead = BoardIn.Side = BoardIn.TurnX = BoardIn.TurnY = 0;
+	BoardIn.MenuX = MenuX;
+	if (IsOnFoot())
+	{
+		const auto Fine = [](float V) { return (double)(V * FMath::Abs(V)); };
+		if (!bAsking)
+		{
+			BoardIn.Ahead = FMath::Abs(P.Lx) + FMath::Abs(P.Ly) > 0.05f ? P.Ly : Ahead; BoardIn.Side = FMath::Abs(P.Lx) + FMath::Abs(P.Ly) > 0.05f ? P.Lx : Aside;
+			BoardIn.TurnX = LookX + Fine(P.Rx) * 190 * Dt; BoardIn.TurnY = LookY + Fine(P.Ry) * 130 * Dt;
+		}
+		LookX = LookY = 0; Stick = 0; bHold = true; Eyes = sim::See::Ahead;
+		In.Throttle = In.Brake = 0;
+	}
+	if (bAsking) { LookX = LookY = 0; In.Throttle = 0; }
+	if (Board.Menu && Board.Wants() != sim::See::Ahead) Eyes = Board.Wants();      // they go to the mirror that is being set
 
 	Hands.Step(Stick, bHold, Dt);
 	In.Steer = Hands.At;
@@ -282,7 +413,7 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 	if (bBoth && !bBothFeet) Note(TEXT("油门和刹车一起踩：只算刹车"));
 	bBothFeet = bBoth;
 
-	Turn(P.Rx, P.Ry, Eyes, LookX, LookY, Dt);
+	if (IsOnFoot()) Turn(0, 0, sim::See::Ahead, 0, 0, Dt); else if (!IsFrozen()) Turn(P.Rx, P.Ry, Eyes, LookX, LookY, Dt);
 	if (Script)
 	{
 		In = sim::CarInput();
@@ -309,12 +440,59 @@ void AExamPawn::Turn(double X, double Y, sim::See Key, double MouseX, double Mou
 
 void AExamPawn::Press(uint32 E)
 {
+	if (Ask != EAsk::None)
+	{
+		if (E & ExUp) Chosen = (Chosen + Choices.Num() - 1) % Choices.Num();
+		if (E & ExDown) Chosen = (Chosen + 1) % Choices.Num();
+		if (E & ExYes) Choose(Choices[Chosen]);
+		else if (Ask != EAsk::Stopped && (E & (ExPause | ExAct))) Open(EAsk::None);
+		return;
+	}
+	if (bSheet)
+	{
+		if (E & ExUp) SheetTop = FMath::Max(0, SheetTop - 5);
+		if (E & ExDown)
+		{
+			int32 Hints = 0, All = (int32)Desk.Judge.Paper.List.size();
+			for (const sim::Fault& F : Desk.Judge.Paper.List) Hints += F.R->Is == sim::Rule::Kind::Hint;
+			SheetTop = FMath::Clamp(SheetTop + 5, 0, FMath::Max(0, FMath::Max(Hints, All - Hints) - SheetRows));
+		}
+		if (Desk.IsTest() && (E & (ExPause | ExYes))) { Open(EAsk::Over); return; }
+		if (!Desk.IsTest() && (E & (ExAct | ExYes))) { bSheet = false; return; }
+		E &= ExSheet | ExTest | ExNext | ExBack | ActHud;
+	}
+	if ((E & ExPause) && Desk.IsTest() && !Desk.IsOver()) { Open(EAsk::Pause); return; }
+	if (IsOnFoot())
+	{
+		if (E & ExLock) SetLock(!Board.Locked);
+		E &= ExSheet | ExTest | ExNext | ExBack | ActHud | ActHelp;
+	}
+	else if (Board.Menu)
+	{
+		if (E & ExUp) Board.Move(-1);
+		if (E & ExDown) Board.Move(1);
+		if (E & ExYes)
+		{
+			if (Board.Chosen == sim::Boarding::Item::Lock) SetLock(!Board.Locked);
+			if (Board.Chosen == sim::Boarding::Item::Belt) SetBelt(!Dash.Belt);
+			if (Board.Chosen == sim::Boarding::Item::Door) Board.Slam();
+		}
+		if (E & (ExMenu | ExAct)) Board.Toggle(true);
+		E &= ~(uint32)(ExUp | ExDown | ExHand | ExMenu);
+	}
+	else if (E & ExMenu)
+	{
+		Board.Toggle(Car.Speed() < 0.1);
+		if (!Board.Menu) Note(TEXT("停车后才能调座椅和镜子"));
+	}
+	if (E & ExLock) SetLock(!Board.Locked);
 	if (Desk.IsTest() && !Desk.IsOver())
 	{
 		if (E & ActView) Note(TEXT("模拟考试只有驾驶座视角"));
 		if (E & ExSheet) Note(TEXT("成绩表考完才公布"));
-		if (E & ExNext) Note(TEXT("模拟考试里不能换场地，长按菜单键或按 F4 放弃"));
-		E &= ~(uint32)(ActView | ExSheet | ExNext);
+		if (E & ExNext) Note(TEXT("模拟考试里不能换场地，菜单键可以暂停和放弃"));
+		if (E & ExTest) { Open(EAsk::Pause); Chosen = Choices.Num() - 1; return; }
+		E &= ~(uint32)(ActView | ExSheet | ExNext | ExBack);
 	}
 	if (E & ActView)
 	{
@@ -336,15 +514,50 @@ void AExamPawn::Press(uint32 E)
 	if (E & ExBelt) SetBelt(!Dash.Belt);
 	if (E & ExHazard) { bHazard = !bHazard; BlinkClock = 0; ++Sound->Knocks; }
 	if (E & ExWindow) SetWindow(!Dash.Window);
-	if (E & ExDoor) SetDoor(!Dash.Door);
-	if (E & ExSheet) { bSheet = !bSheet; if (bSheet && !Desk.IsOpen()) { bSheet = false; Note(TEXT("这块场地没有考官")); } }
+	if (E & ExSheet) { bSheet = !bSheet; SheetTop = 0; if (bSheet && !Desk.IsOpen()) { bSheet = false; Note(TEXT("这块场地没有考官")); } }
 	if (E & ExTest) { SetTest(!Desk.IsTest()); return; }
 	if (E & ExNext) GoTo(Spot + 1);
 	if (E & ExBack) { if (Desk.IsTest()) SetTest(true); else GoTo(Spot); }
 }
 
+/** Doors, seat and mirrors; and the learner's own feet. */
+void AExamPawn::OnBoard(float Dt)
+{
+	const bool bWasFoot = IsOnFoot(), bWasDoor = Dash.Door;
+	const sim::See At = Desk.IsOpen() ? Desk.Judge.Sight.Find(LookYaw, LookPitch) : sim::See::Ahead;
+	LookFor = At == LookAt ? LookFor + Dt : 0;
+	LookAt = At;
+	BoardIn.Look = LookFor > 0.25 ? At : sim::See::Ahead;
+	BoardIn.Act = !Board.Menu && Ask == EAsk::None && !bSheet && (Held & ExAct);
+	BoardIn.Lift = Board.Menu && (Held & ExYes);
+	BoardIn.Odo = Desk.Judge.Odo; BoardIn.Kmh = FMath::Abs(Car.Kmh()); BoardIn.Brake = Pedals.Brake;
+	BoardIn.Belt = Dash.Belt; BoardIn.Runs = Dash.Runs(); BoardIn.Hand = bHand; BoardIn.Park = Car.G == sim::Gear::P;
+	Board.Step(BoardIn, Dt);
+	if (Desk.IsLed() && Desk.Lead.Is == sim::Guide::Stage::Out && !Desk.Judge.Out) Board.AtGoal(BoardIn);
+	if (!bGone && Board.IsGone()) { bGone = true; Board.Over(); }
+	const double Now = GetWorld()->GetTimeSeconds();
+	for (const sim::Boarding::Hint& H : Board.Hints) Desk.Hint(H.Key, H.Value, Now);
+	for (const sim::Boarding::Noise N : Board.Noises)
+	{
+		using Noise = sim::Boarding::Noise;
+		Sound->Knocks += N == Noise::Shut ? 4 : N == Noise::Latch || N == Noise::Sit ? 2 : 1;
+		if (N == Noise::Lock && Board.Locked && (Held & ExAct)) Note(TEXT("车门锁着"));
+	}
+	Dash.Door = Board.Door > sim::Boarding::Ajar;
+	if (Desk.IsTest() ? false : bWasDoor != Dash.Door) Note(Dash.Door ? TEXT("驾驶座车门打开") : TEXT("驾驶座车门关上"));
+	if (bWasFoot == IsOnFoot()) return;
+	bSnap = true;
+	Neck.Yaw = Neck.Pitch = FreeYaw = FreePitch = LookYaw = LookPitch = 0;
+	if (IsOnFoot()) { bTop = false; SetView(0); }
+	if (const APlayerController* PC = GetController<APlayerController>(); PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1, 0, 0.45f, FLinearColor::Black);
+}
+
+FVector AExamPawn::SeatShift() const { return FVector(-(Board.Seat.At - 0.5) * 24 - (Board.Rest.At - 0.5) * 14, 0, -FMath::Abs(Board.Rest.At - 0.5) * 5); }
+
 void AExamPawn::Drive(const sim::CarInput& Wanted, float Dt)
 {
+	if (IsFrozen()) return;
+	OnBoard(Dt);
 	sim::CarInput In = Wanted;
 	if (Desk.Judge.Helping || (Desk.IsTest() && Desk.IsOver())) { In.Throttle = 0; In.Brake = 0.9; }      // the examiner's foot on the second brake
 	Car.Engine = Dash.Runs();
@@ -363,6 +576,7 @@ void AExamPawn::Drive(const sim::CarInput& Wanted, float Dt)
 		const bool bUp = E.Is == sim::Contact::Up;
 		Note(FString::Printf(TEXT("%s %s「%s」  %.1f km/h"), WheelName(E.Wheel), bUp ? TEXT("压上") : TEXT("碰到"), *Kerb, FMath::Abs(E.Kmh)), bUp ? 2 : 1);
 		Bump = FMath::Max(Bump, bUp ? 0.9f : 0.35f);
+		Sound->Thud = FMath::Max(Sound->Thud.load(), (float)FMath::Clamp((bUp ? 0.4 : 0.15) + FMath::Abs(E.Kmh) * 0.03, 0.0, 1.0));
 	}
 }
 
@@ -370,16 +584,20 @@ void AExamPawn::Judge(const sim::CarInput& In, float Dt)
 {
 	const bool bWas = Desk.IsOver();
 	sim::Moment M;
-	M.C = &Car; M.G = &Gauges; M.D = &Dash;
-	M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = bHand; M.Alarm = bAlarm; M.Blinker = Blinker;
+	sim::Dash Seen = Dash;
+	if (Desk.IsTest() && Desk.Judge.Out && !IsOnFoot()) Seen.Door = true;      // shut again from inside: nobody has got out yet
+	M.C = &Car; M.G = &Gauges; M.D = &Seen; M.Fits = !bMisfit && Board.Fits();
+	M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = bHand; M.Alarm = Yard && Yard->Rail.Closed(); M.Blinker = Blinker;
 	M.Look = LookYaw; M.Nod = LookPitch;
 	M.Hits = MoveTemp(Knocks);
 	Knocks.clear();
-	const sim::Guide::Driver Driver = Desk.Judge.Done ? sim::Guide::Driver::Gone : Dash.Runs() ? sim::Guide::Driver::Ready : sim::Guide::Driver::Seated;
+	using EDriver = sim::Guide::Driver;
+	const EDriver Driver = IsOnFoot() ? (bGone ? EDriver::Gone : EDriver::Outside) : Dash.Runs() ? EDriver::Ready : EDriver::Seated;
 	if (Yard) Desk.Step(M, Driver, Yard->Sim.Clock, Dt, GetWorld()->GetTimeSeconds());
-	for (const FExamDesk::FLine& S : Desk.Said) Note(TEXT("考官：") + S.Zh);
+	if (!Desk.IsTest()) for (const FExamDesk::FLine& S : Desk.Said) Note(TEXT("考官：") + S.Zh);
 	if (!Desk.IsOver() || bWas) return;
-	bSheet = true;
+	if (Desk.IsLed() && Desk.IsStopped()) { Open(EAsk::Stopped); return; }     // the picture stays, and the learner chooses
+	bSheet = true; SheetTop = 0;
 	Note(Desk.Judge.Paper.Ended() ? FString::Printf(TEXT("考官：考试中止。%s"), *FExamDesk::Say(Desk.Judge.Paper.Ended()->R->Zh)) : FString(TEXT("考官：辛苦了，考试结束")));
 }
 
@@ -392,6 +610,7 @@ void AExamPawn::Struck(const UPrimitiveComponent* What, double Lost)
 	if (!Hits.Num() || Hits.Last() != Name || Clock - LastHit > 1.5)          // leaning against it is one touch, not one in every frame
 	{
 		Hits.Add(Name);
+		Sound->Thud = (float)FMath::Clamp(0.4 + Lost * 0.2, 0.0, 1.0);
 		Note(FString::Printf(TEXT("车身碰到「%s」  %.1f km/h"), *Name, Lost * 3.6), 2);
 	}
 	LastHit = Clock;
@@ -415,10 +634,24 @@ void AExamPawn::Camera(float Dt)
 		bSnap = false;
 		return;
 	}
+	if (!bTop && IsOnFoot())
+	{
+		const double C = std::cos(Car.Yaw), S = std::sin(Car.Yaw), X = Board.X + Shape.HullAhead, Px = Car.X + X * C - Board.Y * S, Py = Car.Y + X * S + Board.Y * C;
+		const double Z = Yard ? Yard->Sim.Under(Px, Py, Car.Yaw).Z : 0.0;
+		StandZ = bSnap ? Z : FMath::FInterpTo(StandZ, Z, Dt, 9.0);
+		Eye->SetWorldLocationAndRotation(Ginza::Pos(Px, Py, StandZ + sim::Boarding::Eye), FRotator(Board.Pitch, Ginza::Yaw(Car.Yaw).Yaw + Board.Yaw, 0));
+		Eye->SetFieldOfView(78.f);
+		if (bSnap) if (const APlayerController* PC = GetController<APlayerController>(); PC && PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+		bSnap = false;
+		const FTransform Frame = Chassis->GetComponentTransform();
+		School->Mirrors(Frame.InverseTransformPosition(Eye->GetComponentLocation()), Frame.InverseTransformVectorNoScale(Eye->GetForwardVector()));
+		return;
+	}
 	if (!bTop)
 	{
 		ATaxiPawn::Camera(Dt);
 		if (View != 0) return;
+		Eye->AddWorldOffset(Chassis->GetComponentTransform().TransformVectorNoScale(SeatShift()));
 		const FTransform Frame = Chassis->GetComponentTransform();
 		const FVector Ahead = Frame.InverseTransformVectorNoScale(Eye->GetForwardVector());
 		const FVector Flat = FVector(Ahead.X, Ahead.Y, 0).GetSafeNormal();

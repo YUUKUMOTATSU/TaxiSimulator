@@ -7,6 +7,7 @@
 #include "ExamYard.h"
 #include "GameFramework/PlayerController.h"
 #include "GinzaUnits.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -40,6 +41,8 @@ void AExamGameMode::StartPlay()
 		PC->SetInputMode(FInputModeGameOnly());
 		PC->bShowMouseCursor = false;
 	}
+	// a learner beside the car sees it so close that the engine reports how much work its shadows are, right across the picture
+	if (IConsoleVariable* Words = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.AllowScreenOverflowMessages"))) Words->Set(0, ECVF_SetByCode);
 	if (bCheck) GetWorld()->SpawnActor<AExamCheck>();
 }
 
@@ -90,13 +93,18 @@ void AExamHud::DrawHUD()
 	const AExamYard& Yard = *Me->GetYard();
 	if (Me->IsTopView()) Tyres(*Me);
 	const FExamDesk& Desk = Me->GetDesk();
-	if (Me->IsSheetShown()) { Sheet(*Me, W, H); return; }
+	if (Me->IsSheetShown()) { Sheet(*Me, W, H); if (Me->GetAsk() != AExamPawn::EAsk::None) Ask(*Me, W, H); return; }
+	const double Low = Words(*Me, W, H - (Desk.IsTest() ? 40 : 90));
+	Prompt(*Me, W, Low);
+	Cabin(*Me, W, H);
 	if (Desk.IsTest())                                                       // as in the real one: nothing but the windows and the examiner's voice
 	{
 		Notes(*Me, 24, H - 24);
 		Score(*Me, W - 24, H - 24);
+		if (Me->GetAsk() != AExamPawn::EAsk::None) Ask(*Me, W, H);
 		return;
 	}
+	if (Me->IsOnFoot()) { Notes(*Me, 24, Cards(*Me, 24, H - 24) - 4); Score(*Me, W - 24, H - 24); return; }
 	if (Me->IsInside() && !Me->IsTopView()) { Seat(*Me, W, H); return; }
 
 	// what to try here
@@ -166,6 +174,112 @@ void AExamHud::DrawHUD()
 	if (Me->bShowHelp) Help(24, H - 180);
 }
 
+/** Text in the middle of a place Wide across; Latin letters are about half as wide as the others. */
+void AExamHud::Middle(const FString& Text, double X, double Y, double Size, const FLinearColor& Color, double Wide)
+{
+	double Long = 0;
+	for (const TCHAR C : Text) Long += C < 0x2000 ? 0.56 : 1.0;
+	Say(Text, X + (Wide - Long * Size * 1.36) / 2, Y, Size, Color, true);
+}
+
+double AExamHud::Words(const AExamPawn& Me, double W, double Bottom)
+{
+	const int32 How = Me.SubtitlesNow();
+	const FExamDesk::FLine* L = Me.GetDesk().Speaking(GetWorld()->GetTimeSeconds());
+	if (!L || !How || Me.GetAsk() == AExamPawn::EAsk::Pause) return Bottom;
+	const bool bJa = (How & 1) != 0, bZh = (How & 2) != 0;
+	const double Tall = bJa && bZh ? 84 : 48;
+	double Long = 0;
+	for (const FString* T : {bJa ? &L->Ja : nullptr, bZh ? &L->Zh : nullptr}) if (T) { double N = 0; for (const TCHAR C : *T) N += C < 0x2000 ? 0.56 : 1.0; Long = FMath::Max(Long, N); }
+	const double Wide = FMath::Min(Long * 17 * 1.36 + 60, W - 40), X = (W - Wide) / 2, Y = Bottom - Tall;
+	Box(X, Y, Wide, Tall, FLinearColor(0.01f, 0.012f, 0.018f, 0.62f));
+	if (bJa) Middle(L->Ja, X, Y + 8, 17, White, Wide);
+	if (bZh) Middle(L->Zh, X, Y + (bJa ? 46 : 9), bJa ? 14 : 17, bJa ? FLinearColor(0.8f, 0.84f, 0.9f) : White, Wide);
+	return Y - 10;
+}
+
+void AExamHud::Prompt(const AExamPawn& Me, double W, double Bottom)
+{
+	FString Text = Me.Prompt();
+	const sim::Boarding& B = Me.GetBoard();
+	if (Text.IsEmpty() && B.Is == sim::Boarding::Phase::Walk && B.T < 14) Text = TEXT("左摇杆走路，右摇杆看四周");
+	if (Text.IsEmpty() && B.Is == sim::Boarding::Phase::Enter && !B.Menu && !B.Fits()) Text = TEXT("长按 X 调座椅、方向盘和镜子");
+	if (Text.IsEmpty()) return;
+	const double Wide = 60 + Text.Len() * 21, X = (W - Wide) / 2;
+	Box(X, Bottom - 42, Wide, 42, Back);
+	Middle(Text, X, Bottom - 34, 15, Amber, Wide);
+	if (B.Door > sim::Boarding::Ajar)                                         // how far the door stands open, with the stop at ten centimetres
+	{
+		const double Bar = 300, Y = Bottom - 62, L = (W - Bar) / 2, K = Bar / sim::Boarding::Most;
+		Box(L, Y, Bar, 10, Back);
+		Box(L + sim::Boarding::Stop0 * K, Y, (sim::Boarding::Stop1 - sim::Boarding::Stop0) * K, 10, FLinearColor(0.2f, 0.95f, 0.45f, 0.35f));
+		Box(L, Y, B.Door * K, 10, FLinearColor(0.95f, 0.96f, 0.98f, 0.85f));
+	}
+}
+
+void AExamHud::Cabin(const AExamPawn& Me, double W, double H)
+{
+	const sim::Boarding& B = Me.GetBoard();
+	if (!B.Menu) return;
+	using EItem = sim::Boarding::Item;
+	static const TCHAR* Names[] = {TEXT("座椅前后"), TEXT("靠背"), TEXT("方向盘高低"), TEXT("车内后视镜"), TEXT("左侧镜"), TEXT("右侧镜"), TEXT("车门锁"), TEXT("安全带"), TEXT("关车门")};
+	const double Wide = 520, Row = 40, Tall = 62 + Row * (int32)EItem::Count + 40, X = B.Chosen == EItem::Right ? 40 : W - Wide - 40, Y = 60;      // not in front of the mirror that is being set
+	Box(X, Y, Wide, Tall, Back);
+	Say(TEXT("座椅、镜子和车门"), X + 20, Y + 12, 16, White, true);
+	for (int32 I = 0; I < (int32)EItem::Count; ++I)
+	{
+		const double Ly = Y + 56 + I * Row;
+		const bool bOn = (int32)B.Chosen == I;
+		if (bOn) Box(X + 8, Ly - 2, Wide - 16, Row - 4, FLinearColor(0.10f, 0.28f, 0.85f, 0.75f));
+		Say(Names[I], X + 24, Ly + 3, 14, bOn ? White : Dim, bOn);
+		const sim::Boarding::Slide* S = I == 0 ? &B.Seat : I == 1 ? &B.Rest : I == 2 ? &B.Wheel : nullptr;
+		const double L = X + 210, Bar = 220;
+		if (S)
+		{
+			Box(L, Ly + 12, Bar, 8, FLinearColor(1, 1, 1, 0.16f));
+			Box(L + Bar * S->From, Ly + 12, Bar * (S->To - S->From), 8, FLinearColor(0.2f, 0.95f, 0.45f, 0.4f));
+			Box(L + Bar * S->At - 4, Ly + 5, 8, 22, S->Fits() ? Green : Amber);
+			Say(S->Fits() ? TEXT("合适") : TEXT("不合适"), L + Bar + 14, Ly + 4, 12, S->Fits() ? Green : Amber, true);
+		}
+		else if (I >= (int32)EItem::Room && I <= (int32)EItem::Right)
+		{
+			const double A = FMath::Abs(B.Off[I - (int32)EItem::Room]);
+			Say(A < 0.5 ? FString(TEXT("调好了")) : FString(bOn ? TEXT("偏了，按住 A 调") : TEXT("偏了")), L, Ly + 4, 12, A < 0.5 ? Green : Amber, true);
+		}
+		else if (I == (int32)EItem::Lock) Say(B.Locked ? TEXT("锁着") : TEXT("没锁"), L, Ly + 4, 12, White, true);
+		else if (I == (int32)EItem::Belt) Say(Me.GetDash().Belt ? TEXT("系好") : TEXT("没系"), L, Ly + 4, 12, White, true);
+		else Say(B.Door > sim::Boarding::Ajar ? TEXT("开着") : TEXT("关着"), L, Ly + 4, 12, White, true);
+	}
+	Say(TEXT("上下 选择   左右 调节   A 确定   X 收起"), X + 24, Y + Tall - 34, 11, Dim);
+}
+
+void AExamHud::Ask(const AExamPawn& Me, double W, double H)
+{
+	const FExamDesk& Desk = Me.GetDesk();
+	const sim::Fault* End = Desk.Judge.Paper.Ended();
+	const bool bStop = Me.GetAsk() == AExamPawn::EAsk::Stopped;
+	const int32 N = Me.GetChoices().Num();
+	const double Wide = bStop ? 860 : 520, Tall = (bStop ? 190 : 100) + N * 48, X = (W - Wide) / 2, Y = (H - Tall) / 2 - 40;
+	Box(X, Y, Wide, Tall, FLinearColor(0.012f, 0.015f, 0.022f, 0.92f));
+	Middle(bStop ? TEXT("考试中止") : Me.GetAsk() == AExamPawn::EAsk::Pause ? TEXT("暂停") : TEXT("接下来"), X, Y + 18, 22, bStop ? Red : White, Wide);
+	double Ly = Y + 76;
+	if (bStop && End)
+	{
+		size_t I = 0;
+		while (I + 1 < Desk.Judge.Paper.List.size() && &Desk.Judge.Paper.List[I] != End) ++I;
+		const FString Says = FExamDesk::Say(Desk.Judge.Paper.Says(I));
+		Middle(FExamDesk::Say(End->R->Zh) + (Says.IsEmpty() ? TEXT("") : TEXT("：")) + Says, X, Ly, 16, White, Wide);
+		Middle(FString::Printf(TEXT("%s   %s"), *Desk.PartOf(*End), *FExamDesk::Say(End->At.Place)), X, Ly + 38, 12, Dim, Wide);
+		Ly += 88;
+	}
+	for (int32 I = 0; I < N; ++I, Ly += 48)
+	{
+		const bool bOn = I == Me.GetChosen();
+		if (bOn) Box(X + 60, Ly - 4, Wide - 120, 42, FLinearColor(0.10f, 0.28f, 0.85f, 0.85f));
+		Middle(Me.NameOf(Me.GetChoices()[I]), X, Ly + 2, 16, bOn ? White : Dim, Wide);
+	}
+}
+
 double AExamHud::Cards(const AExamPawn& Me, double X, double Bottom)
 {
 	const FExamDesk& Desk = Me.GetDesk();
@@ -227,13 +341,14 @@ void AExamHud::Sheet(const AExamPawn& Me, double W, double H)
 	Box(X, Y, Wide, Tall, Paper);
 	Say(TEXT("成绩表"), Left, Y + 26, 26, White, true);
 	Say(FString::Printf(TEXT("%s   用时 %s   行驶 %.0f 米"), Desk.IsTest() ? (Desk.WasLeft() ? TEXT("模拟考试（中途放弃）") : TEXT("模拟考试")) : Desk.IsOver() ? TEXT("练习") : TEXT("练习，进行中"), *Clock(Desk.Judge.T), Desk.Judge.Odo), Left + 150, Y + 44, 13, Dim);
+	if (S.Again) Say(FString::Printf(TEXT("中止后重来过 %d 次，不算正式成绩"), S.Again), Left + 560, Y + 44, 13, Amber, true);
 	const bool bEnded = S.Ended() != nullptr;
 	Say(FString::Printf(TEXT("%d"), S.Score()), Mid, Y + 8, 44, bEnded ? Dim : S.Passed() ? Green : Red, true);
 	Say(FString::Printf(TEXT("/ 100   %d 分合格"), S.Pass), Mid + 140, Y + 44, 13, Dim);
 	Say(bEnded ? TEXT("考试中止") : S.Passed() ? TEXT("合格") : TEXT("不合格"), Mid + 330, Y + 26, 24, bEnded || !S.Passed() ? Red : Green, true);
 	Box(Left, Y + 92, Wide - 80, 2, Rule);
 
-	const int32 Rows = 14;
+	const int32 Rows = AExamPawn::SheetRows, Top = Me.GetSheetTop();
 	int32 Faults = 0, Hints = 0;
 	for (const sim::Fault& F : S.List) ++(F.R->Is == ERule::Hint ? Hints : Faults);
 	Say(FString::Printf(TEXT("扣分（警察庁标准）  %d 处"), Faults), Left, Y + 104, 14, Red, true);
@@ -245,31 +360,37 @@ void AExamHud::Sheet(const AExamPawn& Me, double W, double H)
 	{
 		const sim::Fault& F = S.List[I];
 		const FString Says = FExamDesk::Say(S.Says(I)), Name = FExamDesk::Say(F.R->Zh), Place = FExamDesk::Say(F.At.Place);
+		const FString Part = Desk.PartOf(F);
 		if (F.R->Is == ERule::Hint)
 		{
-			if (++R > Rows) continue;
+			const int32 Skip = FMath::Clamp(Top, 0, FMath::Max(0, Hints - Rows));
+			if (++R <= Skip || R > Skip + Rows) continue;
 			Say(Clock(F.At.T), Mid, Ry + 2, 12, Dim);
 			Say(Name, Mid + 66, Ry, 13, White, true);
-			Say(Place + (Says.IsEmpty() ? TEXT("") : TEXT("   ")) + Says, Mid + 66, Ry + 26, 10, Dim);
+			Say((Part.IsEmpty() ? Place : Part) + (Says.IsEmpty() ? TEXT("") : TEXT("   ")) + Says, Mid + 66, Ry + 26, 10, Dim);
 			Ry += 52;
 			continue;
 		}
-		if (++L > Rows) continue;
+		const int32 Skip = FMath::Clamp(Top, 0, FMath::Max(0, Faults - Rows));
+		if (++L <= Skip || L > Skip + Rows) continue;
 		const FLinearColor& Color = Tone(S, I);
 		Say(Clock(F.At.T), Left, Ly + 2, 12, Dim);
 		Say(F.R->Is == ERule::Stop ? FString(TEXT("中止")) : S.Held(I) ? FString(TEXT("记 1 次")) : FString::Printf(TEXT("−%d"), F.R->Points), Left + 66, Ly, 14, Color, true);
 		Say(Name, Left + 156, Ly, 13, White, true);
 		Say(FString::Printf(TEXT("%s   %.0f km/h"), *Place, F.At.Kmh), Left + 640, Ly + 2, 12, Dim);
 		Say(FString::Printf(TEXT("回放 %s–%s"), *Clock(FMath::Max(0.0, F.At.T - sim::Record::Around)), *Clock(F.At.T + sim::Record::Around)), Left + 860, Ly + 2, 11, Dim);
-		Say(FExamDesk::Say(sim::Record::Article(*F.R)) + (S.Held(I) ? TEXT("   第 1 次不扣，再犯一起扣") : TEXT("")) + (Says.IsEmpty() ? TEXT("") : TEXT("   ")) + Says, Left + 156, Ly + 26, 10, Dim);
+		Say(Part + (Part.IsEmpty() ? TEXT("") : TEXT("   ")) + FExamDesk::Say(sim::Record::Article(*F.R)) + (S.Held(I) ? TEXT("   第 1 次不扣，再犯一起扣") : TEXT("")) + (Says.IsEmpty() ? TEXT("") : TEXT("   ")) + Says, Left + 156, Ly + 26, 10, Dim);
 		Ly += 52;
 	}
 	if (!L) Say(TEXT("没有扣分"), Left, Ly, 13, Green);
 	if (!R) Say(TEXT("没有提醒"), Mid, Ry, 13, Dim);
-	if (L > Rows) Say(FString::Printf(TEXT("还有 %d 处，见记录文件"), L - Rows), Left, Ly, 12, Amber);
-	if (R > Rows) Say(FString::Printf(TEXT("还有 %d 处，见记录文件"), R - Rows), Mid, Ry, 12, Amber);
+	for (const bool bLeft : {true, false})
+	{
+		const int32 N = bLeft ? Faults : Hints, Skip = FMath::Clamp(Top, 0, FMath::Max(0, N - Rows));
+		if (N > Rows) Say(FString::Printf(TEXT("第 %d–%d 处，共 %d 处   上下键翻页"), Skip + 1, Skip + Rows, N), bLeft ? Left : Mid, bLeft ? Ly : Ry, 12, Amber);
+	}
 	Box(Left, Y + Tall - 58, Wide - 80, 2, Rule);
-	Say(Desk.IsTest() ? TEXT("退格 再考一次   F4 或长按菜单键 回到练习") : TEXT("F3 或触摸板 收起   退格 从这里重来   F4 或长按菜单键 开始模拟考试"), Left, Y + Tall - 46, 12, White);
+	Say(Desk.IsTest() ? TEXT("A 或菜单键：再考一次、回到练习") : TEXT("F3 或触摸板 收起   退格 从这里重来   F4 或长按菜单键 开始模拟考试"), Left, Y + Tall - 46, 12, White);
 	if (!Desk.File.IsEmpty()) Say(TEXT("记录：Saved/Exam/") + FPaths::GetCleanFilename(Desk.File), Mid, Y + Tall - 46, 12, Dim);
 }
 
@@ -278,10 +399,10 @@ void AExamHud::Help(double X, double Y)
 	static const TCHAR* Lines[] =
 	{
 		TEXT("手柄：左摇杆 方向（按住保持角度）   RT 油门   LT 刹车   十字键上下 换挡   A 手刹   LB/RB 转向灯   返回键 视角   菜单键 换场地，长按 模拟考试"),
-		TEXT("手柄看：右摇杆推一点 侧镜，推多一点 左右，推到底 侧后方，往下 仪表；按下 车内后视镜     十字键左 车窗   B 车门   触摸板 成绩表"),
-		TEXT("键盘：A/D 方向   Shift 保持角度   W 油门   S 刹车   X 轻刹车   1/2/3/4 = P/R/N/D   空格 手刹   Q/E 转向灯   R 车窗   Y 车门"),
+		TEXT("手柄看：右摇杆推一点 侧镜，推多一点 左右，推到底 侧后方，往下 仪表；按下 车内后视镜     十字键左 车窗   按住 B 开关车门   长按 X 座椅和镜子"),
+		TEXT("键盘：A/D 方向   Shift 保持角度   W 油门   S 刹车   X 轻刹车   1/2/3/4 = P/R/N/D   空格 手刹   Q/E 转向灯   R 车窗   按住 Y 车门"),
 		TEXT("键盘看（按住）：Z 车内后视镜   U/O 左右侧镜   J/L 左右   N/M 左后、右后   K 仪表     鼠标 随便看"),
-		TEXT("车内：I 或手柄 Y 启动键（踩住刹车再按）   B 或十字键右 安全带   G 或手柄 X 双闪   F 车灯   H 喇叭"),
+		TEXT("车内：I 或手柄 Y 启动键（踩住刹车再按）   B 或十字键右 安全带   G 或手柄 X 双闪   Tab 座椅和镜子   ; 锁门   F 车灯   H 喇叭"),
 		TEXT("F3 成绩表   F4 模拟考试   C 视角（驾驶座、车后、引擎盖、俯视）   T 换场地   退格 重来   F1 收起说明   F2 隐藏界面"),
 	};
 	Box(X, Y, 1130, 162, Back);

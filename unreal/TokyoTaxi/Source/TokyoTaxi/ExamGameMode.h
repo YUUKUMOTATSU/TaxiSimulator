@@ -33,5 +33,14 @@ private:
 	void Score(const AExamPawn& Me, double Right, double Bottom);
 	void Notes(const AExamPawn& Me, double X, double Bottom);
 	void Sheet(const AExamPawn& Me, double W, double H);
+	/** Seat, wheel, mirrors, lock and belt, set from the driver's seat. */
+	void Cabin(const AExamPawn& Me, double W, double H);
+	/** Pause, or what to do after the test. */
+	void Ask(const AExamPawn& Me, double W, double H);
+	/** What the examiner is saying. Returns where it ends, upwards. */
+	double Words(const AExamPawn& Me, double W, double Bottom);
+	/** What the button for doors does now. */
+	void Prompt(const AExamPawn& Me, double W, double Bottom);
+	void Middle(const FString& Text, double X, double Y, double Size, const FLinearColor& Color, double Wide);
 	double Fps = 60;
 };

@@ -96,6 +96,18 @@ hint_go_order,0,hint,提醒,,起步前最后一眼要看右后方,
 hint_hill_look,0,hint,提醒,,坡上起步前看镜子和右后方,
 hint_hill_hand,0,hint,提醒,,坡上停车后拉手刹,
 hint_middle,0,hint,提醒,,车身压到中线,
+hint_walk,0,hint,提醒,,上车前从车头逆时针绕一圈，看车前、左侧、车后、右侧和车底,按顺序看到 {v.0} 处
+hint_in_look,0,hint,提醒,,开门上车前先看右后方,
+hint_door_close,0,hint,提醒,,上车后关门：约 10 厘米处停一下，看后方，再关紧,
+hint_lock,0,hint,提醒,,上车后锁门,
+hint_mirror_set,0,hint,提醒,,后视镜没有调好,
+hint_engine_order,0,hint,提醒,,先调好座椅、靠背、方向盘，系好安全带，再点火,
+hint_lamps,0,hint,提醒,,点火后看仪表，确认警告灯灭了,
+hint_foot,0,hint,提醒,,熄火后再松刹车,
+hint_out_ready,0,hint,提醒,,下车前把座椅滑到底，靠背放低,
+hint_door_stop,0,hint,提醒,,开门下车：约 10 厘米处停住，再回头看右后方,
+hint_out_close,0,hint,提醒,,下车后关门：约 10 厘米处停一下，再关紧,
+hint_out_lock,0,hint,提醒,,下车后锁门并确认,
 seat,5,plain,運転姿勢不良,席,座椅、靠背或方向盘没有调好就起步,
 hold_wheel,5,later,運転姿勢不良,保持,直行时单手握方向盘,手柄上判断不了
 foot_ready,5,later,制動操作不良,構,该准备刹车时脚没有放过去,手柄上判断不了

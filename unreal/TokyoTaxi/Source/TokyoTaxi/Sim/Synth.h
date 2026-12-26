@@ -8,13 +8,14 @@ struct Synth
 {
 	double Rate = 48000;
 	// targets, written by the game thread
-	double Speed = 0, Pull = 0, Rain = 0, Wet = 0, Inside = 1, Slip = 0;
+	double Speed = 0, Pull = 0, Rain = 0, Wet = 0, Inside = 1, Slip = 0, Bell = 0;             // Bell: how loud that of the level crossing is here
 	double Rpm = -1;                             // of a petrol engine; below 0: the hybrid taxi, which works it out itself
 	bool Blink = false, Horn = false;
 	double Beep = 0;                             // seconds of meter tone left
+	double Thud = 0;                             // a wheel or the body has just hit something, 0 to 1
 	int Knocks = 0;                              // clicks of levers and switches still to come
 
-	double Ph[8] = {}, Sm[7] = {}, Lp[8] = {}, Tick = 0, Click = 0, Knock = 0, Wait = 0;
+	double Ph[11] = {}, Sm[8] = {}, Since = 0, Ring = 0, Lp[8] = {}, Tick = 0, Click = 0, Knock = 0, Wait = 0;
 	unsigned Seed = 22222;
 
 	double Noise() { Seed = Seed * 1664525u + 1013904223u; return (Seed >> 8) / 8388608.0 - 1.0; }
@@ -42,6 +43,9 @@ struct Synth
 		if (Knocks > 0 && (Wait -= 1 / Rate) <= 0) { --Knocks; Wait = 0.045; Knock = 1; }
 		Knock *= std::exp(-1 / (Rate * 0.004));
 		O += Knock * 0.5 * N * In;
+		if (Thud > 1e-4) { O += Thud * (0.9 * Osc(10, 52) + 2.2 * Low(6, N, 260)); Thud *= std::exp(-1 / (Rate * 0.07)); }
+		const double Be = Smooth(7, Bell, 8);
+		if (Be > 1e-3) { if ((Since += 1 / Rate) > 0.44) { Since = 0; Ring = 1; } Ring *= std::exp(-1 / (Rate * 0.13)); O += Be * Ring * 0.5 * (Osc(8, 742) + 0.7 * Osc(9, 1113)); }
 		if (Horn) O += 0.32 * (Osc(6, 415) + Osc(7, 523) > 0 ? 1 : -1) * 0.5;
 		else if (Beep > 0) { Beep -= 1 / Rate; O += 0.10 * Osc(6, 2000); }
 		O = Low(5, O, In > 0.5 ? 1900 : 9000);

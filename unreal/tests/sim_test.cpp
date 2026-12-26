@@ -4,6 +4,7 @@
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/DualSense.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Meter.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Synth.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Wave.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Traffic.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Vehicle.h"
 using namespace sim;
@@ -130,6 +131,27 @@ static void Sound()
 {
 	{ const auto Level = [](double Rpm, int Knocks) { Synth Q; Q.Rpm = Rpm; Q.Knocks = Knocks; double E = 0; for (int I = 0; I < 48000; ++I) { const double V = Q.Next(); if (I > 24000 || Knocks) E += V * V; } return std::sqrt(E / 48000); };
 	  const double Off = Level(0, 0), Idle = Level(750, 0), Fast = Level(3000, 0), Click = Level(0, 5); CHECK(Off < Idle * 0.5 && Idle > 0.001 && Fast > 0.001 && Click > Off, "petrol engine: off %.4f, idle %.4f, fast %.4f, levers click %.4f", Off, Idle, Fast, Click); }
+	{ const auto Level = [](double Bell, double Thud, int From, int To) { Synth Q; Q.Rpm = 0; Q.Bell = Bell; Q.Thud = Thud; double E = 0, Top = 0; for (int I = 0; I < To; ++I) { const double V = Q.Next(); Top = std::max(Top, std::abs(V)); if (I >= From) E += V * V; } return Top < 1 ? std::sqrt(E / (To - From)) : -1; };
+	  const double None = Level(0, 0, 0, 48000), Far = Level(0.1, 0, 0, 96000), Near = Level(1, 0, 0, 96000), Hit = Level(0, 1, 0, 9600), Gone = Level(0, 1, 48000, 57600);
+	  CHECK(None < 1e-6 && Far > 1e-4 && Near > Far * 4 && Hit > 0.02 && Gone < Hit * 0.01, "level crossing: %.4f far, %.4f near; a kerb %.4f, gone after a second", Far, Near, Hit); }
+	{
+		// half a second of silence, one of a tone, half a second of silence, at 16 kHz; in two channels the second one is silent
+		const auto File = [](int Channels, bool Streamed) {
+			std::vector<uint8_t> F; const auto Put = [&F](uint32_t V, int Bytes) { for (int I = 0; I < Bytes; ++I) F.push_back((uint8_t)(V >> 8 * I)); }; const auto Name = [&F](const char* N) { for (int I = 0; I < 4; ++I) F.push_back((uint8_t)N[I]); };
+			const uint32_t Size = 32000u * 2 * (uint32_t)Channels;
+			Name("RIFF"); Put(Streamed ? 0xFFFFFFFFu : 50 + Size, 4); Name("WAVE"); Name("LIST"); Put(5, 4); for (int I = 0; I < 6; ++I) F.push_back(0);      // a part of odd length is filled up
+			Name("fmt "); Put(16, 4); Put(1, 2); Put((uint32_t)Channels, 2); Put(16000, 4); Put(32000u * (uint32_t)Channels, 4); Put(2u * (uint32_t)Channels, 2); Put(16, 2); Name("data"); Put(Streamed ? 0xFFFFFFFFu : Size, 4);
+			for (int I = 0; I < 32000; ++I) for (int C = 0; C < Channels; ++C) Put((uint32_t)(uint16_t)(int16_t)(C == 0 && I >= 8000 && I < 24000 ? 16000 * std::sin(I * 0.3) : 0), 2);
+			return F; };
+		std::string Error; Wave One, Two, Cut, None; const std::vector<uint8_t> A = File(1, false), B = File(2, true); std::vector<uint8_t> C = A; C.resize(A.size() - 20001);
+		const bool Read = One.Read(A.data(), A.size(), Error) && Two.Read(B.data(), B.size(), Error) && Cut.Read(C.data(), C.size(), Error) && !None.Read(A.data(), 11, Error) && !None.Read(A.data() + 4, A.size() - 4, Error);
+		CHECK(Read && std::abs(One.Seconds() - 1.16) < 0.01 && std::abs(Two.Seconds() - 1.16) < 0.01 && Two.Data[4000] * 2 - One.Data[4000] < 1e-3, "wave files: %.2f s without the silence around it", One.Seconds());
+		Speaker P; P.Rate = 48000; P.Add(std::make_shared<Wave>(One)); P.Add(std::make_shared<Wave>(One));
+		double First = -1, Last = 0, Peak = 0; int Starts = 0; bool Was = false; double Still = 1;
+		for (int I = 0; I < 48000 * 4; ++I) { const double V = std::abs(P.Next()), T = I / 48000.; Peak = std::max(Peak, V); Still = V > 0.02 ? 0 : Still + 1 / 48000.; if (V > 0.02 && !Was) { ++Starts; Was = true; if (First < 0) First = T; } if (Still > 0.1) Was = false; if (V > 0.02) Last = T; }
+		CHECK(Starts == 2 && std::abs(Last - (1.16 * 2 + 0.25 - 0.08)) < 0.02 && Peak < 0.5 && P.Queue.empty(), "two sentences one after the other: %d, until %.2f s", Starts, Last);
+		P.Add(std::make_shared<Wave>(One)); for (int I = 0; I < 20000; ++I) P.Next(); P.Stop(); CHECK(P.Next() == 0 && P.Queue.empty(), "and silence when it is told to stop");
+	}
 	Synth S; double Pk = 0, E0 = 0, E1 = 0;
 	for (int I = 0; I < 48000; ++I) { const double V = S.Next(); Pk = std::max(Pk, std::abs(V)); if (I > 24000) E0 += V * V; }
 	S.Speed = 14; S.Pull = 0.8; S.Rain = 1; S.Wet = 1; S.Blink = true; S.Beep = 0.1; for (int I = 0; I < 96000; ++I) { const double V = S.Next(); Pk = std::max(Pk, std::abs(V)); if (I > 72000) E1 += V * V; }

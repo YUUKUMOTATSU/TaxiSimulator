@@ -21,6 +21,10 @@ struct FCabin
 	int32 Stalk = 0;                                                          // turn signal lever: 1 left, -1 right
 	bool bFlashLeft = false, bFlashRight = false, bHazard = false, bHand = true, bLamps = false;
 	sim::Gear Gear = sim::Gear::P;
+	double Door = 0;                                                          // metres the driver's door stands open at its edge
+	bool bWindow = false;                                                     // their window is down
+	double Tilt = 0;                                                          // of the steering wheel, -1 low .. 1 high
+	double Askew[3] = {};                                                     // degrees the mirrors are out of place: room, left, right
 };
 
 /** The driving school's car: body and cabin with wheel, levers, pedals, instruments, warning lamps, the instructor's panel and three mirrors that show what is behind.
@@ -46,6 +50,10 @@ public:
 	double HandAngle() const { return HandNow; }
 	double SelectorAngle() const { return SelectorNow; }
 	double StalkAngle() const { return StalkNow; }
+	double DoorAngle() const { return DoorNow; }
+	double PaneDown() const { return PaneNow; }
+	UStaticMeshComponent* GetDoor() const { return Door; }
+	UStaticMeshComponent* GetDoorGlass() const { return Pane; }
 	bool IsLit(FName Lamp) const { const bool* B = Lit.Find(Lamp); return B && *B; }
 	int32 ShownSpeed() const { return SpeedShown; }
 	int32 MirrorPictures() const { return Pictures; }
@@ -60,6 +68,7 @@ private:
 	struct FMirror
 	{
 		FVector At, Normal, Up; double Wide = 1, High = 1, Bend = 0; int32 Age = 1000;
+		FVector Spot, Facing;                                                 // At and Normal as the driver should have them
 		FVector From(const FVector& Eye) const;                               // where the picture is taken from
 	};
 
@@ -73,13 +82,19 @@ private:
 	FNeedle Needles[3];
 	FMirror Glasses[3];
 	double Selector[4] = {};
-	double HandNow = 1, SelectorNow = 0, StalkNow = 0, ThrottleNow = 0, BrakeNow = 0, HelperNow = 0;
+	double HandNow = 1, SelectorNow = 0, StalkNow = 0, ThrottleNow = 0, BrakeNow = 0, HelperNow = 0, DoorNow = 0, PaneNow = 0, Reach = 1.1;
+	double Shown[3] = {0, 0, 0}, ShownDoor = 0;                               // how the mirrors stand
+	void Aim(const FCabin& Cabin);                                            // mirrors by hand, and the right one with its door
+	FVector Hinge = FVector::ZeroVector, Column = FVector::ZeroVector;
 	int32 SpeedShown = -1, TripShown = -1, GearShown = -1, Pictures = 0;
 	TMap<FName, bool> Lit;
 
 	UPROPERTY() TObjectPtr<USceneComponent> Base;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shell;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Glass;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Door;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Pane;                         // of the driver's door
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Faces[3];                     // the mirrors' glass
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BeltOn;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BeltOff;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> GearLetter;

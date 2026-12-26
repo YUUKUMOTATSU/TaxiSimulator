@@ -17,6 +17,8 @@ public:
 	bool Open(const AExamYard& Yard, const sim::Body& Hull);
 	/** Puts the old sheet away and takes a new one. */
 	void Begin(bool bTest, const FString& From, bool bLead = false);
+	/** Advice from outside the drive: getting in and out. */
+	void Hint(const char* Key, double Value, double Now);
 	void Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const sim::Signals& Signals, double Dt, double Now);
 	/** A whole test: the route is known, and the examiner leads along it. */
 	bool IsLed() const { return bTest && bLed; }
@@ -32,6 +34,10 @@ public:
 	/** Gives up a mock test. */
 	void Leave() { bOver = true; bLeft = true; Save(); }
 	bool WasLeft() const { return bLeft; }
+	/** Which part of the route a line of the sheet belongs to, in words; empty before the test proper. */
+	FString PartOf(const sim::Fault& F) const;
+	/** The words that are being spoken now, or nullptr. */
+	const FLine* Speaking(double Now) const;
 	void Save();
 
 	/** How long the voice needs for these words; without a voice, for reading them. */
@@ -54,6 +60,7 @@ public:
 
 private:
 	void Speak(const std::string& Key, double Now);
+	void Card(int32 I, double Now);
 	bool bOpen = false, bTest = false, bOver = false, bLeft = false, bRoute = false, bLed = false;
 	double Talk = 0;                                                          // seconds the examiner is still speaking
 	FString Name, Where;                                                      // where it began; the course

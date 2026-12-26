@@ -168,7 +168,7 @@ void ATaxiPawn::PollPad(const APlayerController* PC)
 	if (bPad || !PC) return;
 	PadNow = sim::Pad();                                                 // any XInput pad
 	const auto Axis = [PC](FKey K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < 0.1f ? 0.f : V; };
-	PadNow.Lx = Axis(EKeys::Gamepad_LeftX); PadNow.Rx = Axis(EKeys::Gamepad_RightX); PadNow.Ry = Axis(EKeys::Gamepad_RightY);
+	PadNow.Lx = Axis(EKeys::Gamepad_LeftX); PadNow.Ly = Axis(EKeys::Gamepad_LeftY); PadNow.Rx = Axis(EKeys::Gamepad_RightX); PadNow.Ry = Axis(EKeys::Gamepad_RightY);
 	PadNow.L2 = Axis(EKeys::Gamepad_LeftTriggerAxis); PadNow.R2 = Axis(EKeys::Gamepad_RightTriggerAxis);
 	PadNow.Cross = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom); PadNow.Circle = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Right);
 	PadNow.Square = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left); PadNow.Triangle = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Top);
