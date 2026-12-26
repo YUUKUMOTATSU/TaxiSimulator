@@ -31,6 +31,8 @@ public:
 	UPROPERTY(Config) double KerbTouch = 0.004;
 	UPROPERTY(Config) double KerbUp = 0.7;
 	UPROPERTY(Config) double RollForget = 1.0;
+	UPROPERTY(Config) int32 OtherCars = 5;
+	UPROPERTY(Config) int32 Walkers = 2;
 	UPROPERTY(Config) double SeatUp = 0;
 	UPROPERTY(Config) double SeatBack = 0;
 	UPROPERTY(Config) double Fov = 86;
@@ -69,6 +71,7 @@ public:
 	int32 MissingMeshes = 0;
 	bool bNear = false;                                                       // the car is close to the level crossing: it does not begin to ring now
 	bool bHeld = false;                                                       // the signals stand still while the game is paused
+	UPROPERTY() TObjectPtr<class AExamOthers> Others;                          // the other cars and the people
 
 private:
 	void Build();

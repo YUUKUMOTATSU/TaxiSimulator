@@ -1,6 +1,7 @@
 #include "ExamPawn.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
+#include "ExamOthers.h"
 #include "ExamYard.h"
 #include "GameFramework/PlayerController.h"
 #include "GinzaUnits.h"
@@ -124,7 +125,7 @@ void AExamPawn::Park(double X, double Y, double Yaw)
 	Car.S.Traction = Traction;
 	if (!Yard) return;
 	Voice->Hush();
-	if (Judged != Yard->Opened) { Judged = Yard->Opened; Desk.Open(*Yard, {School->Nose, School->Long, School->Wide}); }
+	if (Judged != Yard->Opened) { Judged = Yard->Opened; Yard->Others->Fleet = sim::Fleet(); Desk.Open(*Yard, {School->Nose, School->Long, School->Wide}); }
 	if (!bVoiced && Desk.Speech.All.size())
 	{
 		bVoiced = true;
@@ -133,6 +134,29 @@ void AExamPawn::Park(double X, double Y, double Yaw)
 		Voice->Load(Keys);
 	}
 	Desk.Begin(false, Yard->Spots.IsValidIndex(Spot) ? Yard->Spots[Spot].Id : FString());
+	Company();
+}
+
+void AExamPawn::Company()
+{
+	if (!Yard || !Yard->Others) return;
+	sim::Fleet& F = Yard->Others->Fleet;
+	const UExamSettings* Set = GetDefault<UExamSettings>();
+	Yard->Others->Live();
+	const bool bWant = bMenus && bOthers && Desk.IsOpen() && Desk.HasRoute() && !Desk.Drill.What && Set->OtherCars + Set->Walkers > 0;      // one item is practised alone, and the checks ask for whom they want
+	if (!bWant) { F = sim::Fleet(); return; }
+	if (!F.Is()) F.Open(Desk.Judge.Map, Desk.Net, Yard->Sim, FMath::Clamp(Set->OtherCars, 0, 7), FMath::Clamp(Set->Walkers, 0, 4), (unsigned)FPlatformTime::Cycles());
+	const double B = School->Nose + Car.S.Front - School->Long / 2;
+	F.Clear(Car.X + B * std::cos(Car.Yaw), Car.Y + B * std::sin(Car.Yaw));
+}
+
+void AExamPawn::Meet(const std::vector<sim::Guest>& Guests) { if (Yard && Desk.IsOpen()) Yard->Others->Fleet.Invite(Desk.Judge.Map, Desk.Net, Yard->Sim, Guests); }
+
+void AExamPawn::Meet(int32 Cars, int32 People, unsigned Seed)
+{
+	if (!Yard || !Desk.IsOpen()) return;
+	Yard->Others->Fleet.Open(Desk.Judge.Map, Desk.Net, Yard->Sim, Cars, People, Seed);
+	Yard->Others->Fleet.Clear(Car.X, Car.Y);
 }
 
 void AExamPawn::SetTest(bool bOn)
@@ -152,6 +176,7 @@ void AExamPawn::SetTest(bool bOn)
 	Dash.Key = sim::Dash::Power::Off; Dash.Belt = false; Dash.Rpm = 0;       // as the car stands when it is handed over
 	Desk.Begin(true, FExamDesk::Say(Desk.Way.Title), true);
 	Board.Begin((unsigned)FPlatformTime::Cycles());
+	Company();
 	SetTopView(false);
 	SetView(0);
 	FreeYaw = FreePitch = 0; Neck = {Neck.Mirror, Neck.Side, Neck.Back, Neck.Quick};
@@ -220,6 +245,7 @@ void AExamPawn::Choose(EChoice C)
 		{ const sim::Car Was = Car; Teleport(Was.X, Was.Y, Was.Yaw); Car = Was; }      // the body and the camera follow at once
 		bHand = true; Blinker = 0; bHazard = bSheet = bGone = false; Hands.At = 0;
 		Board.Again();
+		if (Yard->Others->Fleet.Is()) Yard->Others->Fleet.Clear(Car.X, Car.Y);
 		Knocks.clear(); Hits.Reset(); Notes.Reset();
 		Note(TEXT("从这个课题前重新开始，这次的成绩不算正式成绩"));
 		break;
@@ -609,6 +635,14 @@ void AExamPawn::Judge(const sim::CarInput& In, float Dt)
 	Knocks.clear();
 	using EDriver = sim::Guide::Driver;
 	const EDriver Driver = IsOnFoot() ? (bGone ? EDriver::Gone : EDriver::Outside) : Dash.Runs() ? EDriver::Ready : EDriver::Seated;
+	if (Yard && Yard->Others->Fleet.Is())
+	{
+		const double B = School->Nose + Car.S.Front - School->Long / 2;          // the middle of the body
+		sim::Learner Me;
+		Me.X = Car.X + B * std::cos(Car.Yaw); Me.Y = Car.Y + B * std::sin(Car.Yaw); Me.Yaw = Car.Yaw; Me.V = Car.U; Me.Steer = Car.Steer; Me.Lamp = Dash.Live() ? Blinker : 0; Me.Next = Desk.Judge.NextSide;
+		Yard->Others->Fleet.Step(Me, Yard->Sim.Clock, Dt);
+		M.Them = Yard->Others->Fleet.Look(Yard->Sim.Clock);
+	}
 	if (Yard) Desk.Step(M, Driver, Yard->Sim.Clock, Board, Dt, GetWorld()->GetTimeSeconds());
 	if (!Desk.IsLed()) for (const FExamDesk::FLine& S : Desk.Said) Note(TEXT("考官：") + S.Zh);
 	if (!Desk.IsOver() || bWas) return;

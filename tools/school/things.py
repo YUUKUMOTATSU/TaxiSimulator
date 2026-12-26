@@ -13,8 +13,9 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path += [os.path.join(HERE, "..", "ginza"), os.path.join(HERE, "..", "mihama")]
+import people                                                            # noqa: E402
 import street                                                            # noqa: E402
-from car import SIZE, stamp                                              # noqa: E402
+from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, pane_at, stamp   # noqa: E402
 from facade import HEAVY, LATIN_SANS, SANS, Part, letters                # noqa: E402
 from kit import WORLD as X                                               # noqa: E402
 from kit import Frame, Mesh                                              # noqa: E402
@@ -202,6 +203,32 @@ def obstacles():
     yield P.done()
 
 
+def whole(M, put, glass):
+    """The car with everything that is a mesh of its own in the learner's: door, steering wheel, the mirrors' faces."""
+    put(M["body"])
+    put(M["interior"])
+    put(M["door"], X.at(*HINGE))
+    put(M["steer"], X.at(*WHEEL))
+    for k in MIRRORS:
+        m, face = M["mirror_" + k], Mesh()
+        face.merge(m)
+        face.mats = ["pane_dark"] * len(face.mats)
+        put(face, X.at(*MIRRORS[k][0]))
+    glass.merge(M["body_glass"])
+    glass.merge(M["interior_glass"])
+    glass.merge(M["door_glass"], X.at(*pane_at()))
+
+
+def others(meshes):
+    """The other cars of the school: their lamps can be lit, the wheels are the learner's, a learner and an instructor sit in it."""
+    M = {m.name: m for m in meshes}
+    solid, glass = Mesh("other_car"), Mesh("other_car_glass")
+    whole(M, solid.merge, glass)
+    people.seated(solid, EYE, "c", WHEEL + [-.02, 0, .02])
+    people.seated(solid, EYE2, "a")
+    return solid, glass
+
+
 def parked(meshes):
     """The school's own car as a thing that only stands there: one mesh, and its glass."""
     M = {m.name: m for m in meshes}
@@ -211,10 +238,7 @@ def parked(meshes):
         lit, m.mats = m.mats, [UNLIT.get(k, k) for k in m.mats]
         solid.merge(m, f)
         m.mats = lit
-    for n in ("body", "interior"):
-        plain(M[n])
-    for n in ("body_glass", "interior_glass"):
-        glass.merge(M[n])
+    whole(M, plain, glass)
     for x in (1, -1):
         for y in (1, -1):
             t = y * SIZE["track_front"] / 2
@@ -380,5 +404,4 @@ def build(car_meshes):
         out.append((P.m, "props"))
         if P.g.n:
             out.append((P.g, "props"))
-    solid, glass = parked(car_meshes)
-    return [*out, (solid, "props"), (glass, "props")]
+    return [*out, *((m, "props") for m in (*parked(car_meshes), *others(car_meshes))), *((m, "part") for m in people.walkers())]

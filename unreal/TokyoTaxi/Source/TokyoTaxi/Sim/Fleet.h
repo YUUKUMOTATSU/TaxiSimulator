@@ -117,6 +117,7 @@ struct Fleet
 		}
 	}
 	// Nobody within this many metres: the learner is put here.
+	std::string Phase(int Zebra) const { return std::abs(std::cos(Map->Zebras[(size_t)Zebra].Yaw)) > 0.7 ? "B" : "A"; }      // the signal of a zebra: people cross the streets of phase A while B is green
 	void Clear(double X, double Y, double Far = 32)
 	{
 		Me.X = X; Me.Y = Y; Me.Is = true;
@@ -716,7 +717,6 @@ private:
 		for (double S = std::max(G.In - 1, W.First); S < G.Out + 1; S += 0.7) { const Point P = C ? Spot(*C, S) : W.At(S); Now_ = std::min(Now_, Off(M, P.first, P.second)); Soon = std::min(Soon, Off(N, P.first, P.second)); }
 		return Now_ > Wide / 2 + 0.5 && Soon > Now_ + (Now_ > Wide / 2 + 1.2 ? -0.05 : 0.05);
 	}
-	std::string Phase(int Zebra) const { return std::abs(std::cos(Map->Zebras[(size_t)Zebra].Yaw)) > 0.7 ? "B" : "A"; }      // people cross the streets of phase A while B is green
 	std::vector<Mover> Bodies(int But, bool Own) const { std::vector<Mover> O; for (size_t I = 0; I < Cars.size(); ++I) if ((int)I != But) O.push_back(Body(I)); if (Me.Is && !Own) O.push_back(Mine()); for (size_t I = 0; I < Walkers.size(); ++I) { O.push_back(Person(I)); O.back().Id += 1000; } return O; }
 
 	// The nearest body on the way ahead.

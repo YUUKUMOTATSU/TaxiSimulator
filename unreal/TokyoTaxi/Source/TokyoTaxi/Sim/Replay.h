@@ -17,6 +17,7 @@ struct Sample
 	int Blinker = 0, Key = 2;                   // 1 left, -1 right; 0 off, 1 on, 2 the engine runs
 	See Eyes = See::Ahead; double Look = 0, Nod = 0;
 	double Clock = 0;                           // of the signals
+	bool Told = false; std::vector<Mover> Them; // this line says where the others are
 };
 
 struct Miss                                     // one line of the sheet
@@ -82,6 +83,26 @@ struct Replay
 		S.Throttle = Mix(S.Throttle, N.Throttle); S.Brake = Mix(S.Brake, N.Brake); S.Look = Mix(S.Look, N.Look); S.Nod = Mix(S.Nod, N.Nod); S.Clock = N.Clock >= S.Clock ? Mix(S.Clock, N.Clock) : S.Clock;
 		return S;
 	}
+	// The others at that time, between two lines that tell of them.
+	std::vector<Mover> Others(double T) const
+	{
+		if (Way.empty()) return {};
+		size_t A = Before(T), B = A + 1;
+		while (A > 0 && !Way[A].Told && T - Way[A].T < 1) --A;
+		while (B < Way.size() && !Way[B].Told && Way[B].T - T < 1) ++B;
+		std::vector<Mover> O = Way[A].Them;
+		if (B >= Way.size() || !Way[B].Told || Way[B].T - Way[A].T > 1) return O;
+		const double Long = Way[B].T - Way[A].T, K = std::clamp((T - Way[A].T) / std::max(Long, 1e-6), 0.0, 1.0);
+		for (Mover& M : O)
+			for (const Mover& N : Way[B].Them)
+			{
+				if (N.Id != M.Id || N.Walks != M.Walks || std::hypot(N.X - M.X, N.Y - M.Y) > 5) continue;
+				M.V = std::hypot(N.X - M.X, N.Y - M.Y) / std::max(Long, 1e-6);
+				M.X += (N.X - M.X) * K; M.Y += (N.Y - M.Y) * K; M.Yaw += Wrap(N.Yaw - M.Yaw) * K;
+				break;
+			}
+		return O;
+	}
 	size_t Before(double T) const { const auto I = std::upper_bound(Way.begin(), Way.end(), T, [](double V, const Sample& S) { return V < S.T; }); return I == Way.begin() ? 0 : (size_t)(I - Way.begin()) - 1; }
 
 	// For how long something was the same: where the eyes were (without looking ahead), the lamp, the handbrake.
@@ -121,6 +142,19 @@ private:
 		S.G = F[8] == "P" ? Gear::P : F[8] == "R" ? Gear::R : F[8] == "N" ? Gear::N : Gear::D;
 		S.Hand = Num(F, 9) > 0; S.Blinker = (int)Num(F, 10); S.Eyes = Find(F[11]); S.Look = Num(F, 12); S.Nod = Num(F, 13);
 		S.Key = F[14] == "run" ? 2 : F[14] == "on" ? 1 : 0; S.Belt = Num(F, 15) > 0; S.Window = Num(F, 16) > 0; S.Door = Num(F, 17) > 0; S.Clock = Num(F, 18); S.Alarm = Num(F, 19) > 0;
+		S.Told = F.size() > 20 && !F[20].empty();
+		if (S.Told)
+			for (const char* P = F[20].c_str(); *P && *P != '-';)
+			{
+				char* E = nullptr;
+				double V[5] = {};
+				for (double& N : V) { N = std::strtod(P, &E); if (E == P) break; P = *E == ',' || *E == ';' ? E + 1 : E; }
+				if (E == P) break;
+				Mover M;
+				M.Id = (int)V[0] % 100; M.Walks = V[0] >= 100; M.X = V[1]; M.Y = V[2]; M.Yaw = V[3] / 57.29577951308232; M.Lamp = ((int)V[4] & 1) ? 1 : ((int)V[4] & 2) ? -1 : 0; M.Brakes = ((int)V[4] & 4) != 0;
+				if (M.Walks) M.L = M.W = 0.5;
+				S.Them.push_back(M);
+			}
 		if (Way.empty() || S.T >= Way.back().T) Way.push_back(S);
 	}
 	void Fault_(const std::vector<std::string>& F, const Rules& Book, bool Hint)

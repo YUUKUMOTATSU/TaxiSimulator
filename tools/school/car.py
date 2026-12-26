@@ -992,6 +992,13 @@ def swaps(lean_speed, lean_dial):
 NAMES = ("body", "body_glass", "door", "door_glass", "interior", "interior_glass", "lamps", "steer", "blinker", "wiper", "selector", "handbrake", "throttle", "brake", "brake2", "belt_on", "belt_off", "wheel")
 
 
+PANE = []                                                                # where the glass of the driver's door belongs, once the car is built
+
+
+def pane_at():
+    return PANE[0]
+
+
 def build():
     """Every mesh, and where the moving ones belong."""
     M = {k: Mesh(k) for k in NAMES}
@@ -1003,6 +1010,7 @@ def build():
     c = facing(.623, 0, .80, .10).at(0, 0, -.030)
     r = lambda v: [round(float(q), 5) for q in v]
     o, down = pane_down(b)
+    PANE[:] = [np.array(o)]
     for m, at in (("door", HINGE), ("door_glass", np.array(o))):         # their pivots
         M[m].V = [v - at for v in M[m].V]
     spec = dict(

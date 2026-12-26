@@ -12,8 +12,9 @@ struct Record
 	static constexpr double Around = 5;         // seconds to show before and after a mistake
 	std::string Lines;                          // the drive so far
 	double Next = 0;
+	int Skip = 0;                               // the others stand in every third line
 
-	void Clear() { Lines.clear(); Next = 0; }
+	void Clear() { Lines.clear(); Next = 0; Skip = 0; }
 	// Late: seconds since the examiner stopped the test, which belong to its last mistake.
 	void Step(const Moment& M, const Examiner& E, const Signals& Clock, double Late = 0)
 	{
@@ -23,8 +24,15 @@ struct Record
 		static const char* const Gears[] = {"P", "R", "N", "D"};
 		static const char* const Keys[] = {"off", "on", "run"};
 		const Car& C = *M.C;
-		Lines += Print("%.2f\t%.2f\t%.2f\t%.2f\t%.1f\t%.0f\t%.2f\t%.2f\t%s\t%d\t%d\t%s\t%.0f\t%.0f\t%s\t%d\t%d\t%d\t%.1f\t%d\n", T, C.X, C.Y, C.Yaw * 57.29577951308232, C.Kmh(), C.WheelTurn() * 57.29577951308232, M.Throttle, M.Brake, Gears[(int)C.G], M.Hand ? 1 : 0, M.Blinker,
+		Lines += Print("%.2f\t%.2f\t%.2f\t%.2f\t%.1f\t%.0f\t%.2f\t%.2f\t%s\t%d\t%d\t%s\t%.0f\t%.0f\t%s\t%d\t%d\t%d\t%.1f\t%d", T, C.X, C.Y, C.Yaw * 57.29577951308232, C.Kmh(), C.WheelTurn() * 57.29577951308232, M.Throttle, M.Brake, Gears[(int)C.G], M.Hand ? 1 : 0, M.Blinker,
 			Eyes::Name(E.Sight.Now.At), M.Look, M.Nod, Keys[(int)M.D->Key], M.D->Belt ? 1 : 0, M.D->Window ? 1 : 0, M.D->Door ? 1 : 0, Clock.T, M.Alarm ? 1 : 0);
+		if (M.Them.Any && Skip++ % 3 == 0)                                    // number (people from 100), place, direction, 1 left lamp, 2 right lamp, 4 brake lamps
+		{
+			Lines += "\t";
+			for (const Mover& Q : M.Them.Near) Lines += Print("%d,%.2f,%.2f,%.1f,%d;", Q.Id + (Q.Walks ? 100 : 0), Q.X, Q.Y, Q.Yaw * 57.29577951308232, (Q.Lamp > 0 ? 1 : Q.Lamp < 0 ? 2 : 0) + (Q.Brakes ? 4 : 0));
+			if (M.Them.Near.empty()) Lines += "-";
+		}
+		Lines += "\n";
 	}
 	// The whole file. Title: which course, when.
 	std::string Text(const Examiner& E, const std::string& Title) const
@@ -36,7 +44,7 @@ struct Record
 		for (size_t I = 0; I < S.List.size(); ++I) if (S.List[I].R->Is != Rule::Kind::Hint) O += Line(S, I);
 		O += "\n[提醒]\n";
 		for (size_t I = 0; I < S.List.size(); ++I) if (S.List[I].R->Is == Rule::Kind::Hint) O += Line(S, I);
-		return O + "\n[行驶]\n时间\tx\ty\t方向\tkm/h\t方向盘\t油门\t刹车\t挡位\t手刹\t转向灯\t视线\t左右角\t上下角\t电源\t安全带\t车窗\t车门\t信号\t道口\n" + Lines;
+		return O + "\n[行驶]\n时间\tx\ty\t方向\tkm/h\t方向盘\t油门\t刹车\t挡位\t手刹\t转向灯\t视线\t左右角\t上下角\t电源\t安全带\t车窗\t车门\t信号\t道口\t其他车和行人\n" + Lines;
 	}
 	static std::string Points(const Sheet& S, size_t I)
 	{

@@ -4,6 +4,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "ExamVoice.h"
+#include "ExamOthers.h"
 #include "ExamYard.h"
 #include "GameFramework/PlayerController.h"
 #include "GinzaUnits.h"
@@ -54,11 +55,13 @@ void AExamPawn::OpenPage(EPage To)
 		Add(TEXT("退出游戏"), FString(), TEXT("quit"));
 	}
 	if (To == EPage::Items) for (const sim::Item* I : Desk.Costs.Order(Desk.Items)) Add(FExamDesk::Say(I->Name), Price(*I), TEXT("item:") + FExamDesk::Say(I->Id));
+	if (To == EPage::Places && Yard) Add(FString(TEXT("其他车和行人：")) + (bOthers ? TEXT("有") : TEXT("没有")), FString(), TEXT("others"));
 	if (To == EPage::Places && Yard) for (int32 I = 0; I < Yard->Spots.Num(); ++I) Add(Yard->Spots[I].Id, FString(), FString::Printf(TEXT("spot:%d"), I));
 	if (To == EPage::Route)
 	{
 		Add(bForTips ? TEXT("开始走路线") : TEXT("开始考试"), FString(), bForTips ? TEXT("tips") : TEXT("test"));
 		if (Desk.Ways.Num() > 1) Add(TEXT("换一条路线"), FString::Printf(TEXT("%d / %d"), Desk.GetWay() + 1, Desk.Ways.Num()), TEXT("way"));
+		Add(FString(TEXT("其他车和行人：")) + (bOthers ? TEXT("有") : TEXT("没有")), FString(), TEXT("others"));
 		Add(TEXT("返回"), FString(), TEXT("page:main"));
 	}
 	if (To == EPage::Book)
@@ -118,6 +121,7 @@ bool AExamPawn::Pick(const FString& Id)
 	if (Kind == TEXT("way")) { Desk.Take(Desk.GetWay() + 1); OpenPage(EPage::Route); Row = 1; return true; }
 	if (Kind == TEXT("page")) { if (What == TEXT("quiz")) Asked.clear(); OpenPage(What == TEXT("items") ? EPage::Items : What == TEXT("book") ? EPage::Book : What == TEXT("places") ? EPage::Places : What == TEXT("quiz") ? EPage::Quiz : EPage::Main); return true; }
 	if (Kind == TEXT("words")) { Subtitles = (Subtitles + 1) % 4; const int32 At = Row; OpenPage(EPage::Main); Row = At; return true; }
+	if (Kind == TEXT("others")) { bOthers = !bOthers; const int32 At = Row; const EPage Here = Page; OpenPage(Here); Row = At; return true; }
 	if (Kind == TEXT("answer")) { Asked[(size_t)AskedAt].Given = Number; OpenPage(EPage::Quiz); return true; }
 	if (Kind == TEXT("next")) { ++AskedAt; OpenPage(EPage::Quiz); return true; }
 	if (Kind == TEXT("back")) { Asked.clear(); if (Desk.IsLed() && Desk.IsOver()) { OpenPage(EPage::None); bSheet = true; Open(EAsk::Over); } else OpenPage(EPage::Main); return true; }
@@ -150,6 +154,7 @@ void AExamPawn::Practise(const sim::Item& What)
 	if (I.Foot || I.Cold) { Dash.Key = sim::Dash::Power::Off; Dash.Belt = false; Dash.Rpm = 0; }
 	if (I.Foot) { Board.Begin((unsigned)FPlatformTime::Cycles()); Board.Free = true; }
 	Desk.Begin(FExamDesk::EMode::Item, FExamDesk::Say(I.Name), false, Desk.Items.Find(I.Id));
+	Company();
 	SetTopView(false);
 	SetView(0);
 	FreeYaw = FreePitch = 0; Neck = {Neck.Mirror, Neck.Side, Neck.Back, Neck.Quick};
@@ -164,6 +169,7 @@ void AExamPawn::WalkThrough()
 	Dash.Key = sim::Dash::Power::Off; Dash.Belt = false; Dash.Rpm = 0;
 	Desk.Begin(FExamDesk::EMode::Tips, FExamDesk::Say(Desk.Way.Title), true);
 	Board.Begin((unsigned)FPlatformTime::Cycles());
+	Company();
 	SetTopView(false);
 	SetView(0);
 	FreeYaw = FreePitch = 0; Neck = {Neck.Mirror, Neck.Side, Neck.Back, Neck.Quick};
@@ -249,7 +255,7 @@ void AExamPawn::CloseFilm()
 		Car = Kept->Car; Dash = Kept->Dash; Gauges = Kept->Gauges; Board = Kept->Board;
 		Blinker = Kept->Blinker; bHand = Kept->bHand; bHazard = Kept->bHazard; bSticky = Kept->bSticky;
 		SetView(Kept->View); bTop = Kept->bTop;
-		if (Yard) { Yard->Sim.Clock.T = Kept->Clock; Yard->Rail = Kept->Rail; }
+		if (Yard) { Yard->Sim.Clock.T = Kept->Clock; Yard->Rail = Kept->Rail; Yard->Others->Live(); }
 		Kept.Reset();
 	}
 	LookYaw = LookPitch = FreeYaw = FreePitch = 0; Neck.Yaw = Neck.Pitch = 0;
@@ -311,6 +317,7 @@ void AExamPawn::Roll(float Dt)
 	LookYaw = S.Look; LookPitch = S.Nod;
 	if (!Yard) return;
 	Yard->Sim.Clock.T = S.Clock;
+	Yard->Others->Show(Film.R.Others(Film.T));
 	const sim::Crossing::Mode Want = S.Alarm ? sim::Crossing::Mode::On : sim::Crossing::Mode::Off;
 	if (Yard->Rail.Is != Want) Yard->Rail.Set(Want);
 }

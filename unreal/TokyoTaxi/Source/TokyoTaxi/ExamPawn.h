@@ -127,6 +127,10 @@ public:
 	void SetTopView(bool bOn) { bTop = bOn; bSnap = true; }
 	/** Looks from a place of the course to another (metres), or with an angle of 0 through the player's eyes again; for the check. */
 	void SetFreeView(const FVector& From, const FVector& To, float Angle) { FreeFrom = From; FreeTo = To; FreeAngle = Angle; bSnap = true; }
+	/** These and nobody else: somebody at a certain place for a lesson of the checks, or so many cars and people. */
+	void Meet(const std::vector<sim::Guest>& Guests);
+	void Meet(int32 Cars, int32 People, unsigned Seed);
+	bool HasOthers() const { return bOthers; }
 	/** What the body ran into since the car was parked. */
 	const TArray<FString>& GetStruck() const { return Hits; }
 
@@ -151,6 +155,7 @@ private:
 
 	void Judge(const sim::CarInput& In, float Dt);
 	void OnBoard(float Dt);                                                   // one step of getting in and out
+	void Company();                                                           // who else is on the course for this drive
 	void Open(EAsk What);
 	void Choose(EChoice C);
 	void SetLock(bool bOn);
@@ -192,6 +197,7 @@ private:
 	FExamDesk Desk;
 	sim::Neck Neck;
 	double FreeYaw = 0, FreePitch = 0;                                       // where the mouse has left it
+	bool bOthers = true;                                                      // other cars and people, as the player wants it
 	int32 Judged = 0;                                                        // which build of the course the desk knows
 	std::vector<sim::Knock> Knocks;                                          // of this frame
 	double MenuHeld = 0, Traction = 0;

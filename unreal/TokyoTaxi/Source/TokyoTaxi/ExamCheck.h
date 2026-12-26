@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Sim/Fleet.h"
 #include "Sim/Course.h"
 #include "Sim/Lessons.h"
 #include "Sim/Trips.h"
@@ -45,6 +46,7 @@ private:
 		const char* Item = nullptr;                                           // the lesson is driven as practice of this item
 		bool bKeepHands = false;                                              // the learner of the scene before drives on
 		bool bTips = false;                                                   // the whole test is driven as the route with cards
+		int32 Among = 0;                                                      // so many other cars and people about, by this seed
 	};
 	static constexpr double Stay = 1e9;
 	void Add();                                                               // scenes in the small yard
@@ -53,6 +55,7 @@ private:
 	void AddDesk();                                                           // the examiner in the game: looks, window, door, mock test, sheet, record
 	void AddPractice();                                                       // menus, items, the route with cards
 	void AddFilm();                                                           // looking at a drive again, the book of mistakes, the questions
+	void AddOthers();
 	void AddLessons();
 	void AddTests(AExamPawn& Me);
 	bool MakeTrips(AExamPawn& Me, int32 Way);                                 // the list of whole tests along this route
@@ -88,6 +91,8 @@ private:
 	sim::Lesson Drive, Rest;                                                  // of the whole test that is going on; how it goes on after a stop
 	std::vector<double> Along;                                                // how far it had come at each bookmark
 	FString StoppedBy;                                                             // what stopped it before it was taken up again
+	sim::Fleet::Escort Eyes;                                                  // how the learner minds the others
+	bool bMinds = false;
 	bool bTests = false, bRing = false;                                       // bRing: the level crossing is still to begin
 	double Over = -1;                                                         // when the learner was through
 	int32 Part = 0, Parts = 0;

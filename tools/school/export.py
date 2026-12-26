@@ -45,6 +45,14 @@ TABLE.update({
     "wall_white": S("#dcdcd8", .8, dirt=.35, bump=.1), "wall_grey": S("#a9aaa6", .8, dirt=.35, bump=.1), "wall_brick": S("#9a6f58", .8, dirt=.35, bump=.2), "roof_dark": S("#3b4046", .6, dirt=.3, bump=.2), "roof_brown": S("#6b4a3a", .65, dirt=.3, bump=.2),
 })
 
+# the people
+TABLE.update({
+    "skin_a": matt("#c99a78", .55, .3, 0), "skin_b": matt("#d8ae90", .52, .3, 0), "lip": matt("#a8685a", .5, .3, 0), "eye_white": matt("#d8d6d0", .3, .4, 0), "eye_dark": matt("#1a120d", .15, .5, 0),
+    "hair_dark": matt("#15110f", .55, .25, 0), "hair_brown": matt("#3a2417", .55, .25, 0), "bag": matt("#33302d", .6, .3, .05),
+    "cloth_navy": matt("#232c42", .9, .1, .05), "cloth_grey": matt("#5c5f64", .92, .08, .05), "cloth_sand": matt("#b7a78c", .95, .05, .05), "cloth_denim": matt("#3a4c68", .95, .06, .08), "cloth_green": matt("#46604c", .95, .05, .05),
+    "cloth_black": matt("#1f2023", .92, .08, .05), "cloth_wine": matt("#7a2230", .7, .2, 0), "shoe_dark": matt("#1c1715", .4, .4, .05), "shoe_light": matt("#c9c8c4", .7, .2, .1),
+})
+
 COURSE = ("asphalt", "asphalt_new", "lawn", "kerb", "paint_white", "paint_yellow", "paint_orange", "panel_red", "panel_white", "paver_light")      # what the game builds the course from (ExamYard.cpp)
 
 

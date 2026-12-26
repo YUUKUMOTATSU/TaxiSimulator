@@ -12,6 +12,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "ExamOthers.h"
 #include "GinzaUnits.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
@@ -122,7 +123,7 @@ FString AExamYard::KerbName(int32 Kerb) const
 FString AExamYard::SolidName(const UPrimitiveComponent* Hit) const
 {
 	const FString* Name = Solids.Find(Hit);
-	return Name ? *Name : FString();
+	return Name ? *Name : Others ? Others->NameOf(Hit) : FString();
 }
 
 bool AExamYard::Open(const FString& Name)
@@ -141,6 +142,9 @@ bool AExamYard::Open(const FString& Name)
 	Build();
 	Furnish();
 	Sky();
+	if (!Others) Others = GetWorld()->SpawnActor<AExamOthers>();
+	Others->Fleet = sim::Fleet();
+	Others->Ground = &Sim;
 	UE_LOG(LogGinza, Display, TEXT("exam: %s, %d kerbs, %d slopes, %d spots, %d things, %d signal heads"), *Name, (int32)Sim.Islands.size(), (int32)Sim.Ramps.size(), Spots.Num(), (int32)Sim.Props.size(), Heads.Num());
 	return bRead;
 }
@@ -351,6 +355,7 @@ void AExamYard::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (!bHeld) { Sim.Clock.Step(Dt); Rail.Step(Dt, bNear); }
+	Others->bHeld = bHeld;
 	ShowSignals();
 }
 
