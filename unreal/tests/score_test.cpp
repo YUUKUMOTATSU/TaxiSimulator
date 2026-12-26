@@ -40,10 +40,10 @@ static void Papers(const Rules& Book)
 	CHECK(!Of({"red"}).Passed() && Of({"red"}).Score() == 100 && Of({"hint_middle", "hint_middle"}).Score() == 100, "a red light ends it whatever the points; advice costs nothing");
 	Sheet S = Of({"kerb_touch"}); const bool Up = S.Raise(0, "kerb_up"), Down = S.Raise(0, "kerb_touch"), Far = S.Raise(0, "kerb_far"); CHECK(Up && !Down && Far && S.List.size() == 1 && S.Ended(), "one event only ever gets worse and stays one line");
 	CHECK(Of({"signalled_car"}).List.empty() && !Of({"nonsense"}).Missing().empty(), "what cannot be judged yet and what is not in the table is refused");
-	CHECK(Sheet::Fill("离标杆 {v.2} 米，标准 {l.1} 米以内 {", 0.424, 0.3) == "离标杆 0.42 米，标准 0.3 米以内 {", "numbers in the texts");
+	CHECK(Sheet::Fill("离标杆 {v.2} 米，标准 {l.1} 米以内 {", 0.424, 0.3) == "离标杆 0.42 米，标准 0.3 米以内 {" && Sheet::Fill("{v.2}/{l.1}", 0.3014, 0.3) == "0.301/0.3" && Sheet::Fill("{v.0}/{l.0}", 30.4, 30) == "30.4/30" && Sheet::Fill("{v.0}/{l.0}", 4, 4) == "4/4", "numbers in the texts");
 	Rules R; std::string E; CHECK(R.Read("key,points,kind,group,short,zh,says\r\na,5,plain,g,s,\"x, \"\"y\"\"\",z\r\n", E) && R.All.size() == 1 && R.All[0].Zh == "x, \"y\"" && R.All[0].Says == "z", "a table saved by a spreadsheet is read");
 	CHECK(!R.Read("key,points,kind,group,short,zh,says\na,5,plan,g,s,x,z\n", E) && E.find("line 2") != std::string::npos, "and a wrong line is named:%s", E.c_str());
-	int Whole = 0; for (const Rule& Q : Book.All) Whole += !Q.Zh.empty() && !Q.Group.empty() && (Q.Is == Rule::Kind::Plain || Q.Is == Rule::Kind::Special ? Q.Points > 0 && Q.Points % 5 == 0 : true); CHECK(Whole == (int)Book.All.size(), "all %d rules have a name, an item of the standard and points", Whole);
+	int Whole = 0; for (const Rule& Q : Book.All) Whole += !Q.Zh.empty() && Q.Zh.find('{') == std::string::npos && !Q.Group.empty() && (Q.Is == Rule::Kind::Plain || Q.Is == Rule::Kind::Special ? Q.Points > 0 && Q.Points % 5 == 0 : true); CHECK(Whole == (int)Book.All.size(), "all %d rules have a name, an item of the standard and points", Whole);
 }
 
 static void Sights(const Examiner& Ex)

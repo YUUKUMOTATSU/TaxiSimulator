@@ -10,7 +10,7 @@ rev,5,special,アクセルむら,空転,空踩油门,{v.0} 转，标准 {l.0} �
 roll_small,10,plain,逆行小,,后溜,后溜 {v.2} 米，标准 {l.1} 米以内
 roll_mid,20,plain,逆行中,,后溜较多,后溜 {v.2} 米，标准 0.3 米以内
 roll_far,0,stop,逆行大,,后溜 1 米以上,后溜 {v.2} 米
-dawdle,5,special,発進手間どり,,该走时 {l.0} 秒没有走,
+dawdle,5,special,発進手間どり,,该走的时候迟迟没有走,过了 {l.0} 秒还没有起步
 stuck,0,stop,発進不能,信号,整个绿灯都没有起步,
 stuck_long,0,stop,発進不能,発進,能走却 1 分钟没有起步,
 task_speed,10,plain,速度維持（課題速度）,区間,没有达到指示速度,最高 {v.1} km/h，指示 {l.0} km/h

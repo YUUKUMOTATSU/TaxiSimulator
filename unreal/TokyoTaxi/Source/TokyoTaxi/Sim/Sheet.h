@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -111,8 +112,14 @@ struct Sheet
 		for (size_t P = 0; P < Text.size(); ++P)
 		{
 			if (Text[P] != '{' || P + 4 >= Text.size() || Text[P + 4] != '}') { O += Text[P]; continue; }
-			char Q[32];
-			std::snprintf(Q, sizeof Q, "%.*f", Text[P + 3] - '0', Text[P + 1] == 'v' ? Value : Limit);
+			char Q[32], At[32];
+			const bool Real = Text[P + 1] == 'v';
+			for (int N = Text[P + 3] - '0', Most = N + 2;; ++N)               // just over the limit: as many digits as it takes to see it
+			{
+				std::snprintf(Q, sizeof Q, "%.*f", N, Real ? Value : Limit);
+				std::snprintf(At, sizeof At, "%.*f", N, Limit);
+				if (!Real || N >= Most || Limit <= 0 || std::abs(Value - Limit) < 1e-6 || std::strcmp(Q, At) != 0) break;
+			}
 			O += Q;
 			P += 4;
 		}
