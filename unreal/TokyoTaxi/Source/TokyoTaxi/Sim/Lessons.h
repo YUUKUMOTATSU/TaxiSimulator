@@ -241,6 +241,14 @@ private:
 		return P.L;
 	}
 
+	Lesson Middle() const                       // right at the signals: into the middle on green, two come the other way, and round when the lamp has changed
+	{
+		Plan P("", {{25.75, 9.5, 0}, {25.75, 18, 20}, {26.3, 26, 20}, {26.3, 50.6, 5.8}, {60, 50.6, 0}});
+		P.L.Clock = 23; P.L.Others = {{"干道", -1, 42, 10}, {"干道", -1, 22, 10, false, 24}};
+		P.Go().Y(15.5).Blink(-1).Y(34).Look(See::RightMirror).Y(38.7).Stop().Put(Do::Green, 1).Go().Look(See::Right).Look(See::BackRight).Y(47.5).Stop().Wait(12.5).Look(See::Right).Go().X(42).Stop();
+		return P.L;
+	}
+
 	Lesson Snake(const std::string& M) const
 	{
 		const Passage* Q = C.Find("S 路 1");
@@ -513,6 +521,7 @@ private:
 		Add(Forget(2), "变线忘了打灯 2 次", {"change_signal_none", "change_signal_none"}, 90);
 		Add(Forget(3), "变线忘了打灯 3 次", {"change_signal_none", "change_signal_none", "change_signal_none"}, 85);
 		Add(Goal("pole_near"), "终点离标杆 0.2 米", {}, 100);
+		Add(Middle(), "信号路口右转，在中间等对面的车过完", {}, 100);
 		Add(Goal("pole"), "终点离标杆 0.4 米", {"pole"}, 95);
 		Add(Snake("back1"), "S 路里倒车重来 1 次", {}, 100);
 		Add(Snake("back2"), "S 路里倒车重来 2 次", {"switch_back"}, 95);

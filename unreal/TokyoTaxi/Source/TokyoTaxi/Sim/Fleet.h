@@ -223,7 +223,7 @@ struct Fleet
 		void Take(const Fleet& F, const Outline& Way) { T = Track(); double L = 0; for (size_t I = 1; I < Way.size(); ++I) L += std::hypot(Way[I].first - Way[I - 1].first, Way[I].second - Way[I - 1].second); size_t I = 1; double Q = 0; for (double S = 0; S < L; S += Track::Step) { double D = std::hypot(Way[I].first - Way[I - 1].first, Way[I].second - Way[I - 1].second); while (S > Q + D && I + 1 < Way.size()) { Q += D; ++I; D = std::hypot(Way[I].first - Way[I - 1].first, Way[I].second - Way[I - 1].second); } const double K = D > 0 ? (S - Q) / D : 0; T.P.push_back({Way[I - 1].first + (Way[I].first - Way[I - 1].first) * K, Way[I - 1].second + (Way[I].second - Way[I - 1].second) * K}); } if (T.P.size() < 5) return; F.Scan(T); F.Joins(T, Merges); }
 		void Step(const Fleet& F, const Signals& Clock, double B, double V)
 		{
-			Far = 1e9; Speed = 0; Free = true; Behind = false;
+			Far = 1e9; Speed = 0; Free = true; Behind = false; bool Open = false;      // Open: it may leave the line where it is
 			if (!F.Is() || T.P.size() < 5) return;
 			const Front_ Q = F.Ahead(T, nullptr, B, V * V / 3 + 16, -1);
 			if (Q.Gap < 1e8) { Far = Q.Gap - std::max(2.1, V * 3.6 - 13); Speed = Q.V; }
@@ -234,11 +234,12 @@ struct Fleet
 				const bool Was = G.Held;
 				G.Held = (Was && V > 0.5 && V * V / 4 > G.Line - B) || F.May(G, T, nullptr, B, V, Clock, -1, true, V < 0.3 ? Was ? 3.2 : 4.6 : Was ? 0.6 : 2.4) == Block_::None && !(Map_Tight(F, G) && Round(F, G, B, V));
 				if (V < 1.6 && !G.Phase.empty() && B < G.Line - 0.05 && Left(Clock, G.Phase) < 2.5) G.Held = false;      // it had to stop there for other reasons, and the lamp has changed or is about to
+				Open = G.Held && G.Line - B < 3;
 				if (!G.Held) { Free = false; if (G.Line - B < Far) { Far = G.Line - B; Speed = 0; } }
 				break;
 			}
 			for (Merge& M : Merges)
-				if (B < M.In - 0.4 && M.In - B < 26 && !(M.Goes = (M.Goes && V > 0.5 && V * V / 3.4 > M.In - 1 - B) || !F.Crowded(T, M.In, M.Out, Takes(M.Out + Long - B, V, 3) + (M.Goes ? 0.5 : V < 0.3 ? 4 : 2)))) { Free = false; if (M.In - 1 - B < Far) { Far = M.In - 1 - B; Speed = 0; } }
+				if (B < M.In - 0.4 && M.In - B < 26 && !(M.Goes = (M.Goes && V > 0.5 && V * V / 3.4 > M.In - 1 - B) || !F.Crowded(T, M.In, M.Out, Takes(M.Out + Long - B, V, 3) + (M.Goes ? 0.5 : V < 0.3 ? 4 : 2)))) { if (!Open || M.In - B < 12) Free = false; if (M.In - 1 - B < Far) { Far = M.In - 1 - B; Speed = 0; } }
 			for (const Track::Gate& G : T.Gates)                               // somebody has stepped on the zebra behind the corner
 				for (const Track::Cross& Z : G.Zebras)
 					if (Z.S > B && Z.S - B < 14) for (const Walker_& P : F.Walkers) if (P.Crosses && P.Zebra == Z.Zebra && F.Toward(P, Z) < 1.7 && F.Toward(P, Z) > -6 && Z.S - 2.1 - B < Far) { Far = Z.S - 2.1 - B; Speed = 0; }

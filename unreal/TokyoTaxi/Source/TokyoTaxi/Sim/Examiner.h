@@ -979,7 +979,7 @@ private:
 	{
 		if (!Resting()) { Now.ZebraT = 0; if (Kmh > 1) Now.ZebraDone = false; if (Now.Settled && !AtBerth()) Now.Settled = false; return; }
 		Now.ZebraT += Now.Dt;
-		if (Now.ZebraT > 1 && !Now.ZebraDone && !(!Now.Passing.empty() && T - Now.WaitT < 2.5))      // in the crossing already, waiting for somebody on foot
+		if (Now.ZebraT > 1 && !Now.ZebraDone && !(!Now.Passing.empty() && T - Now.WaitT < L.Dawdle))      // in the crossing already, waiting for somebody on foot or for a chance to turn right: then as long as it may take to drive off
 			for (const Solid& Z : Map.Zebras) if (!Now.ZebraDone && Z.Gap(Bx, By, M->C->Yaw, Hull.Long / 2, Hull.Wide / 2) < -0.05) { Now.ZebraDone = true; Book_("on_zebra"); }
 		const Berth* B = AtBerth();
 		if (B && !Now.Settled && Odo > 5 && (M->Hand || M->C->G == Gear::P))
