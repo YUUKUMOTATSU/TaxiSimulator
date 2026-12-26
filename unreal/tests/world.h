@@ -43,7 +43,7 @@ static bool Load(std::string& Error)
 	const Json &S = J["size"], &D = J["drive"];
 	CarNumbers N;
 	N.WheelBase = S["wheelbase"].Num(); N.TrackFront = S["track_front"].Num(); N.TrackRear = S["track_rear"].Num(); N.Tyre = S["tyre_radius"].Num(); N.Mass = D["mass"].Num(); N.Nose = D["front_weight"].Num();
-	N.Turning = D["turning_radius"].Num(); N.Turns = D["steering_turns"].Num(); N.Power = D["power"].Num(); N.Traction = D["traction"].Num(); N.Creep = D["creep"].Num();
+	N.Turning = D["turning_radius"].Num(); N.Turns = D["steering_turns"].Num(); N.Power = D["power"].Num(); N.Traction = D["traction"].Num(); N.Creep = D["creep"].Num(); N.CreepTo = D["creep_to"].Num();
 	School = SpecOf(N);
 	Hull = {S["front_overhang"].Num(), S["length"].Num(), S["width"].Num()};
 	TyreHalf = S["tyre_width"].Num() / 2;

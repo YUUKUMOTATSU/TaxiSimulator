@@ -139,7 +139,7 @@ private:
 		{
 			Plan P("", {{2.25, 40, 0}, {2.25, 80, 0}}, M == "helped" ? 20 : 6);
 			P.Go();
-			if (M == "body_light") P.Y(65.95).Stop().Look(See::BackLeft, 0.6).Wait(0.8).Look(See::BackRight, 3).Put(Do::Back, 1);
+			if (M == "body_light") P.Y(65.9).Stop().Look(See::BackLeft, 0.6).Wait(0.8).Look(See::BackRight, 3).Put(Do::Back, 1);
 			else P.Wait(20);
 			return P.L;
 		}

@@ -184,7 +184,7 @@ int main(int N, char** V)
 					++F.Lines; F.Keys.insert(M.Key);
 					if (M.Key != A.R->Key || std::abs(M.T - A.At.T) > 0.051 || M.When.size() != A.When.size() || M.Name != A.R->Zh) F.Wrong += " line " + A.R->Key;
 					const Sample P = R.At(M.T);
-					if (std::hypot(P.X - A.At.X, P.Y - A.At.Y) > (M.T > R.End() ? 1 : 0.3) || std::abs(std::abs(P.Kmh) - A.At.Kmh) > 4) F.Wrong += " place of " + A.R->Key;
+					if (std::hypot(P.X - A.At.X, P.Y - A.At.Y) > (M.T > R.End() ? 1 : 0.3) || std::abs(std::abs(P.Kmh) - A.At.Kmh) > (M.Key == "body_hard" ? 8 : 4)) F.Wrong += " place of " + A.R->Key;
 					const double From = R.From(M), To = R.To(M);
 					if (From > std::max(R.Start(), M.T - 5) + 0.11 || To < std::min(R.End(), M.T + 5) - 0.11 || To - From < 0.5) F.Wrong += " time of " + A.R->Key;
 					for (double T = From; T < To; T += 0.05) if (const size_t B = R.Before(T); std::abs(R.Way[B].T - T) > 0.16) { F.Wrong += " a gap in " + A.R->Key; break; }

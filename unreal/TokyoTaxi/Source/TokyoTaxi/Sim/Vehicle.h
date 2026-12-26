@@ -13,7 +13,7 @@ inline double Wrap(double A) { while (A > 3.14159265358979) A -= 6.2831853071795
 struct CarSpec                                  // JPN TAXI class hybrid van
 {
 	double Mass = 1480, Inertia = 2250, WheelBase = 2.75, Front = 1.28, Track = 1.46, CgHeight = 0.62;
-	double Power = 73500, Traction = 4600, Creep = 1000, DragArea = 0.84, Rolling = 0.012;
+	double Power = 73500, Traction = 4600, Creep = 1000, CreepTo = 1.7, DragArea = 0.84, Rolling = 0.012;
 	double MaxSteer = 0.61, SteerRatio = 15.0;  // 5.3 m turning radius
 	double StiffFront = 78000, StiffRear = 92000;
 	double Tyre = 0.305;
@@ -128,7 +128,9 @@ struct Car
 		{
 			const double Lam = G == Gear::R ? 0.45 : 1.0;
 			F = Dir * Thr * Lam * std::min(S.Traction, S.Power / std::max(Sp, 1.0));
-			if (Thr < 0.02 && (Manual || Brk < 0.02)) F += Dir * S.Creep * Clamp((1.7 - U * Dir) / 1.7, 0, 1);
+			const double Idle = S.Creep * Clamp((S.CreepTo - U * Dir) / S.CreepTo, 0, 1);
+			if (Thr < 0.02) { if (Manual || Brk < 0.02) F += Dir * Idle; }
+			else if (Manual) F = Dir * std::max(F * Dir, Idle);                // a light foot on the throttle never pulls less than none
 			if (Thr < 0.02) F -= U * 22.0 + (Sp > 2 ? (U > 0 ? 1 : -1) * 170.0 : 0);        // regeneration when coasting
 		}
 		if (G == Gear::R && U < -7.5) F = std::max(F, 0.0);

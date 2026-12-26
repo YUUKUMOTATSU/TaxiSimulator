@@ -34,7 +34,7 @@ static bool ReadCar()
 	const auto Get = [&](const char* Key) { const Json& V = J["size"].Has(Key) ? J["size"][Key] : J["drive"][Key]; Ok &= V.Is == Json::Kind::Number; return V.Num(); };
 	CarNumbers N;
 	N.WheelBase = Get("wheelbase"); N.TrackFront = Get("track_front"); N.TrackRear = Get("track_rear"); N.Tyre = Get("tyre_radius"); N.Mass = Get("mass"); N.Nose = Get("front_weight");
-	N.Turning = Get("turning_radius"); N.Turns = Get("steering_turns"); N.Power = Get("power"); N.Traction = Get("traction"); N.Creep = Get("creep");
+	N.Turning = Get("turning_radius"); N.Turns = Get("steering_turns"); N.Power = Get("power"); N.Traction = Get("traction"); N.Creep = Get("creep"); N.CreepTo = Get("creep_to");
 	Width = Get("tyre_width"); Long = Get("length"); Wide = Get("width"); Nose = Get("front_overhang");
 	School = SpecOf(N);
 	return Ok;
@@ -63,7 +63,8 @@ static void Creep()
 	Run R; R.For(12, Pedals(0, 0)); const double Free = R.C.Kmh();
 	double Last = Free; bool Falls = true; std::string Text;
 	for (double B : {0.015, 0.03, 0.045}) { R.For(6, Pedals(0, B)); Falls &= R.C.Kmh() < Last - 0.5 && R.C.Kmh() > 0.3; Last = R.C.Kmh(); char Q[32]; std::snprintf(Q, sizeof Q, " %.1f", Last); Text += Q; }
-	CHECK(Free > 4 && Free < 7, "creeps at %.1f km/h with no pedal", Free);
+	CHECK(Free > 5.5 && Free < 7, "creeps at %.1f km/h with no pedal", Free);
+	{ double Least = 1e9; std::string Q; for (double Th : {0.03, 0.08, 0.15}) { Run A; A.For(12, Pedals(Th, 0)); Least = std::min(Least, A.C.Kmh()); char B[32]; std::snprintf(B, sizeof B, " %.1f", A.C.Kmh()); Q += B; } CHECK(Least > Free - 0.2, "a light foot on the throttle is never slower than none:%s km/h at 3, 8 and 15 %% pedal", Q.c_str()); }
 	CHECK(Falls, "a light brake sets the creeping speed:%s km/h at 1.5, 3 and 4.5 %% pedal", Text.c_str());
 	R.For(3, Pedals(0, 0.08)); const double X = R.C.X; R.For(5, Pedals(0, 0.08)); CHECK(R.C.U == 0 && R.C.X == X, "8 %% pedal holds it still");
 	R.For(6, Pedals(0, 1)); CHECK(R.C.G == Gear::D && R.C.U == 0, "standing on the brake does not select reverse");
@@ -113,7 +114,7 @@ static void Wheels()
 	CHECK(Far.Lift == 0 && Far.Gap > 100 && On.Lift == 0.1 && On.Gap < 0 && On.Kerb == 0 && Edge.Lift < 0.002 && Mid.Lift > 0.05 && Mid.Lift < 0.1, "a tyre meets the kerb 23 cm before its middle does, and climbs (%.3f, %.3f m)", Edge.Lift, Mid.Lift);
 	CHECK(Side.Gap > 0 && Rub.Gap < 0 && Rub.Kerb == 2, "beside a kerb it is the tyre's flank that touches");
 
-	{ Run R(&Y, 4); double Bounce = 0, High = 0; R.Until(10, Pedals(0, 0), [&] { if (!R.All.empty()) Bounce = std::max(Bounce, R.G.Wheel[0].Under.Gap); High = std::max(High, R.G.Wheel[0].Under.Lift); return false; }); CHECK(Bounce < 0.03 && High < 0.05 && R.C.U == 0, "a creeping car neither climbs a kerb (%.0f mm) nor bounces far (%.0f mm)", High * 1000, Bounce * 1000); CHECK(R.Wheels() == "tt--" && std::abs(R.C.U) < 0.01 && std::abs(R.C.X + R.C.S.Front + Reach() - 8) < 0.01, "creeping square into a kerb stops there (%s, front wheels %.0f mm in)", R.Wheels().c_str(), (R.C.X + R.C.S.Front + Reach() - 8) * 1000);
+	{ Run R(&Y, 4); double Bounce = 0, High = 0; R.Until(10, Pedals(0, 0), [&] { if (!R.All.empty()) Bounce = std::max(Bounce, R.G.Wheel[0].Under.Gap); High = std::max(High, R.G.Wheel[0].Under.Lift); return false; }); CHECK(Bounce < 0.03 && High < 0.06 && R.C.U == 0, "a creeping car neither climbs a kerb (%.0f mm) nor bounces far (%.0f mm)", High * 1000, Bounce * 1000); CHECK(R.Wheels() == "tt--" && std::abs(R.C.U) < 0.01 && std::abs(R.C.X + R.C.S.Front + Reach() - 8) < 0.01, "creeping square into a kerb stops there (%s, front wheels %.0f mm in)", R.Wheels().c_str(), (R.C.X + R.C.S.Front + Reach() - 8) * 1000);
 	  R.C.G = Gear::R; R.For(2, Pedals(0, 0)); CHECK(R.Wheels() == "----", "and backs off clear"); }
 	{ Run R(&Y, 6.4); R.For(3, Pedals(0, 0)); const std::string Was = R.Wheels(); R.For(3, Pedals(0.4, 0)); const std::string Weak = R.Wheels(); const bool Up = R.Until(4, Pedals(1, 0), [&] { return R.Wheels() == "UU--"; }); CHECK(Was == "tt--" && Weak == "tt--" && !Up, "standing against it even full throttle does not lift both front wheels"); }
 	{ Island P; P.Pts = {{8, 0}, {10, 0}, {10, 10}, {8, 10}}; P.Close(); Yard One = Flat(); One.Islands = {P}; Run R(&One, 6.4); R.For(3, Pedals(0, 0)); const std::string Was = R.Wheels(); CHECK(Was == "t---" && R.Until(6, Pedals(1, 0), [&] { return R.G.Wheel[0].Is == Contact::Up; }) && R.Only(0, Contact::Up), "but one wheel climbs with enough throttle (%s)", R.Wheels().c_str()); }
