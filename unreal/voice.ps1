@@ -1,8 +1,8 @@
 # The examiner's voice: speaks every sentence of Content/Exam/words.csv with a voice of Windows and keeps it as Content/Exam/Voice/<key>.wav.
-# The files stay on this PC (.gitignore). Works in Windows PowerShell 5.1.
+# Words that the voice reads wrongly are in Content/Exam/readings.csv; the subtitles keep their characters. The files stay on this PC (.gitignore). Works in Windows PowerShell 5.1.
 #   powershell -ExecutionPolicy Bypass -File unreal\voice.ps1            all sentences, in Japanese
 #   ... -Voice Ichiro    another voice      ... -Rate 0.9    slower      ... -List    which voices there are
-param([string]$Voice = '', [double]$Rate = 1.0, [string]$Language = 'ja', [string]$Out = '', [switch]$List)
+param([string]$Voice = '', [double]$Rate = 1.0, [string]$Language = 'ja', [string]$Out = '', [string]$Words = '', [switch]$List)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [void][Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
@@ -23,13 +23,16 @@ function Wait-For($Operation, [type]$Type) { $Task = $AsTask.MakeGenericMethod($
 
 $Exam = Join-Path $PSScriptRoot 'TokyoTaxi\Content\Exam'
 if (-not $Out) { $Out = Join-Path $Exam 'Voice' }
+if (-not $Words) { $Words = Join-Path $Exam 'words.csv' }
 [void](New-Item -ItemType Directory -Force $Out)
 $Column = if ($Language -like 'zh*') { 'zh' } else { 'ja' }
 $Speaker = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer
 $Speaker.Voice = $Mine
 $Count = 0; $Bytes = 0
-foreach ($Line in Import-Csv (Join-Path $Exam 'words.csv') -Encoding UTF8) {
+$Readings = @(if ($Column -eq 'ja') { Import-Csv (Join-Path $Exam 'readings.csv') -Encoding UTF8 })
+foreach ($Line in Import-Csv $Words -Encoding UTF8) {
     $Text = [System.Security.SecurityElement]::Escape($Line.$Column)
+    foreach ($R in $Readings) { $Text = $Text.Replace($R.word, "<sub alias='$($R.kana)'>$($R.word)</sub>") }
     $Speed = $Rate.ToString([Globalization.CultureInfo]::InvariantCulture)
     $Ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='$($Mine.Language)'><prosody rate='$Speed'>$Text</prosody></speak>"
     $Stream = Wait-For ($Speaker.SynthesizeSsmlToStreamAsync($Ssml)) ([Windows.Media.SpeechSynthesis.SpeechSynthesisStream])

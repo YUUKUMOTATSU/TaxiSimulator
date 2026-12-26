@@ -121,6 +121,8 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
   powershell -ExecutionPolicy Bypass -File unreal\voice.ps1
   ```
 
+  想换男声，在后面加 `-Voice Ichiro`；说得太快，加 `-Rate 0.9`。读错的词写进 `TokyoTaxi/Content/Exam/readings.csv`，字幕不受影响。
+
 - 考试中不显示数值，也不提示扣分。撞上、闯红灯、低于 70 分等会当场中止：画面停住，告诉你原因，可以从这个课题前重来（成绩不算正式），也可以看成绩表。想低于 70 分也开完，把 `DefaultExam.ini` 的 `KeepGoing` 改成 True。
 - 成绩表每一行写明哪一段、哪条口令、当时的数值和标准。
 - 道口有时会响：两盏红灯交替闪，栏杆放下，等它停了、栏杆升起来再走。
