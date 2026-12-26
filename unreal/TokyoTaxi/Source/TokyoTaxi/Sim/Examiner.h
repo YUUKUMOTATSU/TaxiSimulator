@@ -581,11 +581,11 @@ private:
 		if (Rest && Far < L.LineEarly)
 		{
 			if (Far < L.LineNear) { if (Now.LineStop < 0) Now.LineStopT = Now.RestT; Now.LineStop = Far; if (Now.EarlyBy > 0 && Signal) Now.EarlyBy = 0; }
-			else if (Now.LineStop < 0) Now.EarlyBy = M->Them.Any && M->Them.Ahead < Far + 2.5 ? 0 : Far;      // unless a car stands in front
+			else if (Now.LineStop < 0) Now.EarlyBy = M->Them.Any && (M->Them.Ahead < Far + 2.5 || T - Now.WaitT < L.Dawdle) ? 0 : Far;      // unless a car stands in front, or somebody is let through there
 			if (Signal && Lit_ == Lamp::Green && Now.Dawdle < 0 && T - std::max({Now.GreenT, Now.RestT, Now.WaitT}) > L.Dawdle) Now.Dawdle = Book_("dawdle", 0, L.Dawdle);
 			if (Signal && Lit_ != Lamp::Green && M->C->G != Gear::P && !M->Hand && M->Brake < 0.01 && Now.Rest > 1 && !Now.Loose) { Now.Loose = true; Book_("brake_wait"); }
 		}
-		else if (Now.EarlyBy > 0 && Kmh > 1 && (!Signal || Lit_ == Lamp::Green))
+		else if (Now.EarlyBy > 0 && Kmh > 1 && (!Signal || Lit_ == Lamp::Green) && !((Far > 3 || std::abs(Now.H) > 0.1) && Leaves(Q)))
 		{
 			Book_("line_far", Now.EarlyBy, L.LineNear);
 			if (!Signal) Said.push_back("line_again");
@@ -603,6 +603,19 @@ private:
 			if (Rest || M->Throttle > 0.02) { Now.WaitS = Now.S; Now.Crept = false; }
 			else if (!Now.Crept && Now.S - Now.WaitS > L.Creep) { Now.Crept = true; Book_("creep", Now.S - Now.WaitS, L.Creep); }
 		}
+	}
+	// Is there a side road before this line, on the side of its lamp? Then the line may be none of its business.
+	bool Leaves(const StopLine& Q) const
+	{
+		if (!Now.Lever) return false;
+		const Street& R = Map.Streets[(size_t)Q.On];
+		const int Side = ((int)std::lround(R.Heading(Q.Way) / 1.5707963) + Now.Lever + 4) % 4;
+		for (const Junction& K : Map.Junctions)
+		{
+			const double X = (K.X0 + K.X1) / 2, Y = (K.Y0 + K.Y1) / 2, S = R.Along(X, Y, Q.Way);
+			if (K.Arms[Side].Is && std::abs(R.Left(X, Y, Q.Way)) < R.Half && S > Now.S - 5 && S < Q.S) return true;
+		}
+		return false;
 	}
 	void Amber(const StopLine& Q) { Now.AmberT = T; Now.AmberBy = Q.S - Now.S; Now.AmberKmh = Kmh; const double V = Kmh / 3.6; Now.CanStop = Now.AmberBy > std::max({0.0, Kmh - L.AmberMinus, L.React * V + V * V / (2 * 0.9 * L.BrakeG * 9.81)}); }      // nor when only a hard brake would do
 	void Passed(const StopLine& Q)

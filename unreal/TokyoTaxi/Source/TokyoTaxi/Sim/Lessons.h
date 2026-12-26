@@ -533,6 +533,14 @@ private:
 		Add(Late(1.8), "起步的瞬间变黄，来不及反应", {}, 100);
 		Add(Late(2.6), "黄灯亮了 0.7 秒以后才起步", {"amber"}, 100, true);
 		Add(Goal("pole"), "终点离标杆 0.4 米", {"pole"}, 95);
+		for (const double At : {40.0, 41.0, 42.0, 43.0})
+		{
+			Lesson L = Snake("");
+			size_t K = 0; while (K < L.Acts.size() && L.Acts[K].At <= At) ++K;
+			Act S; S.What = Do::Stop; S.At = At; Act W; W.What = Do::Wait; W.A = 1; Act E; E.What = Do::Look; E.A = (int)See::BackLeft; E.B = 0.6; Act G; G.What = Do::Go;
+			L.Acts.insert(L.Acts.begin() + (long)K, {S, W, E, G});
+			Add(L, "进 S 路前在路口停一下看清楚", {}, 100);
+		}
 		Add(Snake("back1"), "S 路里倒车重来 1 次", {}, 100);
 		Add(Snake("back2"), "S 路里倒车重来 2 次", {"switch_back"}, 95);
 		Add(Snake("cannot_pass"), "S 路里倒车重来 4 次", {"switch_back", "switch_back", "cannot_pass"}, 90, true);
