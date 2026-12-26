@@ -817,13 +817,13 @@ private:
 			const double Cap = C.T.Cap[std::min(C.T.Cap.size() - 1, (size_t)((S - C.T.First) / Track::Step))];
 			Top = std::min(Top, std::sqrt(Cap * Cap + 2.2 * std::max(0.0, S - C.B)));
 		}
-		if (C.Dodges && C.Most <= 0 && C.B > C.From - 6 && C.B < C.To) Top = std::min(Top, 3.4);
-		double A = 1.3 * (1 - std::pow(C.V / Top, 4));
-		A = std::max(A, -2.4);
+		if (C.Dodges && C.Most <= 0 && C.B < C.To) Top = std::min(Top, std::sqrt(3.4 * 3.4 + 2.2 * std::max(0.0, C.From - 6 - C.B)));
+		const double Open = std::max(1.3 * (1 - std::pow(C.V / Top, 4)), -2.4);      // with nobody in the way
+		double A = Open;
 		if (C.Lets) A = std::min(A, -2.4);
 		// whoever is in front
 		Front_ F = Ahead(C.T, &C, C.B, C.V * C.V / 2.6 + 13, (int)I);
-		const auto Follow = [&](double Gap, double V, double Stand, double Time) { const double S = Stand + std::max(0.0, C.V * Time + C.V * (C.V - V) / 3.06), Q = S / std::max(Gap, 0.05); return 1.3 * (1 - std::pow(C.V / Top, 4) - Q * Q); };
+		const auto Follow = [&](double Gap, double V, double Stand, double Time) { const double S = Stand + std::max(0.0, C.V * Time + C.V * (C.V - V) / 3.06), Q = S / std::max(Gap, 0.05); return Open - 1.3 * Q * Q; };
 		C.Cause.clear();
 		if (F.Gap < 1e8) C.Cause = "front " + std::to_string(F.Who) + " " + std::to_string(F.Gap).substr(0, 4);
 		if (F.Gap < 1e8) A = std::min(A, Follow(F.Gap, F.V, F.Who >= 1000 ? 1.6 : F.Who == -1 && Broken() ? 8.0 : F.Over ? 0.5 : 2.0, F.Over ? 0.5 : 1.1));
@@ -836,9 +836,9 @@ private:
 			const Car_& Y = Cars[J];
 			if (J == I || !Y.Dodges || Y.B < Y.From - 1 || Y.B - Long > Y.To) continue;
 			if (C.Rest > 12 && Y.Rest > 6) C.Frees = T + 9;                   // both stand: whoever finds room goes
-			if (T < C.Frees) continue;
+			if (T < C.Frees) { if (C.V > 1) C.Frees = std::max(C.Frees, T + 1); continue; }      // once under way it does not stop in the middle of it
 			double At = 1e9;
-			for (double S = C.B; S < C.B + 26 && At > 1e8; S += 1.5) { const Point P = Spot(C, S); for (double Q = Y.B - Long; Q < Y.To; Q += 1.5) { const Point K = Spot(Y, Q); if (std::hypot(P.first - K.first, P.second - K.second) < 2.4 && std::cos(Y.T.Heading(Q) - C.T.Heading(S)) < -0.3) { At = S; break; } } }
+			for (double S = std::ceil(C.B); S < C.B + 26 && At > 1e8; S += 1) if (Clash(C, S, Y, Y.B - Long, 2.15)) At = S;      // whole metres: the place must not move with the car
 			if (At < 1e8) { A = std::min(A, Follow(At - C.B - 2.5, 0, 0.5, 0.6)); Yields = true; }
 		}
 		// crossings and narrow places
@@ -988,12 +988,51 @@ private:
 		}
 		return false;
 	}
+	// Where the middle of the bumper really is: the axle keeps to the way, and the front goes where the car points.
+	static Point Nose(const Car_& C, double S)
+	{
+		const Point P = Spot(C, S - Reach), A = Spot(C, S - Reach - 0.4), B = Spot(C, S - Reach + 0.4); const double Dx = B.first - A.first, Dy = B.second - A.second, L = std::max(std::hypot(Dx, Dy), 0.01);
+		return {P.first + Reach * Dx / L, P.second + Reach * Dy / L};
+	}
+	// Is there no room for this car, with its bumper at S, beside the other one, which goes round something, wherever that one is from From on?
+	bool Clash(const Car_& C, double S, const Car_& Y, double From, double Least) const
+	{
+		const Point P = Nose(C, S); const double H = C.T.Heading(S);
+		if (const Point M = Spot(Y, (From + Y.To) / 2); std::hypot(P.first - M.first, P.second - M.second) > (Y.To + Reach - From) / 2 + 6) return false;
+		for (const bool Front : {true, false})                                 // the trace of its nose, and of its back axle
+		{
+			Point A = Front ? Nose(Y, From) : Spot(Y, From);
+			for (double Q = From; Q < Y.To + (Front ? Reach : 0); Q += 1.5)
+			{
+				const Point B = Front ? Nose(Y, Q + 1.5) : Spot(Y, Q + 1.5); const double Dx = B.first - A.first, Dy = B.second - A.second, L = std::hypot(Dx, Dy);
+				if (L > 0.1 && L < 4 && std::hypot(P.first - A.first, P.second - A.second) < 6)
+				{
+					const double Way_ = Y.T.Heading(Q), U = std::clamp(((P.first - A.first) * Dx + (P.second - A.second) * Dy) / (L * L), 0.0, 1.0);
+					if (std::cos(Way_ - H) < -0.3 && std::hypot(P.first - A.first - U * Dx, P.second - A.second - U * Dy) < Least + (Front ? 0 : (Long - Reach) * std::abs(std::sin(std::atan2(Dy, Dx) - Way_)))) return true;
+				}
+				A = B;
+			}
+		}
+		return false;
+	}
+	// Does nobody come towards it while it goes round, if it starts now?
+	bool Room(const Car_& C, size_t I) const
+	{
+		const double For = Takes(C.To - C.B + Long, C.V, 3.4) + 2.5;
+		for (size_t J = 0; J < Cars.size(); ++J)
+		{
+			const Car_& Y = Cars[J];
+			if (J != I) for (double S = Y.B - Long; S < Y.B + std::max(Y.V, 3.5) * For + 3 && S < Y.T.End(); S += 1.5) if (Clash(Y, S, C, C.From, 2.3)) return false;
+		}
+		return true;
+	}
 	// Round the learner's car when it stands there for long, or stands at the side.
 	void Dodge(Car_& C, size_t I, const Front_& F, double Dt)
 	{
 		if (C.Dodges)
 		{
 			if (C.B - Long > C.To) C.Dodges = false;
+			else if (C.B < C.From - 1 && (C.Think += Dt) > 0.3) { C.Think = 0; if (!Room(C, I)) C.Dodges = false; }      // somebody has come since: later then
 			else if (std::abs(Me.V) > 0.3 && C.B < C.From - 1) C.Dodges = false;      // it drives off, and nothing has been begun
 			else
 			{
@@ -1026,14 +1065,7 @@ private:
 		Car_ Q = C;
 		Q.Dodges = true; Q.Lets = false; Q.From = A - 9.5; Q.To = Z + Reach + Long + 5; Q.Shift = Need;
 		if (Q.From < C.B - Reach - 0.5) { if (C.V > 0.3) return; Q.From = C.B - Reach - 0.2; if (A - C.B < 4.5) Q.From -= 1.5; }
-		const double Long_ = Takes(Q.To - C.B + Long, C.V, 3.4) + 2.5;
-		for (size_t J = 0; J < Cars.size(); ++J)
-		{
-			const Car_& Y = Cars[J];
-			if (J == I) continue;
-			for (double S = Y.B - Long; S < Y.B + std::max(Y.V, 3.5) * Long_ + 3 && S < Y.T.End(); S += 2) { if (std::cos(Y.T.Heading(S) - Me.Yaw) > -0.7) continue; const Point P = Spot(Y, S); for (double K = Q.From; K < Q.To; K += 2) { const Point X = Spot(Q, K); if (std::hypot(P.first - X.first, P.second - X.second) < 2.45) return; } }
-		}
-		C = Q;
+		if (Room(Q, I)) C = Q;
 	}
 
 	// ---- people: about the four corners of the crossing with the signals

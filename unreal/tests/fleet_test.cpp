@@ -147,6 +147,25 @@ int main(int Argc, char** Argv)
 		}
 		Check(Times > 10 && Least > 0.3, Say("the learner drives off %s %d times while a car goes round it: nearest %.2f m, %.1f m/s2 for its sake", S.What, Times, Least, Hard));
 	}
+	// it stands anywhere on the streets, in its lane or near the kerb: whoever goes round it neither touches anybody nor makes the others brake hard
+	if (Only < 0 || Case++ == Only)
+	{
+		int Places = 0, Touches = 0, Hard = 0; double Least = 1e9; std::string First; unsigned N = 0;
+		const Yard2 Plan_(1, 0, 1);
+		for (size_t K = 0; K < Plan_.Map.Streets.size(); ++K) for (const int Way : {1, -1}) for (double S = 6; S < Plan_.Map.Streets[K].L - 4; S += 7) for (const double Left : {0.0, 0.55})
+		{
+			if (N++ % 9) continue;
+			Yard2 W(5, 1, 3 + N % 5);
+			const Street& R = W.Map.Streets[K]; const double A = R.Heading(Way), D = (R.Half > 4.2 ? 2.2 : R.Half / 2) + Left; const Point P{(Way > 0 ? R.X0 : R.X1) + S * std::cos(A) - D * std::sin(A), (Way > 0 ? R.Y0 : R.Y1) + S * std::sin(A) + D * std::cos(A)};
+			Learner Me; Me.X = P.first; Me.Y = P.second; Me.Yaw = R.Heading(Way);
+			W.F.Clear(Me.X, Me.Y);
+			const Tally_ T = Run(W, Me, Hours * 800, false);
+			++Places; Touches += T.Touches + T.Reds + T.Signs; Hard += T.Hard > 4.5;
+			if (T.Least < Least) { Least = T.Least; First = Say("(%.1f, %.1f) ", P.first, P.second) + T.First; }
+			if (Argc > 3) std::printf("(%.1f, %.1f) %.0f deg: %d cars came past, nearest %.2f m, %.1f m/s2  %s\n", P.first, P.second, Me.Yaw * 57.3, T.Passed, T.Least, T.Hard, T.Where.c_str());
+		}
+		Check(Places > 30 && !Touches && Least > 0.15 && Hard <= 3, Say("the learner stands at %d places all over the streets: nearest %.2f m, %d touches, at %d somebody braked hard  %s", Places, Least, Touches, Hard, First.c_str()));
+	}
 	std::printf("%.0f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - Begun).count());
 	return Failed != 0;
 }
