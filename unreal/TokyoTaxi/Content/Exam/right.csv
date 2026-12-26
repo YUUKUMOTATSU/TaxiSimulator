@@ -10,11 +10,14 @@ rev,start,gas,车没动的时候不踩油门
 roll_small,hill,hand,坡上停车先拉手刹；踩油门到车头微微抬起，再放手刹
 roll_mid,hill,hand,坡上停车先拉手刹；踩油门到车头微微抬起，再放手刹
 roll_far,hill,hand,感觉车往后溜，马上踩刹车，重新拉手刹再起步
-dawdle,signal,signal,看着信号灯等，绿灯亮后 5 秒以内起步
+dawdle,signal,signal,绿灯亮后 5 秒以内起步；停稳看完左右，没有车要让就走
 stuck,signal,signal,绿灯亮了就起步，不能等到下一次红灯
+stuck_long,signal,gas,能走就走；拿不准就再看一次左右，然后起步
 task_speed,speed,speed,出弯摆正后马上加速，尽早到指示速度，再保持
 flow_speed,speed,speed,直线上开到大约 20 km/h，不要一路蠕行
 over_speed,speed,speed,接近指示速度时松一点油门，看速度表，别超过
+fast_small,speed,speed,没有指示速度的路不超过 40；S 路和直角弯慢到 10 左右
+fast_big,speed,speed,没有指示速度的路不超过 40；S 路和直角弯慢到 10 左右
 go_signal_none,start,lamp,起步前打右灯，约 3 秒后再动
 go_signal_early,start,lamp,右灯一直开着，并入车道、车身走直后再关
 go_signal_kept,start,lamp,车身走直后 3 秒以内关掉右灯
@@ -22,10 +25,12 @@ change_signal_none,obstacle,lamp,变线前约 3 秒打灯，去和回都要打
 change_signal_early,obstacle,lamp,灯一直开到变线完成、车身走直
 change_signal_kept,obstacle,lamp,变线完成走直后，3 秒以内自己关灯
 change_signal_late,obstacle,lamp,先打灯，数 3 秒，再动方向盘
+change_signal_soon,obstacle,lamp,先看镜子，快到要变线的地方再打灯，数 3 秒就变
 turn_signal_none,left,lamp,路口前 30 米打灯
 turn_signal_early,left,lamp,灯一直开到转完，方向盘回正时自动关
 turn_signal_kept,left,lamp,转完走直后看一眼仪表，灯没灭就自己关
 turn_signal_late,left,lamp,路口前 30 米就打灯；路太短时一进这段路就打
+turn_signal_soon,left,lamp,过了前一个路口，离要转的路口约 30 米时再打灯
 look_go,start,eyes,起步前 3 秒以内，最后直接看一次右后方
 look_back,s,eyes,挂 R 之后、松刹车之前，先回头看左后和右后
 look_backing,s,eyes,倒车时一直看着后方和左右，不只看前面
@@ -36,6 +41,8 @@ look_mirror,goal,eyes,平时每隔一段路看一次车内镜，减速前也看
 look_rail,rail,eyes,停稳后打开车窗，看左、看右，再通过
 look_away,speed,eyes,看镜子和左右都要快，2 秒以内回到前方
 look_out,goal,eyes,开门前直接看右后方，确认没有车和人
+coast,speed,hand,行驶中一直放在 D，不挂 N
+coast_hill,hill,hand,下坡放在 D，用刹车控制速度
 brake_once,speed,brake,分两三次踩：先轻踩让后车知道，再踩深减速
 brake_wait,signal,brake,停着等的时候一直踩住刹车
 brake_rough,blind,brake,早一点轻踩，快停下时再松一点
@@ -59,6 +66,7 @@ kerb_far,s,path,压上路缘后立刻停下，绝不能继续往前开
 body_light,crank,path,车头不能越过标杆；离得太近先停，再倒车
 body_hard,crank,path,碰到东西马上停，挂 R 退开
 right_side,obstacle,path,避开障碍物以外的时候都要在中线左侧
+right_oncoming,obstacle,speed,对面有车来就在障碍物前面停下等，让它先过
 narrow_none,s,path,左转进窄路前先靠左，离左边 1 米以内
 narrow_open,s,path,左转进窄路前先靠左，离左边 1 米以内
 narrow_late,s,path,离入口还有 15 米以上时就靠好左边
@@ -73,6 +81,8 @@ cross_right_swing,right,path,右转前不要先往左摆
 left_wide,left,path,贴着左边慢慢转，左后轮离左边 1 米以内
 right_early,right,path,开到路口中心附近再往右转，走中心的内侧
 right_outside,right,path,从路口中心的内侧转过去，不绕到外侧
+cross_fast,signal,speed,直行过路口前松油门，30 km/h 以下通过
+cross_rush,signal,speed,人行灯开始闪就松油门，准备停
 slow_turn,left,speed,进路口前减到左转 12、右转 15 km/h 以下
 slow_blind,blind,speed,进路口前减到 12 km/h 以下，随时能停
 slow_crest,hill,speed,到坡顶前减到 12 km/h 以下
@@ -117,6 +127,7 @@ rear_obstruct,start,eyes,直接看右后方，后面的车过去了再起步
 follow_gap,speed,speed,离前车的米数至少是时速减去 15，太近就松油门
 walker_gap,signal,path,离行人留 1 米以上，留不出就减到 12 km/h 以下
 walker_stop,left,brake,转弯后有人走人行横道，就在它前面停下等他过去
+horn,start,hand,没有危险不按喇叭；让路时也不用喇叭催别人
 block_cross,signal,path,对面没有整车的空位就停在路口之前等
 hint_oncoming,obstacle,speed,对面有车来就在障碍物前面等，让它先过
 hint_lights,start,speed,夜里起步之前先打开前照灯

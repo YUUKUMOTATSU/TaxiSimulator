@@ -67,7 +67,7 @@ struct Chart
 			Bow(Line, Point(Line.back()), Ha, To, Hb);
 			if (L.M.Bend || !L.M.Side) continue;
 			const std::string Side = L.M.Side > 0 ? "左转" : "右转";
-			Pin_((size_t)G.On >= N ? Side + "进" + Map.Narrows[(size_t)G.On - N]->Id : (size_t)F.On >= N ? "出口" + Side : L.M.Signal ? "信号" + Side : Side, (Was + Line.size() - 1) / 2);
+			Pin_((size_t)G.On >= N ? Side + "进 " + Map.Narrows[(size_t)G.On - N]->Id : (size_t)F.On >= N ? "出口" + Side : L.M.Signal ? "信号" + Side : Side, (Was + Line.size() - 1) / 2);
 		}
 	}
 	double Long() const { double L = 0; for (size_t I = 1; I < Line.size(); ++I) L += std::hypot(Line[I].first - Line[I - 1].first, Line[I].second - Line[I - 1].second); return L; }

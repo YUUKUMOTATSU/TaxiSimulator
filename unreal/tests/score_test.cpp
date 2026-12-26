@@ -39,7 +39,7 @@ static void Papers(const Rules& Book)
 	CHECK(Of({"look_go", "look_change", "look_left"}).Passed() && !Of({"look_go", "look_change", "look_left", "pole"}).Passed(), "70 points pass, 65 do not");
 	CHECK(!Of({"red"}).Passed() && Of({"red"}).Score() == 100 && Of({"hint_middle", "hint_middle"}).Score() == 100, "a red light ends it whatever the points; advice costs nothing");
 	Sheet S = Of({"kerb_touch"}); const bool Up = S.Raise(0, "kerb_up"), Down = S.Raise(0, "kerb_touch"), Far = S.Raise(0, "kerb_far"); CHECK(Up && !Down && Far && S.List.size() == 1 && S.Ended(), "one event only ever gets worse and stays one line");
-	CHECK(Of({"horn"}).List.empty() && !Of({"nonsense"}).Missing().empty(), "what cannot be judged yet and what is not in the table is refused");
+	CHECK(Of({"signalled_car"}).List.empty() && !Of({"nonsense"}).Missing().empty(), "what cannot be judged yet and what is not in the table is refused");
 	CHECK(Sheet::Fill("离标杆 {v.2} 米，标准 {l.1} 米以内 {", 0.424, 0.3) == "离标杆 0.42 米，标准 0.3 米以内 {", "numbers in the texts");
 	Rules R; std::string E; CHECK(R.Read("key,points,kind,group,short,zh,says\r\na,5,plain,g,s,\"x, \"\"y\"\"\",z\r\n", E) && R.All.size() == 1 && R.All[0].Zh == "x, \"y\"" && R.All[0].Says == "z", "a table saved by a spreadsheet is read");
 	CHECK(!R.Read("key,points,kind,group,short,zh,says\na,5,plan,g,s,x,z\n", E) && E.find("line 2") != std::string::npos, "and a wrong line is named:%s", E.c_str());

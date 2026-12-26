@@ -13,7 +13,7 @@ namespace sim
 {
 struct Act
 {
-	enum class Do { Look, Blink, Stop, Wait, Green, Quiet, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way, Light, Clear } What;      // Quiet: until the level crossing is open; Clear: until the others leave room to go on (A = 1: just before going; if not, looks once more from the last Clear on; A = 2: until nobody comes from behind); Light: up to this line of the signal (A = 1 or 0, its phase A or B), and on when it is green
+	enum class Do { Look, Blink, Stop, Wait, Green, Quiet, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way, Light, Clear, Horn } What;      // Quiet: until the level crossing is open; Clear: until the others leave room to go on (A = 1: just before going; if not, looks once more from the last Clear on; A = 2: until nobody comes from behind); Light: up to this line of the signal (A = 1 or 0, its phase A or B), and on when it is green
 	double At = -1;                             // when the bumper has come this far along the way, metres; below 0: right after the one before
 	double A = 0, B = 0, C = 0;                 // Look: C = only if it has not looked there for so long, s
 };

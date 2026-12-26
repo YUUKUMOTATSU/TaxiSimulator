@@ -192,7 +192,7 @@ int main(int N, char** V)
 					// what was forgotten was really not done then
 					int Not = 0;
 					for (const Due& D : M.When) { ++F.Dues; Not += !R.Done(D, 0.35); if (D.To < D.From) F.Wrong += " due backwards " + A.R->Key; }
-					const bool Late = M.Key == "hint_go_order";                // it was looked at, but not last
+					const bool Late = M.Key == "hint_go_order" || M.Key == "turn_signal_soon" || M.Key == "change_signal_soon";      // it was looked at, but not last; it was on, but long before
 					if (!M.When.empty() && !Not && !Late) F.Wrong += " done after all: " + A.R->Key;
 				}
 				F.Film = R;
@@ -215,7 +215,7 @@ int main(int N, char** V)
 		CHECK(Right.ItemOf("kerb_touch", "直角弯 1") == "crank" && Right.ItemOf("kerb_touch", "外周路西侧") == "s" && Right.ItemOf("no_stop", "干道") == "left" && Right.ItemOf("below_pass", "干道").empty() && Tally().Order(All)[0]->Id == "board", "a mistake belongs to the item where it was made");
 		// the others in the film: where they were, and as many
 		{
-			double Worst = 0; int Seen = 0, Odd = 0, Drives2 = 0;
+			double Worst = 0; int Seen = 0, Odd = 0, Drives2 = 0; std::string Where;
 			for (const Lesson& L : Drives.All)
 			{
 				if (L.Others.empty()) continue;
@@ -233,12 +233,13 @@ int main(int N, char** V)
 						const Mover* Same = nullptr;
 						for (const Mover& M : True[I].second) if (M.Id == N.Id && M.Walks == N.Walks) Same = &M;
 						if (!Same) continue;                                  // just out of sight
-						++Seen; Worst = std::max(Worst, std::hypot(Same->X - N.X, Same->Y - N.Y));
+						++Seen;
+						if (const double Q = std::hypot(Same->X - N.X, Same->Y - N.Y); Q > Worst) { Worst = Q; char Z[200]; std::snprintf(Z, sizeof Z, " (%s, %d after %.1f of %.1f s, %.1f km/h)", L.Id.c_str(), N.Id, True[I].first, R.End(), Same->V * 3.6); Where = Z; }
 						if (std::abs(Wrap(Same->Yaw - N.Yaw)) > 0.12) ++Odd;
 					}
 				}
 			}
-			CHECK(Drives2 >= 6 && Seen > 300 && !Odd && Worst < 0.45, "the others in the film of %d drives: %d times where they were, at most %.2f m off, %d odd", Drives2, Seen, Worst, Odd);
+			CHECK(Drives2 >= 6 && Seen > 300 && !Odd && Worst < 0.45, "the others in the film of %d drives: %d times where they were, at most %.2f m off%s, %d odd", Drives2, Seen, Worst, Where.c_str(), Odd);
 		}
 		// a record from before the rules had a column
 		const std::string Old = "\xEF\xBB\xBF模拟考试\t驾校场地\t路线 1\t2026-12-26 10:00:00\n得分\t95\t合格线\t70\t结果\t合格\n\n[扣分]\n时间\t分数\n10.0\t-5\t终点没有对准标杆\t离标杆 0.42 米\t停止位置不適［前・後］\t终点\t1.00\t2.00\t90.0\t0.0\t0.420\t0.300\t5.0\t15.0\n\n[提醒]\n\n[行驶]\n时间\tx\n9.9\t1\t2\t90\t0\t0\t0\t0\tD\t0\t0\tahead\t0\t0\trun\t1\t0\t0\t3\n10.0\t1\t2\t90\t0\t0\t0\t0\tD\t0\t0\tahead\t0\t0\trun\t1\t0\t0\t3\n";

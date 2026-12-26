@@ -316,6 +316,7 @@ void AExamPawn::Touch(const sim::Act& A)
 		if (A.A <= 0 && Desk.Judge.Out) { Board.Is = sim::Boarding::Phase::Away; Board.Locked = true; }      // out of the car, and away
 		break;
 	case Do::Window: SetWindow(A.A > 0); break;
+	case Do::Horn: Honk = 0.3; break;
 	case Do::Belt: SetBelt(A.A > 0); break;
 	case Do::Key: Dash.Key = A.A > 0 ? sim::Dash::Power::Run : sim::Dash::Power::Off; if (A.A > 0) Dash.Rpm = 1300; break;
 	default: break;
@@ -325,7 +326,7 @@ void AExamPawn::Touch(const sim::Act& A)
 void AExamPawn::SelectGear(sim::Gear G)
 {
 	if (G == Car.G) return;
-	if (G != sim::Gear::N && Car.Speed() > 0.3) { Note(FString::Printf(TEXT("车还在动，不能换到 %s"), GearName(G))); return; }
+	if (G != sim::Gear::N && (Car.Speed() > 0.3 && (G != sim::Gear::D || Car.U < 0))) { Note(FString::Printf(TEXT("车还在动，不能换到 %s"), GearName(G))); return; }
 	Car.G = G;
 	++Sound->Knocks;
 }
@@ -500,6 +501,7 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 	}
 	In.HandBrake = bHand;
 	Pedals = In;
+	bHorn = (A & ActHorn) != 0 && !IsOnFoot();
 	return A;
 }
 
@@ -665,6 +667,9 @@ void AExamPawn::Judge(const sim::CarInput& In, float Dt)
 	if (Desk.IsTest() && Desk.Judge.Out && !IsOnFoot()) Seen.Door = true;      // shut again from inside: nobody has got out yet
 	M.C = &Car; M.G = &Gauges; M.D = &Seen; M.Fits = !bMisfit && Board.Fits();
 	M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = bHand; M.Alarm = Yard && Yard->Rail.Closed(); M.Blinker = Blinker;
+	Honk -= Dt;
+	M.Horn = Honk > 0 || bHorn;
+	Sound->bHorn = M.Horn && Dash.Live() && !IsFrozen();
 	M.Dark = Yard && Yard->IsNight(); M.Lights = bLampsOn;
 	M.Look = LookYaw; M.Nod = LookPitch;
 	M.Hits = MoveTemp(Knocks);

@@ -94,14 +94,22 @@ struct Replay
 		std::vector<Mover> O = Way[A].Them;
 		if (B >= Way.size() || !Way[B].Told || Way[B].T - Way[A].T > 1) return O;
 		const double Long = Way[B].T - Way[A].T, K = std::clamp((T - Way[A].T) / std::max(Long, 1e-6), 0.0, 1.0);
+		size_t Was = A; while (Was > 0 && (Was == A || !Way[Was].Told)) --Was;
 		for (Mover& M : O)
+		{
+			bool Stays = false;
 			for (const Mover& N : Way[B].Them)
 			{
 				if (N.Id != M.Id || N.Walks != M.Walks || std::hypot(N.X - M.X, N.Y - M.Y) > 5) continue;
 				M.V = std::hypot(N.X - M.X, N.Y - M.Y) / std::max(Long, 1e-6);
 				M.X += (N.X - M.X) * K; M.Y += (N.Y - M.Y) * K; M.Yaw += Wrap(N.Yaw - M.Yaw) * K;
+				Stays = true;
 				break;
 			}
+			if (Stays || Was == A || !Way[Was].Told || Way[A].T - Way[Was].T > 1) continue;
+			for (const Mover& N : Way[Was].Them)                              // out of sight by the next line: it goes on as it came
+				if (N.Id == M.Id && N.Walks == M.Walks && std::hypot(N.X - M.X, N.Y - M.Y) < 5) { const double F = (T - Way[A].T) / std::max(Way[A].T - Way[Was].T, 1e-6); M.V = std::hypot(N.X - M.X, N.Y - M.Y) / std::max(Way[A].T - Way[Was].T, 1e-6); M.X += (M.X - N.X) * F; M.Y += (M.Y - N.Y) * F; break; }
+		}
 		return O;
 	}
 	size_t Before(double T) const { const auto I = std::upper_bound(Way.begin(), Way.end(), T, [](double V, const Sample& S) { return V < S.T; }); return I == Way.begin() ? 0 : (size_t)(I - Way.begin()) - 1; }

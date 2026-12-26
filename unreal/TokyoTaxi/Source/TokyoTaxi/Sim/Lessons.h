@@ -54,24 +54,30 @@ struct Lessons
 		Test();
 		Each("起步", {"door", "belt", "mirrors", "hand", "engine", "shift", "jump", "rev", "look_go", "hint_go_order", "go_signal_none", "go_signal_early", "go_signal_kept"}, [this](const std::string& M) { return Start(M); });
 		Each("绕过停着的车", {"change_signal_none", "change_signal_early", "change_signal_kept", "change_signal_late", "look_change", "side_gap", "helped", "body_light", "body_hard"}, [this](const std::string& M) { return Around(M); });
-		Each("指示速度的直线", {"task_speed", "over_speed", "brake_once", "brake_sharp", "sharp_wheel", "weave_small", "weave_big", "look_away", "right_side", "hint_middle"}, [this](const std::string& M) { return Straight(M); });
+		Each("指示速度的直线", {"task_speed", "over_speed", "brake_once", "brake_sharp", "sharp_wheel", "weave_small", "weave_big", "look_away", "right_side", "hint_middle", "coast"}, [this](const std::string& M) { return Straight(M); });
 		Each("一时停止后左转", {"no_stop", "line_far", "look_cross", "look_left", "turn_signal_none", "turn_signal_early", "turn_signal_kept", "turn_signal_late", "cross_left_none", "left_open", "cross_left_late", "cross_left_swing", "left_wide"}, [this](const std::string& M) { return LeftTurn(M); });
 		Each("不停车左转", {"slow_turn"}, [this](const std::string& M) { return Quick(M); });
 		Each("信号路口右转", {"red", "amber", "dawdle", "stuck", "brake_wait", "creep", "cross_right_none", "cross_right_open", "cross_right_late", "cross_right_swing", "right_early", "right_outside", "hint_right_look", "on_zebra"}, [this](const std::string& M) { return RightTurn(M); });
 		Each("S 路", {"narrow_none", "narrow_open", "narrow_late", "narrow_swing", "look_back", "look_backing", "kerb_touch", "kerb_up", "kerb_far", "cannot_pass"}, [this](const std::string& M) { return Snake(M); });
-		Each("坡道", {"roll_small", "roll_mid", "roll_far", "slow_crest", "slow_steep", "hint_hill_look", "hint_hill_hand"}, [this](const std::string& M) { return Hill(M); });
+		Each("坡道", {"roll_small", "roll_mid", "roll_far", "slow_crest", "slow_steep", "hint_hill_look", "hint_hill_hand", "coast_hill"}, [this](const std::string& M) { return Hill(M); });
 		Each("道口", {"rail_no_stop", "rail_alarm", "rail_inside", "look_rail"}, [this](const std::string& M) { return Rail(M); });
 		Each("终点", {"pole", "park_far", "park_askew", "park_hand", "park_engine", "park_gear", "look_out", "look_mirror"}, [this](const std::string& M) { return Goal(M); });
 		Each("弯道", {"bend_small", "bend_big", "bend_brake"}, [this](const std::string& M) { return Bend(M); });
 		Each("看不清左右的路口", {"slow_blind", "brake_rough"}, [this](const std::string& M) { return Blind(M); });
-		Each("一般直线", {"flow_speed"}, [this](const std::string& M) { return Flow(M); });
+		Each("一般直线", {"flow_speed", "horn"}, [this](const std::string& M) { return Flow(M); });
+		Each("西侧路上变线", {"change_signal_soon"}, [this](const std::string& M) { return Over_(M); });
+		Each("没有指示速度的路", {"fast_small", "fast_big"}, [this](const std::string& M) { return Hasty(M); });
+		Each("S 路里的速度", {"fast_small"}, [this](const std::string& M) { return Snake(M.empty() ? "" : "fast"); });
+		Each("直行过信号路口", {"cross_fast", "cross_rush"}, [this](const std::string& M) { return Over(M); });
+		Each("停下看过左右以后", {"dawdle", "stuck_long"}, [this](const std::string& M) { return Idle(M); });
+		Each("过了信号路口再左转", {"turn_signal_soon"}, [this](const std::string& M) { return Soon(M); });
 		Each("停止线前让横着来的车", {"priority", "obstruct"}, [this](const std::string& M) { return GiveWay(M); });
 		Each("后面有车时起步", {"rear_obstruct"}, [this](const std::string& M) { return PullOut(M); });
 		Each("跟在慢车后面", {"follow_gap"}, [this](const std::string& M) { return Follow(M); });
 		Each("路边站着人", {"walker_gap"}, [this](const std::string& M) { return Beside(M); });
 		Each("左转时人行横道上有人", {"walker_stop"}, [this](const std::string& M) { return OnFoot(M); });
 		Each("路口对面堵着", {"block_cross"}, [this](const std::string& M) { return Jam(M); });
-		Each("绕障碍时对面来车", {"hint_oncoming"}, [this](const std::string& M) { return Oncoming(M); });
+		Each("绕障碍时对面来车", {"hint_oncoming", "right_oncoming"}, [this](const std::string& M) { return Oncoming(M); });
 		Each("夜里开车", {"hint_lights"}, [this](const std::string& M) { Lesson L = Around(""); L.Dark = true; L.Lights = M.empty(); return L; });
 	}
 
@@ -165,6 +171,7 @@ private:
 		P.Go();
 		if (M == "look_away") P.Y(60).Look(See::Left, 3.2);
 		if (M == "sharp_wheel") P.Y(70).Blink(-1).Y(63).Change(-1).Y(29).Blink(0);
+		if (M == "coast") P.Y(56).Put(Do::Shift, (int)Gear::N).Put(Do::Raw, 0, 0, 0.8).Put(Do::Shift, (int)Gear::D);
 		if (M == "brake_sharp") P.Y(40).Put(Do::Raw, 0, 0.12, 0.3).Put(Do::Raw, 0, 0.75, 0.5);
 		P.Y(17).Stop();
 		return P.L;
@@ -262,6 +269,7 @@ private:
 		Way.push_back({2.25, 79.82, 5}); Way.push_back({2.25, 96, 0});
 		Plan P("", Way);
 		P.L.Side = 1.2;
+		if (M == "fast") { P.L.Side = 2.6; P.L.Kmh = 17; P.L.Caps = {{0, P.Along(true, 99) + 4, 10}, {P.L.Ways[0].empty() ? 0 : P.Along(false, 9), 999, 10}}; }
 		P.Go().Y(68).Blink(1).Y(90).Look(See::LeftMirror).Look(See::BackLeft);
 		const int Times = M == "cannot_pass" ? 4 : M == "back2" ? 2 : M == "back1" || M == "look_back" || M == "look_backing" ? 1 : 0;
 		const double In = P.X(20).Y(93).S;
@@ -295,7 +303,9 @@ private:
 		if (M != "hint_hill_look") P.Look(See::BackRight);
 		P.Wait(1.6).Put(Do::Raw, M == "hint_hill_hand" ? 0.8 : 0.5, 0, 0.7);
 		if (M != "hint_hill_hand") P.Put(Do::Hand, 0);
-		P.Go().Y(62).Stop();
+		P.Go();
+		if (M == "coast_hill") P.Y(45).Put(Do::Shift, (int)Gear::N).Put(Do::Raw, 0, 0.1, 1.2).Put(Do::Shift, (int)Gear::D);
+		P.Y(62).Stop();
 		return P.L;
 	}
 
@@ -354,7 +364,49 @@ private:
 	Lesson Flow(const std::string& M) const
 	{
 		Plan P("", {{72, 2, 0}, {8, 2, 0}}, M == "flow_speed" ? 12 : 19.5);
-		P.Go().X(14.3).Stop();
+		P.Go();
+		if (M == "horn") P.X(40).Put(Do::Horn);
+		P.X(14.3).Stop();
+		return P.L;
+	}
+
+	Lesson Hasty(const std::string& M) const    // down the west side, nobody has named a speed
+	{
+		Plan P("", {{6.75, 97, 0}, {6.75, 12, 0}}, 38);
+		if (!M.empty()) P.Put(Do::Raw, 1, 0, M == "fast_small" ? 3.75 : 4.2);      // the foot flat on the floor
+		P.Go().Y(16).Stop();
+		return P.L;
+	}
+
+	Lesson Over(const std::string& M) const     // straight on at the signals
+	{
+		Plan P("", {{25.75, 9.5, 0}, {25.75, 90, 0}}, M == "cross_fast" ? 35 : 28);
+		P.L.Clock = M == "cross_rush" ? 8 : 0;
+		if (M == "cross_rush") P.L.Caps = {{0, P.Along(true, 26), 18}};
+		P.Go().Y(80).Stop();
+		return P.L;
+	}
+
+	Lesson Over_(const std::string& M) const    // down the west side, to the middle line
+	{
+		Plan P("", {{6.75, 97, 0}, {6.75, 48, 20}, {5.7, 40, 20}, {5.7, 18, 0}}, 20);
+		P.Go().Y(M.empty() ? 64 : 95).Blink(-1).Y(57).Change(-1).Y(35.5).Blink(0).Y(24).Stop();
+		return P.L;
+	}
+
+	Lesson Idle(const std::string& M) const     // at a stop sign, and nobody comes
+	{
+		Lesson L = LeftTurn("");
+		if (M.empty()) return L;
+		for (size_t I = 0; I < L.Acts.size(); ++I) if (L.Acts[I].What == Do::Stop) { L.Acts.insert(L.Acts.begin() + (long)I + 1, Act{Do::Wait, -1, M == "dawdle" ? 12.0 : 63.0}); break; }
+		if (M == "stuck_long") L.Want = {"dawdle", "stuck_long"};
+		return L;
+	}
+
+	Lesson Soon(const std::string& M) const     // the lamp on before the signals already, for the turn after them
+	{
+		Plan P("", {{25.75, 12, 0}, {25.75, 76, 25}, {25.35, 85, 25}, {25.35, 106.9, 4.4}, {3, 106.9, 0}}, 18);
+		P.Go().Y(M.empty() ? 73 : 38).Blink(1).Y(95).Look(See::LeftMirror).Y(103.1).Stop().Wait(0.5).Look(See::Left, 0.6).Look(See::Right, 0.6).Wait(1.3).Look(See::BackLeft).Go().X(13).Stop();
 		return P.L;
 	}
 
@@ -427,7 +479,7 @@ private:
 			P.Go().Y(38).Blink(-1).Y(42).Change(-1).Y(67).Stop().Wait(1);
 			L = P.L;
 		}
-		L.Others = {{"外周路北侧", -1, 50, 20}};
+		L.Others = {{"外周路北侧", -1, M == "right_oncoming" ? 50.0 : 40.0, 20}};
 		L.Minds = M.empty();
 		return L;
 	}

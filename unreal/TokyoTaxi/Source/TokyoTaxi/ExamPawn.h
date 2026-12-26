@@ -186,6 +186,7 @@ private:
 	std::vector<sim::Quiz::Asked> Asked;                                      // the questions, and which one is on
 	int32 AskedAt = 0;
 	bool bMenus = true;                                                       // open the menu by itself: not in the checks
+	double Honk = 0; bool bHorn = false;                                      // the horn of a scripted drive, seconds; the player's
 	double Buzz = 0, Hard = 0;                                                // of the small motor of the pad; seconds of hard braking
 	uint64 Rumble[2] = {};
 

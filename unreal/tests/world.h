@@ -66,6 +66,7 @@ struct World
 	double Seconds = 0, Longest = 150;
 	const Words* Speech = nullptr; Guide Lead;  // of a whole test
 	double Idle = 0;                            // standing about: the script has lost its way
+	double Honk = 0;                            // the horn, seconds to go
 	double Talk = 0;                            // seconds the examiner is still speaking
 	std::vector<std::string> Heard;
 	Roads Net; Fleet Rest_; Fleet::Escort Eyes_; bool Minds = false; int Round = 0;      // the others; it minds them
@@ -104,6 +105,7 @@ struct World
 			{
 			case Act::Do::Blink: Blinker = (int)A.A; Turned = 0; break;
 			case Act::Do::Hand: Hand = A.A > 0; break;
+			case Act::Do::Horn: Honk = 0.3; break;
 			case Act::Do::Shift: C.G = (Gear)(int)A.A; break;
 			case Act::Do::Door: D.Door = A.A > 0; break;
 			case Act::Do::Window: D.Window = A.A > 0; break;
@@ -136,7 +138,7 @@ struct World
 		D.Step(C, In.Throttle, Dt); G.Step(C); Y.Clock.Step(Dt); Rail.Step(Dt, false);
 		const double A = std::abs(C.Steer);
 		if (Blinker) { Turned = std::max(Turned, C.Steer * Blinker); if (!L.Sticky && Turned > 0.16 && A < 0.03) Blinker = 0; }
-		M.C = &C; M.G = &G; M.D = &D; M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = Hand; M.Alarm = Rail.Closed(); M.Blinker = Blinker; M.Dark = L.Dark; M.Lights = L.Lights; M.Look = O.Look; M.Nod = O.Nod; M.Fits = Fits;
+		M.C = &C; M.G = &G; M.D = &D; M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = Hand; M.Alarm = Rail.Closed(); M.Horn = Honk > 0; Honk -= Dt; M.Blinker = Blinker; M.Dark = L.Dark; M.Lights = L.Lights; M.Look = O.Look; M.Nod = O.Nod; M.Fits = Fits;
 		Ex.Step(M, Dt);
 		if (Ex.Helping && !Was_) for (const Mover& K : M.Them.Near) if (std::hypot(K.X - C.X, K.Y - C.Y) < 12) { char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  near: %s%d (%.1f, %.1f) %.0f deg %.1f m/s  %s\n", Seconds, K.Walks ? "person " : "car ", K.Id, K.X, K.Y, K.Yaw * 57.3, K.V, K.Walks ? "" : Rest_.Cars[(size_t)K.Id].Cause.c_str()); Story += Q; }
 		Tape.Step(M, Ex, Y.Clock);
@@ -165,7 +167,7 @@ struct World
 			if (Marks.Step(Ex, C, G, D, Lead)) Along.push_back(P.Eye.At);
 		}
 		Idle = std::abs(C.U) > 0.01 ? 0 : Idle + Dt;
-		return !O.Over && !Ex.Paper.Ended() && Seconds < Longest && Idle < (Minds ? 150 : 60);
+		return !O.Over && !Ex.Paper.Ended() && Seconds < Longest && Idle < (Minds ? 150 : 80);
 	}
 	// Stopped: once more from the last good place, driven as in this lesson.
 	bool Again(const Lesson& From)
