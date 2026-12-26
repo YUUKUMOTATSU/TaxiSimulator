@@ -16,6 +16,11 @@ public:
 	UPROPERTY(Config) double SteerTurn = 1.0;
 	UPROPERTY(Config) double SteerBack = 0.7;
 	UPROPERTY(Config) double LookSide = 140;
+	UPROPERTY(Config) double LookMirror = 0.15;
+	UPROPERTY(Config) double LookWindow = 0.5;
+	UPROPERTY(Config) double LookBack = 0.9;
+	UPROPERTY(Config) double LookQuick = 12;
+	UPROPERTY(Config) bool KeepGoing = false;
 	UPROPERTY(Config) double KeyThrottle = 0.35;
 	UPROPERTY(Config) double KeyBrake = 0.40;
 	UPROPERTY(Config) double KeyLightBrake = 0.03;
@@ -48,6 +53,8 @@ public:
 	FString Title;
 	TArray<FSpot> Spots;
 	sim::Course Sim;
+	std::string Text;                                                         // the file, for the examiner
+	int32 Opened = 0;                                                         // how often a course was built here
 	FString KerbName(int32 Kerb) const;
 	/** What this is that the car ran into; empty when it does not belong to the course. */
 	FString SolidName(const UPrimitiveComponent* Hit) const;

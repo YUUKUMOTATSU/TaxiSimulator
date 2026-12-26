@@ -158,10 +158,16 @@ static void Papers(const Rules& Book)
 static void Sights(const Examiner& Ex)
 {
 	Eyes E = Ex.Sight; E.Reset(0);
-	double T = 0; const auto Look = [&](See S, double Seconds) { double Y, P; Pupil::Direction(S, Y, P); for (double Q = 0; Q < Seconds - 1e-9; Q += 0.02) E.Step(Y, P, T += 0.02); };
-	bool All = true; for (int I = 0; I < 10; ++I) { double Y, P; Pupil::Direction((See)I, Y, P); All &= E.Find(Y, P) == (See)I; } CHECK(All, "every mirror, window and dial has its own direction");
+	double T = 0; const auto Look = [&](See S, double Seconds) { double Y, P; Eyes::Middle(S, Y, P); for (double Q = 0; Q < Seconds - 1e-9; Q += 0.02) E.Step(Y, P, T += 0.02); };
+	bool All = true; for (int I = 0; I < 10; ++I) { double Y, P; Eyes::Middle((See)I, Y, P); All &= E.Find(Y, P) == (See)I; } CHECK(All, "every mirror, window and dial has its own direction");
 	Look(See::Ahead, 1); Look(See::BackRight, 0.2); Look(See::Ahead, 1); CHECK(!E.Seen(Eyes::Bit(See::BackRight), 0), "a glance of 0.2 s does not count");
 	Look(See::BackRight, 0.4); const double Till = T; Look(See::Ahead, 2); CHECK(E.Seen(Eyes::Bit(See::BackRight), T - 3) && !E.Seen(Eyes::Bit(See::BackRight), T - 1.5) && E.Last(Eyes::Bits(See::BackRight, See::Room), T) == See::BackRight, "0.4 s does, for as long as it is fresh (it ended at %.1f s)", Till);
+	// the stick stops at the mirror, at the window and over the shoulder, and each is seen as such
+	struct { double X; See At; } const Ways[] = {{0.3, See::RightMirror}, {0.7, See::Right}, {1, See::BackRight}, {0.86, See::BackRight}, {0.3, See::RightMirror}, {0, See::Ahead}, {-0.2, See::LeftMirror}, {-0.6, See::Left}, {-1, See::BackLeft}, {0, See::Ahead}};
+	Neck H; std::string Wrong; for (const auto& W : Ways) { for (int I = 0; I < 25; ++I) H.Step(W.X, 0, See::Ahead, 0, 0, 0.02); if (E.Find(H.Yaw, H.Pitch) != W.At) Wrong += std::string(" ") + Eyes::Name(W.At); }
+	CHECK(Wrong.empty(), "the stick finds every mirror and window within half a second%s", Wrong.c_str());
+	int Late = 0; for (H = Neck(); E.Find(H.Yaw, H.Pitch) != See::BackRight && Late < 99; ++Late) H.Step(1, 0, See::Ahead, 0, 0, 0.02); CHECK(Late < 12, "over the shoulder in %.2f s", Late * 0.02);
+	for (H = Neck(), Late = 0; Late < 25; ++Late) H.Step(0, 0, See::Room, 0, 0, 0.02); CHECK(E.Find(H.Yaw, H.Pitch) == See::Room, "the button finds the room mirror"); for (Late = 0; Late < 25; ++Late) H.Step(0, -1, See::Ahead, 0, 0, 0.02); CHECK(E.Find(H.Yaw, H.Pitch) == See::Dials, "the stick pulled down finds the dials");
 }
 
 int main(int N, char** V)

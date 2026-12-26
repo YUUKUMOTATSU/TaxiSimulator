@@ -173,13 +173,17 @@ function Step-Tour {
 }
 
 function Step-ExamCheck {
-    # the long ways through the course need no picture: a second game without graphics drives them beside the first
-    $DriveLog = Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\ExamDrives.log'
-    if (Test-Path $DriveLog) { Remove-Item $DriveLog }
-    $Drives = Start-Process (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') -PassThru -WindowStyle Hidden -ArgumentList @("`"$Project`"", '/Engine/Maps/Entry?game=/Script/TokyoTaxi.ExamGameMode', '-game', '-nullrhi', '-nosound', '-unattended', '-UseFixedTimeStep', '-FPS=50', '-ExamCheck', '-ExamDrives', "-abslog=`"$DriveLog`"")
+    # what needs no picture runs beside it in games without graphics: the long ways through the course, and every mistake the examiner knows, made on purpose, in three parts
+    $Saved = Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs'
+    $Beside = [ordered]@{ 'ExamDrives' = '-ExamDrives'; 'ExamLessons1' = '-ExamLessons=1/3'; 'ExamLessons2' = '-ExamLessons=2/3'; 'ExamLessons3' = '-ExamLessons=3/3' }
+    $Games = foreach ($Name in $Beside.Keys) {
+        $Log = Join-Path $Saved "$Name.log"
+        if (Test-Path $Log) { Remove-Item $Log }
+        Start-Process (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') -PassThru -WindowStyle Hidden -ArgumentList @("`"$Project`"", '/Engine/Maps/Entry?game=/Script/TokyoTaxi.ExamGameMode', '-game', '-nullrhi', '-nosound', '-unattended', '-UseFixedTimeStep', '-FPS=50', '-ExamCheck', $Beside[$Name], "-abslog=`"$Log`"")
+    }
     Step-Play @('-ExamCheck', '-unattended')
-    $Drives.WaitForExit()
-    foreach ($Log in (Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\TokyoTaxi.log'), $DriveLog) {
+    foreach ($Game in $Games) { $Game.WaitForExit() }
+    foreach ($Log in @('TokyoTaxi') + @($Beside.Keys) | ForEach-Object { Join-Path $Saved "$_.log" }) {
         $Lines = @(if (Test-Path $Log) { Select-String -Path $Log -Pattern 'exam check' | ForEach-Object Line })
         $Lines | ForEach-Object { Write-Host "   $_" }
         if (-not ($Lines -match 'passed') -or ($Lines -match 'FAIL')) { throw "the exam mode did not pass its own check; see $Log" }

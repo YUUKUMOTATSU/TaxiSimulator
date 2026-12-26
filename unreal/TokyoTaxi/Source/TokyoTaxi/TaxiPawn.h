@@ -33,6 +33,7 @@ public:
 	ATaxiPawn();
 	virtual void BeginPlay() override;
 	virtual void Tick(float Dt) override;
+	virtual void PossessedBy(AController* Driver) override;
 
 	double Kmh() const { return Car.Kmh(); }
 	bool IsInside() const { return View == 0; }

@@ -131,7 +131,9 @@ bool AExamYard::Open(const FString& Name)
 	TArray<uint8> Bytes;
 	std::string Error;
 	if (!FFileHelper::LoadFileToArray(Bytes, *Path)) { UE_LOG(LogGinza, Error, TEXT("exam: cannot read %s"), *Path); return false; }
-	const bool bRead = Sim.Read(std::string((const char*)Bytes.GetData(), Bytes.Num()), Error);
+	Text.assign((const char*)Bytes.GetData(), Bytes.Num());
+	const bool bRead = Sim.Read(Text, Error);
+	++Opened;
 	if (!bRead) UE_LOG(LogGinza, Error, TEXT("exam: %s: %s"), *Path, *Say(Error));
 	Title = Say(Sim.Title);
 	Spots.Reset();

@@ -33,6 +33,7 @@ public:
 	/** Reads both files. False, with a line in the log, when one is missing: then build.ps1 -Area exam has to run. */
 	bool Load(FCarShape& Shape, sim::CarSpec& Spec);
 	double TyreWidth = 0.175, Idle = 750;                                     // metres; engine speed
+	double Nose = 0.84, Long = 4.40, Wide = 1.695;                            // front axle to bumper, length, width
 	void Build(USceneComponent* Chassis);
 	/** Moves levers and needles, switches lamps and figures. */
 	void Show(const FCabin& Cabin, const sim::Dash& Dash, const sim::Car& Car, float Dt);

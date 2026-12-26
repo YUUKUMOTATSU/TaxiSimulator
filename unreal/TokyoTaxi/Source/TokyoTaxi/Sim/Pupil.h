@@ -51,12 +51,6 @@ struct Pupil
 	explicit Pupil(const Lesson& From, double Reach = 3.44) : L(&From), Front(Reach) { Take(0); }
 	void Pose(const CarSpec& S, double& X, double& Y, double& Yaw) const { Eye.Pose(S, 0, X, Y, Yaw); }
 
-	static void Direction(See S, double& Yaw, double& Pitch)
-	{
-		static const double D[10][2] = {{-22, 4}, {-50, -6}, {46, -6}, {-78, 0}, {78, 0}, {-138, 0}, {128, 0}, {0, -25}, {0, 0}, {25, 0}};
-		Yaw = D[(int)S][0]; Pitch = D[(int)S][1];
-	}
-
 	Orders Step(const Car& C, const Gauges& G, const Signals& Clock, double Dt)
 	{
 		Orders O;
@@ -104,7 +98,7 @@ struct Pupil
 		// eyes
 		if (!Glances.empty())
 		{
-			Direction(Glances.front().At, O.Look, O.Nod);
+			Eyes::Middle(Glances.front().At, O.Look, O.Nod);
 			if ((Glances.front().Left -= Dt) <= 0) Glances.pop_front();
 		}
 		O.Over = Next >= L->Acts.size() && Glances.empty();

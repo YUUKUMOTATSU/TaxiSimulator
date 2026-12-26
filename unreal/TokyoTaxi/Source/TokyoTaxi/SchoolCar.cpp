@@ -50,6 +50,7 @@ bool USchoolCar::Load(FCarShape& Shape, sim::CarSpec& S)
 	N.Mass = Drive.GetNumberField(TEXT("mass")); N.Nose = Drive.GetNumberField(TEXT("front_weight")); N.Turning = Drive.GetNumberField(TEXT("turning_radius")); N.Turns = Drive.GetNumberField(TEXT("steering_turns"));
 	N.Power = Drive.GetNumberField(TEXT("power")); N.Traction = Drive.GetNumberField(TEXT("traction")); N.Creep = Drive.GetNumberField(TEXT("creep"));
 	S = sim::SpecOf(N);
+	Nose = Size.GetNumberField(TEXT("front_overhang")); Long = Size.GetNumberField(TEXT("length")); Wide = Size.GetNumberField(TEXT("width"));
 	TyreWidth = Size.GetNumberField(TEXT("tyre_width")); Idle = Drive.GetNumberField(TEXT("idle_rpm"));
 
 	const UExamSettings* Set = GetDefault<UExamSettings>();

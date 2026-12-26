@@ -1,8 +1,10 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "ExamDesk.h"
 #include "Sim/Controls.h"
 #include "Sim/Dash.h"
 #include "Sim/Gauges.h"
+#include "Sim/Pupil.h"
 #include "TaxiPawn.h"
 #include "ExamPawn.generated.h"
 
@@ -17,6 +19,7 @@ class AExamPawn : public ATaxiPawn
 public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float Dt) override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 
 	struct FNote { FString Text; int32 Level = 0; double At = 0; };          // 0 plain, 1 touched, 2 went up
 	const sim::Gauges& GetGauges() const { return Gauges; }
@@ -39,9 +42,22 @@ public:
 	void SetBlinker(int32 Side);                                              // 1 left, -1 right, 0 off
 	void SetHazard(bool bOn) { bHazard = bOn; }
 	void SetBelt(bool bOn);
+	void SetWindow(bool bDown);
+	void SetDoor(bool bOpen);
 	void PushStart();                                                         // the start button
 	void Look(double Yaw, double Pitch) { LookYaw = Yaw; LookPitch = Pitch; } // degrees, right and up positive
 	const sim::Dash& GetDash() const { return Dash; }
+	const FExamDesk& GetDesk() const { return Desk; }
+	FExamDesk& GetDesk() { return Desk; }
+	const sim::Neck& GetNeck() const { return Neck; }
+	bool IsSheetShown() const { return bSheet; }
+	void ShowSheet(bool bOn) { bSheet = bOn; }
+	/** A mock test from the start with the engine off, or practice again. */
+	void SetTest(bool bOn);
+	/** As a lesson of the checks begins: parked there, engine and belt as it says. */
+	void Ready(const sim::Lesson& L, double X, double Y, double Yaw);
+	/** A lever, switch or door touched by the learner of the checks. Unlike a player's hand it can do what the car's locks forbid. */
+	void Touch(const sim::Act& A);
 	const USchoolCar* GetSchoolCar() const { return School; }
 	bool IsHazardOn() const { return bHazard; }
 	/** Where a point of the course (Unreal, cm) is in one of the mirrors, for the check. */
@@ -66,10 +82,21 @@ protected:
 	virtual void Camera(float Dt) override;
 
 private:
-	enum EExamAct : uint32 { ExUp = 1u << 16, ExDown = 1u << 17, ExP = 1u << 18, ExR = 1u << 19, ExN = 1u << 20, ExD = 1u << 21, ExHand = 1u << 22, ExNext = 1u << 23, ExBack = 1u << 24, ExStart = 1u << 25, ExBelt = 1u << 26, ExHazard = 1u << 27 };
+	enum EExamAct : uint32 { ExUp = 1u << 16, ExDown = 1u << 17, ExP = 1u << 18, ExR = 1u << 19, ExN = 1u << 20, ExD = 1u << 21, ExHand = 1u << 22, ExNext = 1u << 23, ExBack = 1u << 24, ExStart = 1u << 25, ExBelt = 1u << 26, ExHazard = 1u << 27,
+		ExWindow = 1u << 28, ExDoor = 1u << 29, ExSheet = 1u << 30, ExTest = 1u << 31 };
 	void Note(const FString& Text, int32 Level = 0);
 	void Shift(sim::Gear G);                                                  // by the driver's hand: out of P only with the foot on the brake
 
+	void Judge(const sim::CarInput& In, float Dt);
+	void Turn(double X, double Y, sim::See Key, double MouseX, double MouseY, float Dt);      // the head
+
+	FExamDesk Desk;
+	sim::Neck Neck;
+	double FreeYaw = 0, FreePitch = 0;                                       // where the mouse has left it
+	int32 Judged = 0;                                                        // which build of the course the desk knows
+	std::vector<sim::Knock> Knocks;                                          // of this frame
+	double MenuHeld = 0, Traction = 0;
+	bool bSheet = false, bSticky = false, bAlarm = false;                    // bSticky: the turn signal lever does not spring back; bAlarm: the level crossing rings
 	sim::Dash Dash;
 	sim::Gauges Gauges;
 	sim::SteeringWheel Hands;

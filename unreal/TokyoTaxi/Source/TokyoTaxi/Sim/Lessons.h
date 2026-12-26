@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "Pupil.h"
+#include "Sheet.h"
 
 namespace sim
 {

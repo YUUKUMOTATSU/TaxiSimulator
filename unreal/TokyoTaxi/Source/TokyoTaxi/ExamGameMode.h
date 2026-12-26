@@ -15,7 +15,7 @@ public:
 	virtual void StartPlay() override;
 };
 
-/** Everything the car reports, live: speed, selector, pedals, slope, rolling back, and each wheel against the kerbs. */
+/** Everything the car reports, live: speed, selector, pedals, slope, rolling back, and each wheel against the kerbs; what the examiner writes down; and the score sheet. */
 UCLASS()
 class AExamHud : public ATaxiHud
 {
@@ -28,5 +28,10 @@ private:
 	void Tyres(const AExamPawn& Me);
 	void Seat(const AExamPawn& Me, double W, double H);
 	void Help(double X, double Y);
+	/** What the examiner has just written down; from Bottom upwards. Returns where it ends. */
+	double Cards(const AExamPawn& Me, double X, double Bottom);
+	void Score(const AExamPawn& Me, double Right, double Bottom);
+	void Notes(const AExamPawn& Me, double X, double Bottom);
+	void Sheet(const AExamPawn& Me, double W, double H);
 	double Fps = 60;
 };

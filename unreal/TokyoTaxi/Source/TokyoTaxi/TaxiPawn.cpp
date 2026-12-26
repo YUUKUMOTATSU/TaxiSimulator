@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
 #include "GinzaUnits.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -65,6 +66,15 @@ void ATaxiPawn::BeginPlay()
 	const FVector P = GetActorLocation();
 	Teleport(P.X / 100, -P.Y / 100, -FMath::DegreesToRadians(GetActorRotation().Yaw));
 	Sound->Start();
+}
+
+/** F1 to F5 and the semicolon switch the engine's debug views (wireframe, unlit...) in every build but Shipping; here they belong to the game. */
+void ATaxiPawn::PossessedBy(AController* Driver)
+{
+	Super::PossessedBy(Driver);
+	const APlayerController* PC = Cast<APlayerController>(Driver);
+	if (!PC || !PC->PlayerInput) return;
+	PC->PlayerInput->DebugExecBindings.RemoveAll([](const FKeyBind& B) { return B.Key == EKeys::F1 || B.Key == EKeys::F2 || B.Key == EKeys::F3 || B.Key == EKeys::F4 || B.Key == EKeys::F5 || B.Key == EKeys::Semicolon; });
 }
 
 void ATaxiPawn::BuildCar()

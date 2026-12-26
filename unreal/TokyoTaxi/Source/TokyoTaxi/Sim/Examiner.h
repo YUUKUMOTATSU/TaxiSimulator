@@ -223,7 +223,7 @@ private:
 		else if (Paper.Raise(Case, Key, Value, Limit)) News.push_back(Case);
 	}
 	bool Resting() const { return Now.Rest >= L.Still; }
-	bool Turning(double By = 0.35) const { for (const Pass& P : Now.Passing) if (std::abs(P.Turned) > By) return true; return false; }
+	bool Turning(double Least = 0.35) const { for (const Pass& P : Now.Passing) if (std::abs(P.Turned) > Least) return true; return false; }
 	bool OnStreet(double X, double Y) const { for (const Street& S : Map.Streets) { const double A = S.Along(X, Y, 1); if (A > 0 && A < S.L && std::abs(S.Left(X, Y, 1)) < S.Half) return true; } return false; }
 	double KerbGap(double X, double Y) const { double Best = 1e9, Ex, Ey; for (const Island& I : Yard->Islands) Best = std::min(Best, I.Edge(X, Y, Ex, Ey)); return Best - Yard->Half; }      // of a tyre, however far
 	const Berth* AtBerth() const { for (const Berth& B : Map.Berths) if (B.On == Now.On && B.Way == Now.Way && std::abs(B.Pole - Now.S) < L.BerthM && Now.D > 0) return &B; return nullptr; }
@@ -531,8 +531,8 @@ private:
 			if (!Gone[Side]) continue;
 			if (Side == P.From) { const bool Back[4] = {Fx > K.X1, Fy > K.Y1, Fx < K.X0, Fy < K.Y0}; if (Back[Side]) return true; continue; }      // not in yet, or backed out again
 			const int Way = (Side - (P.From + 2) + 8) % 4;
-			const double Out[4] = {Mx - K.X1, My - K.Y1, K.X0 - Mx, K.Y0 - My};
-			if (Way != 0 && Turn < 1.25 && Out[Side] < 4) return false;       // still turning
+			const double Clear[4] = {Mx - K.X1, My - K.Y1, K.X0 - Mx, K.Y0 - My};
+			if (Way != 0 && Turn < 1.25 && Clear[Side] < 4) return false;       // still turning
 			if (Way == 0 && A.Blind && P.Top > L.Blind) Book_("slow_blind", P.Top, L.Blind);
 			if (Way == 1 || Way == 3) Turned(P, K, A, K.Arms[Side], Way == 1 ? 1 : -1);
 			return true;

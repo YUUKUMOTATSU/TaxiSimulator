@@ -1,5 +1,6 @@
 #pragma once
 // Where the driver's eyes rest, and when. Looking counts, not pressing a button. No engine types; seconds and degrees, right and up positive.
+#include <cmath>
 #include <deque>
 #include <string>
 #include "Json.h"
@@ -22,6 +23,11 @@ struct Eyes
 	{
 		static const char* const N[] = {"room", "left_mirror", "right_mirror", "left", "right", "back_left", "back_right", "dials", "ahead", "aside"};
 		return N[(int)S];
+	}
+	static void Middle(See S, double& Yaw, double& Pitch)      // of each of them, as the driver of this car turns the head
+	{
+		static const double D[10][2] = {{-22, 4}, {-50, -6}, {46, -6}, {-78, 0}, {78, 0}, {-138, 0}, {128, 0}, {0, -25}, {0, 0}, {25, 0}};
+		Yaw = D[(int)S][0]; Pitch = D[(int)S][1];
 	}
 	bool Read(const Json& J)                    // yaw from, to, pitch from, to
 	{
@@ -51,5 +57,28 @@ struct Eyes
 
 private:
 	double Zone[9][4] = {};
+};
+
+// The right stick is the driver's head: a little for the door mirror, more for the side window, all the way for over the shoulder. It comes to rest on each of them, so that a thumb can hold the eyes still.
+struct Neck
+{
+	double Mirror = 0.15, Side = 0.5, Back = 0.9;      // how far the stick is pushed for each
+	double Quick = 12;                          // of the way that is left, per second
+	double Yaw = 0, Pitch = 0;
+	int Rest = 0;                               // 0 ahead, 1 mirror, 2 side window, 3 over the shoulder
+
+	// X, Y: the stick, right and up positive. Held: where a key or button looks, See::Ahead for none. Free: where the mouse has left the head.
+	void Step(double X, double Y, See Held, double FreeYaw, double FreePitch, double Dt)
+	{
+		static const See L[4] = {See::Ahead, See::LeftMirror, See::Left, See::BackLeft}, R[4] = {See::Ahead, See::RightMirror, See::Right, See::BackRight};
+		const double A = std::abs(X), Edge[4] = {0, Mirror, Side, Back};
+		while (Rest < 3 && A >= Edge[Rest + 1]) ++Rest;
+		while (Rest > 0 && A < Edge[Rest] - 0.06) --Rest;                     // it does not flicker between two of them
+		const See At = Held != See::Ahead ? Held : (X > 0 ? R : L)[Rest];
+		double ToYaw = FreeYaw, ToPitch = FreePitch;
+		if (At != See::Ahead) Eyes::Middle(At, ToYaw, ToPitch);
+		const double K = 1 - std::exp(-Quick * Dt);
+		Yaw += (ToYaw - Yaw) * K; Pitch += (ToPitch + Y * 30 - Pitch) * K;
+	}
 };
 }

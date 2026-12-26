@@ -32,8 +32,14 @@ A second mode with a driving school's car: practising the first-stage test (修�
 - `Sim/Yard.h` is that course as the wheels feel it, `Sim/Gauges.h` what an examiner would read off the car (which wheel is on which kerb and for how far, rolling back, slope), `Sim/Controls.h` hands and feet. All free of engine types; `tests/exam_test.cpp` checks them. The wheels ask `Sim::Yard`, not the mesh.
 - `Car.Manual` is what separates the modes: the selector stays where it is put, and the engine creeps against a light brake. `Car.Road` adds the push of slopes and kerbs. Both are off in the taxi.
 - Kerb states: *touch* = the tyre is against the kerb (within `KerbTouch`), *up* = lifted by `KerbUp` of the kerb's height; it stays *up* until the tyre is back on the road.
+- The examiner is `Sim/Examiner.h`: a `Moment` (car, gauges, dash, pedals, blinker, eyes, hits) goes in every frame, lines on `Sim/Sheet.h` come out. It judges what the car did, never a planned way: a wrong turn costs nothing, mistakes on the way back count. `Sim/Eyes.h` knows where the eyes rest, `Sim/Places.h` reads the `judge` section of `course.json` (streets, junctions, bends, berths...), `Sim/Record.h` writes the drive as text. In the game `FExamDesk` holds all that.
+- Points, texts and the standard's names are in `Content/Exam/points.csv` (`plain` costs each time, `special` only from the second of its group on, `stop` ends the test, `hint` is advice without points, `later` is not judged yet), limits in `judge.json`, where `[標準]` marks what the National Police Agency fixed. Nothing of that belongs into the code.
+- `Sim/Lessons.h` holds one drive for every rule with exactly that mistake, the same drives without it, and the plan's own test list; `Sim/Pupil.h` drives them. `tests/score_test.cpp` runs them at three frame rates in seconds (`score_test <part of a name or rule key> v` tells the story of a drive), `-Step tour` in the game. A new or changed rule needs its lesson: booked once when done wrong, nothing when done right.
+- One event is one line: what gets worse replaces its own line (`Raise`), it is not booked twice.
+- Unreal binds F1 to F5 to debug views; `ATaxiPawn::PossessedBy` takes them away.
+- Not judged yet: what is marked `later` in `points.csv`, giving way (there is no other traffic) and the ringing crossing (it is judged, but nothing rings yet). The driver's window has no moving mesh, only its switch.
 - Tuning numbers are in `Config/DefaultExam.ini`, sizes and places in the JSON; neither needs compiling.
-- Order of work: 0 values and wheels (done) → 1 course and school car (done) → 2 scoring → 3 one whole test → 4 practice and replay → 5 variety. One step at a time, each with its own checks.
+- Order of work: 0 values and wheels (done) → 1 course and school car (done) → 2 scoring (done) → 3 one whole test → 4 practice and replay → 5 variety. One step at a time, each with its own checks.
 - This repository is public: keep the real school's name, address and course photos out of it.
 
 ## Setting up the PC

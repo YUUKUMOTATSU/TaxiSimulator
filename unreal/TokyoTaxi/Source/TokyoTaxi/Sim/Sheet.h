@@ -95,6 +95,8 @@ struct Sheet
 		for (const Fault& F : List) N += F.R->Is == Rule::Kind::Special && F.R->Group == List[I].R->Group;
 		return N < 2;
 	}
+	// Which one of its group this is, from 1; 0 when it is not a special item.
+	int Nth(size_t I) const { int N = 0; if (List[I].R->Is == Rule::Kind::Special) for (size_t K = 0; K <= I; ++K) N += List[K].R->Is == Rule::Kind::Special && List[K].R->Group == List[I].R->Group; return N; }
 	int Cost(size_t I) const { const Rule& R = *List[I].R; return R.Is == Rule::Kind::Plain || (R.Is == Rule::Kind::Special && !Held(I)) ? R.Points : 0; }
 	int Score() const { int S = 100; for (size_t I = 0; I < List.size(); ++I) S -= Cost(I); return S; }
 	const Fault* Ended() const { for (const Fault& F : List) if (F.R->Is == Rule::Kind::Stop) return &F; return nullptr; }
