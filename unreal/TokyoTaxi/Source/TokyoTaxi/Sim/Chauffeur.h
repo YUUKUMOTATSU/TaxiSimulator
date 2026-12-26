@@ -155,7 +155,8 @@ private:
 		const auto Add = [&](const Move& K, double Begin) { Leg_ L; L.At = K.Id; L.M = K; L.Begin = Begin; Parts.push_back({L, -1, false, {}, {}, 0, 0, {}}); };
 		Add(*M, Begin);
 		std::vector<Move> Way; size_t Which = 0;
-		Net.Way({M->To, M->ToS + 6}, Tour::Goals(T.Legs, I, Map), 14, Way, Which);
+		const std::vector<Roads::Place> Goals = Tour::Goals(T.Legs, I, Map);
+		if (!Net.Way({M->To, M->ToS + 6}, Goals, 14, Way, Which)) Net.Way({M->To, M->ToS + 6}, Goals, 0, Way, Which);
 		double At = M->ToS;
 		for (const Move& K : Way) { Add(K, At); At = K.ToS; }
 		return {I + Which, At};

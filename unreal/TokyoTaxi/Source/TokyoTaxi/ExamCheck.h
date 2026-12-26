@@ -39,6 +39,7 @@ private:
 		const char* Lesson = nullptr;                                         // a learner drives this lesson instead
 		bool bTest = false;                                                   // as a mock test
 		int32 Trip = -1;                                                      // a whole test of the list
+		int32 Way = 0;                                                        // along this one of the routes
 		FVector From = FVector::ZeroVector, To = FVector::ZeroVector;         // a picture from here to there (metres) when Angle is not 0
 		float Angle = 0;
 		const char* Item = nullptr;                                           // the lesson is driven as practice of this item
@@ -54,7 +55,7 @@ private:
 	void AddFilm();                                                           // looking at a drive again, the book of mistakes, the questions
 	void AddLessons();
 	void AddTests(AExamPawn& Me);
-	bool MakeTrips(AExamPawn& Me);                                            // the list of whole tests, for the route of the desk
+	bool MakeTrips(AExamPawn& Me, int32 Way);                                 // the list of whole tests along this route
 	void AddBoarding();                                                       // pictures of getting in, and of the menus
 	bool Tried(const AExamPawn& Me, FString& Found);                          // is the sheet of the whole test what it should be?
 	/** The hands of someone with a pad: one thing after another, each until it is done. */
@@ -83,6 +84,7 @@ private:
 	TUniquePtr<sim::Pupil> Pupil;
 	TUniquePtr<sim::Chauffeur> Driver;
 	TUniquePtr<sim::Trips> Trips;
+	int32 TripWay = -1;                                                       // the route they were made for
 	sim::Lesson Drive, Rest;                                                  // of the whole test that is going on; how it goes on after a stop
 	std::vector<double> Along;                                                // how far it had come at each bookmark
 	FString StoppedBy;                                                             // what stopped it before it was taken up again

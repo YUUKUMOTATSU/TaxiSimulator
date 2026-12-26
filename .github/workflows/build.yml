@@ -46,7 +46,7 @@ jobs:
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow unreal/tests/exam_test.cpp -o exam_test && ./exam_test
       - name: Driving school scoring
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -pthread unreal/tests/score_test.cpp -o score_test && ./score_test
-      - name: whole tests on the first route, every mistake, wrong turns, taken up again
+      - name: whole tests on every route, every mistake, wrong turns, taken up again
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow -pthread unreal/tests/tour_test.cpp -o tour_test && ./tour_test
       - name: Test getting in and out of the school car
         run: g++ -std=c++20 -O2 -Wall -Wextra -Wshadow unreal/tests/board_test.cpp -o board_test && ./board_test

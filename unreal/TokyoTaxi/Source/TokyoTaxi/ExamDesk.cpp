@@ -41,10 +41,40 @@ bool FExamDesk::Open(const AExamYard& Yard, const sim::Body& Hull)
 	FString Route = GetDefault<UExamSettings>()->Route;
 	FParse::Value(FCommandLine::Get(), TEXT("ExamRoute="), Route);
 	Net.Hills = Yard.Sim.Ramps;
-	bRoute = sim::Json::Parse(Yard.Text, J, Error) && Net.Read(J["judge"]["links"], Judge.Map, Error) && Way.Read(Page(*(TEXT("routes/") + Route + TEXT(".json"))), Judge.Map, Net, Speech, Error);
-	if (!bRoute) { UE_LOG(LogGinza, Error, TEXT("exam: the route %s:%s"), *Route, *Say(Error)); }
-	else UE_LOG(LogGinza, Display, TEXT("exam: route %s, %d parts, %.0f m"), *Say(Way.Title), (int32)Way.Legs.size(), Way.Length());
+	Ways.Reset(); WayAt = 0;
+	if (sim::Json::Parse(Yard.Text, J, Error) && Net.Read(J["judge"]["links"], Judge.Map, Error))
+	{
+		TArray<FString> Names;
+		IFileManager::Get().FindFiles(Names, *(FPaths::ProjectContentDir() / TEXT("Exam/routes/*.json")), true, false);
+		Names.Sort();
+		for (const FString& N : Names)
+		{
+			FWay W{FPaths::GetBaseFilename(N)};
+			if (W.Tour.Read(Page(*(TEXT("routes/") + N)), Judge.Map, Net, Speech, Error)) Ways.Add(MoveTemp(W));
+			else { UE_LOG(LogGinza, Error, TEXT("exam: the route %s:%s"), *N, *Say(Error)); }
+		}
+	}
+	else { UE_LOG(LogGinza, Error, TEXT("exam: the links of the course:%s"), *Say(Error)); }
+	bRoute = Ways.Num() > 0;
+	bChance = bKeep && Route == TEXT("random");                               // the checks take the first one unless they are told
+	const int32 Named = Ways.IndexOfByPredicate([&Route](const FWay& W) { return W.Id == Route; });
+	if (Named == INDEX_NONE && Route != TEXT("random")) UE_LOG(LogGinza, Error, TEXT("exam: no route %s"), *Route);
+	Take(FMath::Max(0, Named));
+	if (bChance) Draw();
+	UE_LOG(LogGinza, Display, TEXT("exam: %d routes, %s: %s, %d parts, %.0f m"), Ways.Num(), bChance ? TEXT("drawn") : TEXT("always"), *Say(Way.Title), (int32)Way.Legs.size(), Way.Length());
 	return bOpen;
+}
+
+void FExamDesk::Take(int32 I)
+{
+	if (!Ways.Num()) return;
+	WayAt = (I % Ways.Num() + Ways.Num()) % Ways.Num();
+	Way = Ways[WayAt].Tour;
+}
+
+void FExamDesk::Draw()
+{
+	if (bChance && Ways.Num() > 1) Take(WayAt + 1 + (int32)(FPlatformTime::Cycles64() / 64 % (uint64)(Ways.Num() - 1)));
 }
 
 void FExamDesk::Begin(EMode To, const FString& From, bool bLead, const sim::Item* What)

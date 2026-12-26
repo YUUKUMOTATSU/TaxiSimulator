@@ -76,11 +76,12 @@ public:
 	static constexpr int32 SheetRows = 14;                                    // lines of the sheet on the screen
 
 	/** The menus of practice: rows to choose from. Id says what happens: "item:left", "page:book", "tips"... (Pick). */
-	enum class EPage : uint8 { None, Main, Items, Book, Places, Quiz };
+	enum class EPage : uint8 { None, Main, Items, Book, Places, Quiz, Route };
 	struct FRow { FString Text, Side, Id; bool bHead = false; };
 	EPage GetPage() const { return Page; }
 	const TArray<FRow>& GetRows() const { return Rows; }
 	int32 GetRow() const { return Row; }
+	bool IsForTips() const { return bForTips; }                               // the page with the map: for the route with cards, not for a test
 	void OpenPage(EPage To);
 	/** Does what this row says, as the button does. False when it is not on the page. */
 	bool Pick(const FString& Id);
@@ -169,6 +170,7 @@ private:
 	EPage Page = EPage::None;
 	TArray<FRow> Rows;
 	int32 Row = 0;
+	bool bForTips = false;
 	bool bLeaving = false;                                                    // the game is left when it is said once more
 	std::vector<sim::Quiz::Asked> Asked;                                      // the questions, and which one is on
 	int32 AskedAt = 0;

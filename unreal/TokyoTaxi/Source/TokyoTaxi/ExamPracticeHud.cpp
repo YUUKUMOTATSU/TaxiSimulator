@@ -7,6 +7,7 @@
 #include "ExamPawn.h"
 #include "ExamYard.h"
 #include "GinzaUnits.h"
+#include "Sim/Chart.h"
 
 using namespace ExamInk;
 
@@ -82,6 +83,7 @@ void AExamHud::Page(const AExamPawn& Me, double W, double H)
 	const TArray<AExamPawn::FRow>& Rows = Me.GetRows();
 	Box(0, 0, W, H, FLinearColor(0, 0, 0, 0.35f));
 	if (P == EPage::Quiz) { Quiz(Me, W, H); return; }
+	if (P == EPage::Route) { Route(Me, W, H); return; }
 	const sim::Item* On = nullptr;                                            // the card of the chosen item stands beside the list
 	if (Rows.IsValidIndex(Me.GetRow())) if (FString Id = Rows[Me.GetRow()].Id; Id.RemoveFromStart(TEXT("item:"))) On = Desk.Items.Find(TCHAR_TO_UTF8(*Id));
 	const bool bSide = P == EPage::Items || P == EPage::Book || P == EPage::Places;
@@ -126,6 +128,110 @@ void AExamHud::Page(const AExamPawn& Me, double W, double H)
 		Say(TEXT("回放"), Sx + 26, Y + 22, 20, White, true);
 		Wrap(TEXT("场地俯视图上标出每一处扣分和提醒。选一处按 A，就看它前后各 5 秒：从上面、从驾驶座或从车后看。下面的时间轴画出当时看了哪里、灯、踏板和车速，绿框是应该做的时候。"), Sx + 26, Y + 84, 14, Side - 52, White);
 	}
+}
+
+/** The way of the test on the map of the course, as schools show it before: the line, a mark that runs along it, and what there is to do. */
+void AExamHud::Route(const AExamPawn& Me, double W, double H)
+{
+	const FExamDesk& Desk = Me.GetDesk();
+	const sim::Places& Map = Desk.Judge.Map;
+	const TArray<AExamPawn::FRow>& Rows = Me.GetRows();
+	sim::Chart C;
+	C.Draw(Desk.Way, Map);
+	const double Tall = 900, Left = 600, Wide = Left + 760, X = (W - Wide) / 2, Y = (H - Tall) / 2;
+	Box(X, Y, Wide, Tall, Paper);
+	double G[4] = {1e9, 1e9, -1e9, -1e9};
+	for (const sim::Street& R : Map.Streets) { G[0] = FMath::Min3(G[0], R.X0 - R.Half, R.X1 - R.Half); G[1] = FMath::Min3(G[1], R.Y0 - R.Half, R.Y1 - R.Half); G[2] = FMath::Max3(G[2], R.X0 + R.Half, R.X1 + R.Half); G[3] = FMath::Max3(G[3], R.Y0 + R.Half, R.Y1 + R.Half); }
+	const double K = FMath::Min((Wide - Left - 60) / (G[2] - G[0]), (Tall - 90) / (G[3] - G[1])), Mx = X + Left + (Wide - Left - (G[2] - G[0]) * K) / 2, My = Y + (Tall - (G[3] - G[1]) * K) / 2;
+	const auto To = [&](const sim::Point& P) { return FVector2D(Mx + (P.first - G[0]) * K, My + (G[3] - P.second) * K); };      // north is up
+	Box(X + Left, Y + 20, Wide - Left - 20, Tall - 40, FLinearColor(0.055f, 0.09f, 0.05f, 0.95f));
+
+	// the course
+	const FLinearColor Road(0.17f, 0.18f, 0.2f, 1.f);
+	const auto Band = [&](const std::vector<sim::Point>& P, double Metres, const FLinearColor& Color) { for (size_t I = 1; I < P.size(); ++I) { const FVector2D A = To(P[I - 1]), B = To(P[I]), D = (B - A).GetSafeNormal() * Metres * K * 0.18; Line(A.X - D.X, A.Y - D.Y, B.X + D.X, B.Y + D.Y, Color, Metres * K); } };
+	for (int32 I = 0; I < (int32)Map.Streets.size(); ++I)                     // as far as one can turn off it: behind that begin the bends
+	{
+		const sim::Street& R = Map.Streets[(size_t)I];
+		double From = R.L, End = 0;
+		for (const sim::Move& M : Desk.Net.All) for (const bool bTo : {false, true}) if (const sim::Node& Q = bTo ? M.To : M.From; Q.On == I) { const double S = bTo ? M.ToS : M.S, A = Q.Way > 0 ? S : R.L - S; From = FMath::Min(From, A); End = FMath::Max(End, A); }
+		Band({sim::Chart::On(R, 1, From, 0), sim::Chart::On(R, 1, End, 0)}, R.Half * 2, Road);
+	}
+	for (const sim::Passage* P : Map.Narrows) Band(sim::Chart::Through(*P, 1), 3.5, Road);
+	for (const sim::Move& M : Desk.Net.All)
+		if (M.Bend)
+		{
+			const sim::Street &A = Map.Streets[(size_t)M.From.On], &B = Map.Streets[(size_t)M.To.On];
+			std::vector<sim::Point> P = {sim::Chart::On(A, M.From.Way, M.S, 0)};
+			sim::Chart::Bow(P, sim::Point(P[0]), A.Heading(M.From.Way), sim::Chart::On(B, M.To.Way, M.ToS, 0), B.Heading(M.To.Way));
+			Band(P, FMath::Min(A.Half, B.Half) * 2, Road);
+		}
+
+	// the way; the first things shine before the later ones as the mark runs along
+	const double Long = C.Long(), Run = std::fmod(GetWorld()->GetRealTimeSeconds() * 75, Long + 200);
+	double S = 0;
+	for (size_t I = 1; I < C.Line.size(); ++I)
+	{
+		const sim::Point &A = C.Line[I - 1], &B = C.Line[I];
+		const double L = std::hypot(B.first - A.first, B.second - A.second);
+		const int32 N = FMath::Max(1, (int32)std::ceil(L / 6));
+		for (int32 J = 0; J < N; ++J)
+		{
+			const double F0 = (double)J / N, F1 = (double)(J + 1) / N, Past = Run - (S + L * F1);
+			const FVector2D P = To({A.first + (B.first - A.first) * F0, A.second + (B.second - A.second) * F0}), Q = To({A.first + (B.first - A.first) * F1, A.second + (B.second - A.second) * F1});
+			const float Glow = Past > 0 && Past < 160 ? (float)(1 - Past / 160) : 0.f;
+			Line(P.X, P.Y, Q.X, Q.Y, FMath::Lerp(FLinearColor(0.35f, 0.68f, 1.f, 0.5f), FLinearColor(1.f, 0.8f, 0.2f, 1.f), Glow), 3 + 4 * Glow);
+		}
+		S += L;
+	}
+	for (const sim::Passage* P : Map.Narrows)
+	{
+		double Sx = 0, Sy = 0;
+		for (const sim::Corner& Q : P->Middle) { Sx += Q.X / P->Middle.size(); Sy += Q.Y / P->Middle.size(); }
+		const FVector2D At = To({Sx, Sy});
+		const FString Name = FExamDesk::Say(P->Id);
+		const double Long1 = Letters(Name) * 11 * Em + 10;
+		Box(At.X - Long1 / 2, At.Y - 10, Long1, 21, FLinearColor(0, 0, 0, 0.6f));
+		Middle(Name, At.X - 80, At.Y - 10, 11, White, 160);
+	}
+	size_t Piece = 0;
+	const FVector2D Mark = To(C.Spot(FMath::Min(Run, Long), Piece));
+	int32 Next = 0;                                                           // what comes next for the running mark
+	while (Next + 1 < (int32)C.Pins.size() && C.Pins[(size_t)Next].At < Piece) ++Next;
+	TArray<FVector2D> Spots;                                                  // numbers at one place stand side by side
+	for (int32 I = 0; I < (int32)C.Pins.size(); ++I)
+	{
+		FVector2D P = To({C.Pins[(size_t)I].X, C.Pins[(size_t)I].Y});
+		for (int32 J = 0; J < Spots.Num(); ++J) if (FMath::Abs(Spots[J].X - P.X) < 23 && FMath::Abs(Spots[J].Y - P.Y) < 21) { P = FVector2D(Spots[J].X + 24, Spots[J].Y); J = -1; }
+		Spots.Add(P);
+		const bool bOn = I == Next;
+		Box(P.X - 11, P.Y - 10, 22, 20, bOn ? Amber : FLinearColor(0.02f, 0.05f, 0.12f, 0.95f));
+		Middle(FString::FromInt(I + 1), P.X - 11, P.Y - 10, 11, bOn ? FLinearColor(0.02f, 0.02f, 0.02f) : White, 22);
+	}
+	Box(Mark.X - 7, Mark.Y - 7, 14, 14, White); Box(Mark.X - 4, Mark.Y - 4, 8, 8, Red);
+
+	// and in words
+	Say(Me.IsForTips() ? TEXT("带提示走路线") : TEXT("模拟考试"), X + 32, Y + 22, 24, White, true);
+	Say(FString::Printf(TEXT("%s   %.0f 米"), *FExamDesk::Say(Desk.Way.Title), Desk.Way.Length()), X + 32, Y + 74, 17, Amber, true);
+	Say(TEXT("试开到出发点后开始计分。外周弯道不另外指示，沿着路走。"), X + 32, Y + 110, 12, Dim);
+	const int32 N = (int32)C.Pins.size(), Half = (N + 1) / 2;
+	const double RowH = FMath::Min(36.0, (Tall - 150 - 90 - 52.0 * Rows.Num()) / Half);
+	for (int32 I = 0; I < N; ++I)
+	{
+		const double Lx = X + 32 + (I / Half) * 276, Ly = Y + 146 + (I % Half) * RowH;
+		const bool bOn = I == Next;
+		if (bOn) Box(Lx - 6, Ly - 2, 268, RowH - 3, FLinearColor(1.f, 0.7f, 0.1f, 0.18f));
+		Middle(FString::FromInt(I + 1), Lx, Ly + 1, 12, bOn ? Amber : Dim, 26);
+		Say(FExamDesk::Say(C.Pins[(size_t)I].Text), Lx + 34, Ly, 13, bOn ? White : FLinearColor(0.8f, 0.84f, 0.9f), bOn);
+	}
+	double Ly = Y + Tall - 60 - 52 * Rows.Num();
+	for (int32 I = 0; I < Rows.Num(); ++I, Ly += 52)
+	{
+		const bool bOn = I == Me.GetRow();
+		if (bOn) Box(X + 16, Ly, Left - 32, 47, Chosen);
+		Say(Rows[I].Text, X + 32, Ly + 8, 17, bOn ? White : FLinearColor(0.8f, 0.84f, 0.9f), bOn);
+		if (!Rows[I].Side.IsEmpty()) Say(Rows[I].Side, X + Left - 32 - Letters(Rows[I].Side) * 13 * Em, Ly + 12, 13, bOn ? White : Dim);
+	}
+	Say(TEXT("上下 选择     A 确定     B 返回"), X + 32, Y + Tall - 40, 12, Dim);
 }
 
 void AExamHud::Quiz(const AExamPawn& Me, double W, double H)

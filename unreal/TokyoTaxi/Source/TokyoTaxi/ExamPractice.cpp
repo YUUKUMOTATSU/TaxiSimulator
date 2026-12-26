@@ -43,8 +43,8 @@ void AExamPawn::OpenPage(EPage To)
 		FString First;
 		for (const sim::Tally::One& O : Desk.Costs.All) if (const sim::Item* I = Desk.Items.Find(O.Id); I && O.Cost > 0 && First.Len() < 24) First += (First.IsEmpty() ? TEXT("先练：") : TEXT("、")) + FExamDesk::Say(I->Name);
 		Add(TEXT("单项练习"), First.IsEmpty() ? FString::Printf(TEXT("%d 项，下一步做什么一直显示"), (int32)Desk.Items.All.size()) : First, TEXT("page:items"));
-		if (Desk.HasRoute()) Add(TEXT("带提示走路线"), TEXT("每个项目前显示要点，扣分不中断"), TEXT("tips"));
-		if (Desk.HasRoute()) Add(TEXT("模拟考试"), TEXT("和正式考试一样，考完才显示扣分"), TEXT("test"));
+		if (Desk.HasRoute()) Add(TEXT("带提示走路线"), TEXT("每个项目前显示要点，扣分不中断"), TEXT("page:tips"));
+		if (Desk.HasRoute()) Add(TEXT("模拟考试"), FString::Printf(TEXT("和正式考试一样，%d 条路线随机抽"), Desk.Ways.Num()), TEXT("page:test"));
 		Add(TEXT("错题本和回放"), Desk.Olds.Num() ? FString::Printf(TEXT("%d 份记录"), Desk.Olds.Num()) : FString(TEXT("还没有记录")), TEXT("page:book"));
 		Add(TEXT("规则小测"), TEXT("3 道选择题"), TEXT("page:quiz"));
 		Add(TEXT("自由练习"), TEXT("选一个地方随便开"), TEXT("page:places"));
@@ -55,6 +55,12 @@ void AExamPawn::OpenPage(EPage To)
 	}
 	if (To == EPage::Items) for (const sim::Item* I : Desk.Costs.Order(Desk.Items)) Add(FExamDesk::Say(I->Name), Price(*I), TEXT("item:") + FExamDesk::Say(I->Id));
 	if (To == EPage::Places && Yard) for (int32 I = 0; I < Yard->Spots.Num(); ++I) Add(Yard->Spots[I].Id, FString(), FString::Printf(TEXT("spot:%d"), I));
+	if (To == EPage::Route)
+	{
+		Add(bForTips ? TEXT("开始走路线") : TEXT("开始考试"), FString(), bForTips ? TEXT("tips") : TEXT("test"));
+		if (Desk.Ways.Num() > 1) Add(TEXT("换一条路线"), FString::Printf(TEXT("%d / %d"), Desk.GetWay() + 1, Desk.Ways.Num()), TEXT("way"));
+		Add(TEXT("返回"), FString(), TEXT("page:main"));
+	}
 	if (To == EPage::Book)
 	{
 		Add(Desk.Costs.Drives ? FString::Printf(TEXT("最近 %d 次扣得最多的项目，选一个去练"), Desk.Costs.Drives) : FString(TEXT("还没有开完的记录：走一次路线或考一次以后，这里会列出扣分最多的项目")), FString(), FString());
@@ -108,6 +114,8 @@ bool AExamPawn::Pick(const FString& Id)
 	FString Kind = Id, What;
 	Id.Split(TEXT(":"), &Kind, &What);
 	const int32 Number = FCString::Atoi(*What);
+	if (Id == TEXT("page:test") || Id == TEXT("page:tips")) { bForTips = Id == TEXT("page:tips"); if (!bForTips) Desk.Draw(); OpenPage(EPage::Route); return true; }
+	if (Kind == TEXT("way")) { Desk.Take(Desk.GetWay() + 1); OpenPage(EPage::Route); Row = 1; return true; }
 	if (Kind == TEXT("page")) { if (What == TEXT("quiz")) Asked.clear(); OpenPage(What == TEXT("items") ? EPage::Items : What == TEXT("book") ? EPage::Book : What == TEXT("places") ? EPage::Places : What == TEXT("quiz") ? EPage::Quiz : EPage::Main); return true; }
 	if (Kind == TEXT("words")) { Subtitles = (Subtitles + 1) % 4; const int32 At = Row; OpenPage(EPage::Main); Row = At; return true; }
 	if (Kind == TEXT("answer")) { Asked[(size_t)AskedAt].Given = Number; OpenPage(EPage::Quiz); return true; }

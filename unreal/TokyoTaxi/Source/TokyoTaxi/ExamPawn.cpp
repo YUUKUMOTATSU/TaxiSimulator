@@ -203,7 +203,7 @@ void AExamPawn::Choose(EChoice C)
 	{
 	case EChoice::GiveUp: Desk.Leave(); bSheet = true; SheetAt = 0; Note(TEXT("考试放弃了")); break;
 	case EChoice::Sheet: bSheet = true; SheetAt = 0; break;
-	case EChoice::Restart: if (Desk.IsTips()) WalkThrough(); else SetTest(true); break;
+	case EChoice::Restart: bForTips = Desk.IsTips(); if (!bForTips) Desk.Draw(); OpenPage(EPage::Route); break;
 	case EChoice::Quiz: OpenPage(EPage::Quiz); break;
 	case EChoice::Film:
 	{

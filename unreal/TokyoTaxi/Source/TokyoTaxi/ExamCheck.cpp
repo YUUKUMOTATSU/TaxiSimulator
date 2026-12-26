@@ -337,7 +337,8 @@ void AExamCheck::Board(bool bAll)
 	};
 	Do(TEXT("menu button held"), [](AExamPawn& Me, double T) { Hold(Me, EKeys::Gamepad_Special_Right, true); return Me.GetPage() == AExamPawn::EPage::Main || T > 4; });
 	Do(TEXT("menu there"), [](AExamPawn&, double T) { return T > 0.3; });
-	Do(TEXT("down to the test"), [](AExamPawn& Me, double T) { const bool bThere = Me.GetRows().IsValidIndex(Me.GetRow()) && Me.GetRows()[Me.GetRow()].Id == TEXT("test"); Hold(Me, EKeys::Gamepad_DPad_Down, !bThere && std::fmod(T, 0.3) > 0.15); return (bThere && T > 0.1) || T > 6; });
+	Do(TEXT("down to the test"), [](AExamPawn& Me, double T) { const bool bThere = Me.GetRows().IsValidIndex(Me.GetRow()) && Me.GetRows()[Me.GetRow()].Id == TEXT("page:test"); Hold(Me, EKeys::Gamepad_DPad_Down, !bThere && std::fmod(T, 0.3) > 0.15); return (bThere && T > 0.1) || T > 6; });
+	Do(TEXT("the map of the route"), [](AExamPawn& Me, double T) { Hold(Me, EKeys::Gamepad_FaceButton_Bottom, T > 0.2 && T < 0.4); return (Me.GetPage() == AExamPawn::EPage::Route && T > 0.8) || T > 3; });
 	Do(TEXT("the test"), [](AExamPawn& Me, double T) { Hold(Me, EKeys::Gamepad_FaceButton_Bottom, T > 0.2); return Me.GetDesk().IsTest() || T > 3; });
 	Do(TEXT("a moment"), [](AExamPawn&, double T) { return T > 0.5; });
 	static const TCHAR* Looks[4] = {TEXT("front"), TEXT("left side"), TEXT("rear"), TEXT("right side")};
@@ -436,7 +437,7 @@ void AExamCheck::AddBoarding()
 			{
 				const AExamYard& Y = *Me.GetYard();
 				F = FString::Printf(TEXT("arms at %.1f deg, lamp %d, %s"), Y.ArmAngle(), Y.Rail.Lamp(), Y.Rail.Closed() ? TEXT("closed") : TEXT("open"));
-				return bRings ? Y.ArmAngle() == 0 && Y.Rail.Lamp() == 1 && Y.Rail.Closed() : FMath::IsNearlyEqual(Y.ArmAngle(), 86, 0.1) && !Y.Rail.Lamp() && !Y.Rail.Closed();
+				return bRings ? FMath::IsNearlyZero(Y.ArmAngle(), 0.01) && Y.Rail.Lamp() == 1 && Y.Rail.Closed() : FMath::IsNearlyEqual(Y.ArmAngle(), 86, 0.1) && !Y.Rail.Lamp() && !Y.Rail.Closed();
 			}});
 	// the way in, by pad; each picture goes on where the one before stopped
 	static const struct { const TCHAR* Name; const TCHAR* After; } Stops[] = {{TEXT("board_front"), TEXT("front")}, {TEXT("board_rear"), TEXT("rear")}, {TEXT("board_door"), TEXT("open wide")}, {TEXT("board_gap"), TEXT("look back")}, {TEXT("board_seat"), TEXT("backrest")},
@@ -466,10 +467,13 @@ void AExamCheck::AddBoarding()
 		[](const AExamPawn& Me, FString& F) { F = Me.GetDesk().IsTest() ? TEXT("still a test") : TEXT("practice again"); return !Me.GetDesk().IsTest() && Me.GetAsk() == AExamPawn::EAsk::None && Me.GetBoard().Fits(); }, true});
 }
 
-bool AExamCheck::MakeTrips(AExamPawn& Me)
+bool AExamCheck::MakeTrips(AExamPawn& Me, int32 Way)
 {
-	const FExamDesk& Desk = Me.GetDesk();
+	FExamDesk& Desk = Me.GetDesk();
 	if (!Desk.HasRoute()) { UE_LOG(LogGinza, Error, TEXT("exam check: no route")); return false; }
+	if (Trips && TripWay == Way) return true;
+	TripWay = Way;
+	Desk.Take(Way);
 	Driver.Reset(new sim::Chauffeur{Me.GetYard()->Sim, Desk.Judge.Map, Desk.Net, Desk.Way, Me.GetSchoolCar()->Wide});
 	Trips.Reset(new sim::Trips(*Driver, Desk.Judge.Book));
 	return true;
@@ -477,7 +481,8 @@ bool AExamCheck::MakeTrips(AExamPawn& Me)
 
 void AExamCheck::AddTests(AExamPawn& Me)
 {
-	if (!MakeTrips(Me)) return;
+	const int32 First = Me.GetDesk().GetWay();                                // the one named on the command line, or the first
+	if (!MakeTrips(Me, First)) return;
 	int32 N = 0;
 	const auto Mine = [this, &N] { return N++ % Parts == Part - 1; };
 	if (Mine())
@@ -497,16 +502,20 @@ void AExamCheck::AddTests(AExamPawn& Me)
 			}, true};
 		Scenes.Add(S);
 	}
-	for (int32 I = 0; I < (int32)Trips->List.size(); ++I)
+	// the first route with every kind of mistake, the others without any
+	TArray<TPair<int32, int32>> Tests;
+	for (int32 I = 0; I < (int32)Trips->List.size(); ++I) if (Trips->List[I].Game) Tests.Add({First, I});
+	for (int32 I = 1; I < Me.GetDesk().Ways.Num(); ++I) Tests.Add({(First + I) % Me.GetDesk().Ways.Num(), 0});
+	for (const TPair<int32, int32>& Test : Tests)
 	{
-		if (!Trips->List[I].Game || !Mine()) continue;
+		if (!Mine()) continue;
 		FScene S{TEXT("whole_test"), 0, 0, 0, 0, 0, nullptr, [this](double T, const AExamPawn& Pawn)
 			{
 				const FExamDesk& D = Pawn.GetDesk();
 				if (!D.IsOver()) Over = -1; else if (Over < 0) Over = T;
 				return T > 1500 || (Over >= 0 && T > Over + 1.5);
 			}, [this](const AExamPawn& Pawn, FString& F) { return Tried(Pawn, F); }};
-		S.Trip = I;
+		S.Trip = Test.Value; S.Way = Test.Key;
 		Scenes.Add(S);
 	}
 }
@@ -519,7 +528,7 @@ bool AExamCheck::Tried(const AExamPawn& Me, FString& Found)
 	for (const sim::Fault& F : D.Judge.Paper.List) Got.push_back(std::to_string(F.At.Leg) + " " + F.R->Key);
 	const std::string Has = sim::Trips::Sorted(Got), Want = sim::Trips::Sorted(Q.Want);
 	const bool bOk = Has == Want && D.IsOver() && D.IsStopped() == Q.Ends && StoppedBy.IsEmpty() == !Q.Again && (Q.Again || D.Lead.Losses == (Q.Wrong ? Q.Times : 0)) && Me.IsSheetShown() == !Q.Ends && D.Judge.Paper.Again == (Q.Again ? 1 : 0);
-	Found = FString::Printf(TEXT("%s: %d points, %.0f m in %.0f s, lost %d times%s: %s"), UTF8_TO_TCHAR(Q.Id.c_str()), D.Judge.Paper.Score(), D.Judge.Odo, D.Judge.T, D.Lead.Losses, StoppedBy.IsEmpty() ? TEXT("") : *(TEXT(", stopped by ") + StoppedBy), Has.empty() ? TEXT("nothing") : UTF8_TO_TCHAR(Has.c_str()));
+	Found = FString::Printf(TEXT("%s, %s: %d points, %.0f m in %.0f s, lost %d times%s: %s"), *D.Ways[D.GetWay()].Id, UTF8_TO_TCHAR(Q.Id.c_str()), D.Judge.Paper.Score(), D.Judge.Odo, D.Judge.T, D.Lead.Losses, StoppedBy.IsEmpty() ? TEXT("") : *(TEXT(", stopped by ") + StoppedBy), Has.empty() ? TEXT("nothing") : UTF8_TO_TCHAR(Has.c_str()));
 	if (!bOk) Found += FString(TEXT(", wanted ")) + UTF8_TO_TCHAR(Want.c_str());
 	return bOk;
 }
@@ -635,6 +644,20 @@ void AExamCheck::AddPractice()
 		[](const AExamPawn& Me, FString& F) { const sim::Drill& D = Me.GetDesk().Drill; F = FString::Printf(TEXT("step %d, car at %.1f %.1f"), (int32)D.At + 1, Me.GetCar().X, Me.GetCar().Y); return D.What && D.What->Id == "left" && !D.At && std::hypot(Me.GetCar().X - D.What->X, Me.GetCar().Y - D.What->Y) < 0.1; }, true});
 	Scenes.Add({TEXT("item_from_above"), 0, Stay, 0, 0, 3, [](double, AExamPawn&, sim::CarInput&) {}, [](double T, const AExamPawn&) { return T > 1.5; },
 		[](const AExamPawn& Me, FString& F) { F = Me.IsTopView() ? TEXT("seen from above") : TEXT("not from above"); return Me.IsTopView() && Me.GetDesk().Drill.What; }, true});
+	// the map before a test: the way on it, and another one
+	for (const bool bOther : {false, true})
+		Scenes.Add({bOther ? TEXT("route_other") : TEXT("route_page"), 0, bOther ? Stay : 36, 113.35, 0, 0, [bOther](double T, AExamPawn& Me, sim::CarInput&)
+			{
+				if (bOther) { if (T > 0.5 && !Me.GetDesk().GetWay()) Me.Pick(TEXT("way")); return; }
+				if (T > 0.4 && Me.GetPage() == EPage::None) Me.OpenPage(EPage::Main);
+				if (T > 0.8 && Me.GetPage() == EPage::Main) Me.Pick(TEXT("page:test"));
+			}, [](double T, const AExamPawn&) { return T > 4; },
+			[bOther](const AExamPawn& Me, FString& F)
+			{
+				const FExamDesk& D = Me.GetDesk();
+				F = FString::Printf(TEXT("page %d, %d rows, route %d of %d: %s, %.0f m"), (int32)Me.GetPage(), Me.GetRows().Num(), D.GetWay() + 1, D.Ways.Num(), *FExamDesk::Say(D.Way.Title), D.Way.Length());
+				return Me.GetPage() == EPage::Route && Me.GetRows().Num() >= 3 && D.Ways.Num() >= 3 && D.GetWay() == (bOther ? 1 : 0) && D.Way.Title == D.Ways[D.GetWay()].Tour.Title;
+			}, true});
 	// the route with cards: each part has its own, and what would end a test does not end it
 	FScene Tips{TEXT("tips_card"), 0, 0, 0, 0, 0, nullptr, [](double T, const AExamPawn& Me) { if (T > 20 && T < 20.2) const_cast<AExamPawn&>(Me).GetDesk().Judge.Note("no_stop"); return T > 150 || (T > 21 && Me.GetDesk().CardId == TEXT("obstacle")); },
 		[](const AExamPawn& Me, FString& F)
@@ -760,7 +783,7 @@ void AExamCheck::Tick(float Dt)
 		if (S.X != Stay) Hands = FHands();
 		Along.clear(); StoppedBy.Reset(); bRing = false;
 		if (AExamYard* Yard = Me->GetYard()) Yard->Rail.Set(sim::Crossing::Mode::Off);
-		if (S.Trip >= 0 && !Trips && !MakeTrips(*Me)) return;
+		if (S.Trip >= 0 && !MakeTrips(*Me, S.Way)) return;
 		if (S.Trip >= 0)
 		{
 			const sim::Trip& Q = Trips->List[S.Trip];

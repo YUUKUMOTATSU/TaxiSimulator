@@ -48,6 +48,7 @@ private:
 	// ExamPracticeHud.cpp: menus, practice and the film
 	void Page(const AExamPawn& Me, double W, double H);
 	void Quiz(const AExamPawn& Me, double W, double H);
+	void Route(const AExamPawn& Me, double W, double H);
 	double Coach(const AExamPawn& Me, double X, double Y);
 	void Wheel(const AExamPawn& Me, double Right, double Bottom);
 	void Film(const AExamPawn& Me, double W, double H);

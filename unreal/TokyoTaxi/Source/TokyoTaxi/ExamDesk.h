@@ -25,6 +25,13 @@ public:
 	bool IsLed() const { return bLed; }
 	bool IsTips() const { return Mode == EMode::Tips; }
 	bool HasRoute() const { return bRoute; }
+	/** The ways a test can take; Way is the one of the next test. */
+	struct FWay { FString Id; sim::Tour Tour; };
+	TArray<FWay> Ways;
+	int32 GetWay() const { return WayAt; }
+	void Take(int32 I);
+	/** Another one than the last, by chance; unless the settings name one. */
+	void Draw();
 	/** The test was stopped by a mistake. */
 	bool IsStopped() const { return IsTest() && Judge.Paper.Ended() != nullptr; }
 	/** Takes a stopped test up again from the last good place before the mistake. False when there is none. */
@@ -86,6 +93,8 @@ private:
 	void Card(int32 I, double Now);
 	FString KindName() const;
 	EMode Mode = EMode::Free;
+	int32 WayAt = 0;
+	bool bChance = false;                                                     // the way is drawn
 	bool bOpen = false, bOver = false, bLeft = false, bRoute = false, bLed = false;
 	double After = 0, WasNext = 0;                                            // recorded after the end; the record as it was then
 	size_t WasLong = 0;

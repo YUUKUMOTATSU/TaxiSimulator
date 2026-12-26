@@ -79,10 +79,17 @@ struct Trips
 			List.push_back({"three times the wrong way in part " + std::to_string(I + 1), {}, {std::to_string(I + 1) + " order"}, (int)I + 1, 3, true});
 			break;
 		}
-		List.push_back({"too many mistakes", {{0, "belt"}, {5, "turn_signal_none"}, {6, "look_cross"}, {11, "look_left"}, {13, "look_cross"}}, {"1 belt", "5 turn_signal_none", "6 look_cross", "11 look_left", "13 look_cross", "13 below_pass"}, 0, 1, true});
+		// one mistake after the other until the points are gone, each in the first part behind the last one where it can be made
+		std::vector<Slip> Sum = {{0, "belt"}};
+		std::vector<std::string> Spent = {"1 belt"};
+		for (const char* K : {"turn_signal_none", "look_cross", "look_left", "look_cross"})
+			for (size_t I = (size_t)Sum.back().Leg; I < Way.Legs.size(); ++I) { const std::vector<std::string> Can = Hand.Can(I); if (std::find(Can.begin(), Can.end(), K) == Can.end()) continue; Sum.push_back({(int)I + 1, K}); Spent.push_back(std::to_string(I + 1) + " " + K); break; }
+		const Slip Early = Sum[1];
+		const std::string Last = std::to_string(Sum.back().Leg);
+		{ Trip Q; Q.Id = "too many mistakes"; Q.Slips = Sum; Q.Want = Spent; Q.Want.push_back(Last + " below_pass"); Q.Ends = true; List.push_back(Q); }
 		// stopped and taken up again: what came before stays on the sheet, what came after the place is gone
-		{ std::set<std::string> Had; for (const Slip& E : Ends) if (E.What != "red" && Had.insert(E.What).second) { Trip Q; Q.Id = "again after " + E.What; Q.Slips = {{5, "turn_signal_none"}, E}; Q.Want = {"5 turn_signal_none"}; Q.Again = true; List.push_back(Q); } }
-		{ Trip Q; Q.Id = "again after the points were gone"; Q.Slips = {{0, "belt"}, {5, "turn_signal_none"}, {6, "look_cross"}, {11, "look_left"}, {13, "look_cross"}}; Q.Want = {"1 belt", "5 turn_signal_none", "6 look_cross", "11 look_left"}; Q.Again = true; List.push_back(Q); }
+		{ std::set<std::string> Had; for (const Slip& E : Ends) if (E.What != "red" && E.Leg > Early.Leg && Had.insert(E.What).second) { Trip Q; Q.Id = "again after " + E.What; Q.Slips = {Early, E}; Q.Want = {Spent[1]}; Q.Again = true; List.push_back(Q); } }
+		{ Trip Q; Q.Id = "again after the points were gone"; Q.Slips = Sum; Q.Want = Spent; Q.Want.pop_back(); Q.Again = true; List.push_back(Q); }
 		{ Trip Q; Q.Id = "again after three wrong turns"; Q.Wrong = Again3; Q.Times = 3; Q.Again = true; List.push_back(Q); }
 		// the level crossing rings: waiting is right, going in is the end
 		for (size_t I = 0; I < Way.Legs.size(); ++I)

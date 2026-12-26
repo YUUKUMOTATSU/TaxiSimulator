@@ -1,11 +1,12 @@
 // g++ -std=c++20 -O2 -Wall -Wextra -pthread -o tour_test tour_test.cpp && ./tour_test
-// Whole tests, from the parking place to getting out: without a mistake, with many on purpose, the wrong way and back, stopped and done again. tour_test <number> drives only that one and tells what happened.
+// Whole tests, from the parking place to getting out: without a mistake, with many on purpose, the wrong way and back, stopped and done again. tour_test <way> [test] drives only that one and tells what happened.
 #include <atomic>
 #include <functional>
 #include <map>
 #include <set>
 #include <thread>
 #include "world.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Chart.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Trips.h"
 
 static int Bad = 0;
@@ -45,23 +46,13 @@ static Outcome Drive(const Trip& Q)
 	return R;
 }
 
-int main(int N, char** V)
+// One way: what the plan asks of it, and all the tests along it.
+static void Route_(int Number, const std::string& Page, size_t Only, std::set<std::string>& Kinds)
 {
 	std::string Error;
-	bool Read = Load(Error);
-	CHECK(Read, "car and course are read %s", Error.c_str());
-	Json J;
-	Read = Read && Json::Parse(CourseText, J, Error) && Map_.Read(CourseText, Yard_, Error) && Book.Read(PointsText, Error);
-	CHECK(Read, "places and points %s", Error.c_str());
-	Net.Hills = Yard_.Ramps;
-	const bool Linked = Net.Read(J["judge"]["links"], Map_, Error);
-	CHECK(Linked, "%d ways from one street into another %s", (int)Net.All.size(), Error.c_str());
-	const bool Spoken = Speech.Read(Text("words.csv"), Error);
-	CHECK(Spoken, "the examiner knows %d sentences %s", (int)Speech.All.size(), Error.c_str());
-	const bool Laid = Way.Read(Text("routes/route_1.json"), Map_, Net, Speech, Error);
+	const bool Laid = Way.Read(Page, Map_, Net, Speech, Error);
 	CHECK(Laid, "%s: %d parts, %.0f m %s", Way.Title.c_str(), (int)Way.Legs.size(), Way.Length(), Error.c_str());
-	if (!Read || !Linked || !Spoken || !Laid) return 1;
-
+	if (!Laid) return;
 	{
 		// what the plan asks of a way
 		int Bends = 0, Signs = 0, Lefts = 0, Rights = 0, WideL = 0, WideR = 0, Signals = 0, Rails = 0, S = 0, Cranks = 0, Hills = 0, Halts = 0, Things = 0, Told = 0, Zebras = 0;
@@ -82,6 +73,70 @@ int main(int N, char** V)
 	}
 
 	{
+		Chart C; C.Draw(Way, Map_);                                           // the line on the map stays on the road and is as long as the way
+		std::string Off;
+		double Turn = 0; size_t At = 0;
+		for (double Q = 0; Q < C.Long(); Q += 0.5) { const Point P = C.Spot(Q, At); for (const Island& I : Yard_.Islands) if (I.Inside(P.first, P.second) && Off.size() < 90) Off += " " + I.Id + " at " + std::to_string((int)P.first) + "," + std::to_string((int)P.second); }
+		for (size_t I = 2; I < C.Line.size(); ++I)
+		{
+			const Point &P = C.Line[I - 2], &Q = C.Line[I - 1], &Z = C.Line[I];
+			if (std::hypot(Q.first - P.first, Q.second - P.second) < 0.3 || std::hypot(Z.first - Q.first, Z.second - Q.second) < 0.3) continue;
+			Turn = std::max(Turn, std::abs(Wrap(std::atan2(Z.second - Q.second, Z.first - Q.first) - std::atan2(Q.second - P.second, Q.first - P.first))));
+		}
+		int Turns = 0; for (const Leg_& L : Way.Legs) Turns += L.Is != Leg_::Go::Move || (!L.M.Bend && L.M.Side);
+		CHECK(Off.empty() && std::abs(C.Long() / Way.Length() - 1) < 0.05 && Turn < 1.65 && (int)C.Pins.size() >= Turns + 1 && C.Pins.back().At + 1 == C.Line.size(), "on the map: %.0f m, %d things to do, sharpest corner %.0f deg%s", C.Long(), (int)C.Pins.size(), Turn * 57.3, Off.c_str());
+	}
+
+	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
+	const Trips All(Hand, Book);
+	CHECK(All.Error.empty(), "%d whole tests, %d in the game%s", (int)All.List.size(), All.Games(), All.Error.c_str());
+	// The examiner is the same on every way: all the mistakes are made on the first one. On the others the drive without a mistake and what the guide does count; a learner who has just been led back may turn in badly.
+	const auto Skip = [&](const Trip& Q) { return Number > 1 && (Q.Any || Q.Id.find("many mistakes") != std::string::npos); };
+	std::vector<Outcome> Done(All.List.size());
+	std::atomic<size_t> Next{0};
+	std::vector<std::thread> Crew;
+	for (unsigned I = 0; I < std::max(1u, std::thread::hardware_concurrency() / 2); ++I) Crew.emplace_back([&] { for (size_t K; (K = Next++) < All.List.size();) if (Only ? Only == K + 1 : !Skip(All.List[K])) Done[K] = Drive(All.List[K]); });
+	for (std::thread& T : Crew) T.join();
+	for (size_t I = 0; I < All.List.size(); ++I)
+	{
+		if (Only ? Only != I + 1 : Skip(All.List[I])) continue;
+		const Trip& Q = All.List[I]; const Outcome& R = Done[I];
+		const std::string Want = Trips::Sorted(Q.Want), Last = Q.Want.empty() ? "" : Q.Want.back();
+		const bool Same = Number == 1 || (!Q.Wrong && !Q.Ends && !Q.Again) ? R.Got == Want : Q.Again || R.Got.find(Last) != std::string::npos;
+		const bool Right = Same && R.Out == !Q.Ends && R.Over == Q.Ends && (Q.Again ? R.Losses < std::max(Q.Times, 1) : R.Losses == (Q.Wrong ? Q.Times : 0)) && R.Heard.find('?') == std::string::npos && R.Stop.empty() == !Q.Again;
+		if (Q.Any) { if (Only) std::printf("%s", R.Story.c_str()); continue; }
+		CHECK(Right, "way %d, %2d %s: %d points, %.0f m in %.0f s, lost %d times: %s", Number, (int)I + 1, Q.Id.c_str(), R.Score, R.Odo, R.Seconds, R.Losses, R.Got.empty() ? "nothing" : R.Got.c_str());
+		if (!Right) std::printf("      wanted: %s\n", Want.c_str());
+		if (Only || !Right) std::printf("%s", R.Story.c_str());
+	}
+	if (!Only && Number == 1)
+	{
+		int Reds = 0; bool Odd = false;
+		for (size_t I = All.Red0; I < All.Red1; ++I) { const std::string Leg = std::to_string(All.RedAt); if (Done[I].Got == Leg + " red" && Done[I].Over) ++Reds; else Odd |= !(Done[I].Got.empty() || Done[I].Got == Leg + " amber") || Done[I].Over; }
+		CHECK(Reds > 0 && !Odd, "past the signal in part %d without a look: %d of %d times it was red, and that ended the test", All.RedAt, Reds, (int)(All.Red1 - All.Red0));
+	}
+	for (const Outcome& R : Done) for (const std::string& K : OnlyInTour()) if (R.Got.find(" " + K) != std::string::npos) Kinds.insert(K);
+}
+
+int main(int N, char** V)
+{
+	std::string Error;
+	bool Read = Load(Error);
+	CHECK(Read, "car and course are read %s", Error.c_str());
+	Json J;
+	Read = Read && Json::Parse(CourseText, J, Error) && Map_.Read(CourseText, Yard_, Error) && Book.Read(PointsText, Error);
+	CHECK(Read, "places and points %s", Error.c_str());
+	Net.Hills = Yard_.Ramps;
+	const bool Linked = Net.Read(J["judge"]["links"], Map_, Error);
+	CHECK(Linked, "%d ways from one street into another %s", (int)Net.All.size(), Error.c_str());
+	const bool Spoken = Speech.Read(Text("words.csv"), Error);
+	CHECK(Spoken, "the examiner knows %d sentences %s", (int)Speech.All.size(), Error.c_str());
+	if (!Read || !Linked || !Spoken) return 1;
+	const int OnlyWay = N > 1 ? std::atoi(V[1]) : 0;
+	const size_t Only = N > 2 ? (size_t)std::atoi(V[2]) : 0;
+	World::Verbose = N > 3;
+
+	{
 		Crossing R; R.Quiet = 3;
 		double Quiet = 0, Loud = 0, Shut = 0, Late = -1, Low = 1; int Times = 0; bool Was = false, Both[3] = {};
 		for (double T = 0; T < 3600; T += 0.02)
@@ -99,34 +154,14 @@ int main(int N, char** V)
 		const bool Off = !R.Rings() && !R.Closed(); R.Set(Crossing::Mode::On); for (int I = 0; I < 9000; ++I) R.Step(0.02, false);
 		CHECK(Off && R.Closed() && R.Arm == 0, "off it stays open, on it stays shut");
 	}
-	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
-	const Trips All(Hand, Book);
-	CHECK(All.Error.empty(), "%d whole tests, %d in the game%s", (int)All.List.size(), All.Games(), All.Error.c_str());
-	const size_t Only = N > 1 ? (size_t)std::atoi(V[1]) : 0;
-	World::Verbose = N > 2;
-	std::vector<Outcome> Done(All.List.size());
-	std::atomic<size_t> Next{0};
-	std::vector<std::thread> Crew;
-	for (unsigned I = 0; I < std::max(1u, std::thread::hardware_concurrency() / 2); ++I) Crew.emplace_back([&] { for (size_t K; (K = Next++) < All.List.size();) if (!Only || Only == K + 1) Done[K] = Drive(All.List[K]); });
-	for (std::thread& T : Crew) T.join();
-	for (size_t I = 0; I < All.List.size(); ++I)
+	int Ways = 0;
+	std::set<std::string> Kinds;
+	for (int R = 1; R < 100; ++R) { const std::string Page = Text(("routes/route_" + std::to_string(R) + ".json").c_str()); if (Page.empty()) break; ++Ways; if (!OnlyWay || OnlyWay == R) Route_(R, Page, Only, Kinds); }
+	CHECK(Ways >= 3, "%d ways to draw from", Ways);
+	if (!Only && !OnlyWay)
 	{
-		if (Only && Only != I + 1) continue;
-		const Trip& Q = All.List[I]; const Outcome& R = Done[I];
-		const std::string Want = Trips::Sorted(Q.Want);
-		const bool Right = R.Got == Want && R.Out == !Q.Ends && R.Over == Q.Ends && (Q.Again ? R.Losses < std::max(Q.Times, 1) : R.Losses == (Q.Wrong ? Q.Times : 0)) && R.Heard.find('?') == std::string::npos && R.Stop.empty() == !Q.Again;
-		if (Q.Any) { if (Only) std::printf("%s", R.Story.c_str()); continue; }
-		CHECK(Right, "%2d %s: %d points, %.0f m in %.0f s, lost %d times: %s", (int)I + 1, Q.Id.c_str(), R.Score, R.Odo, R.Seconds, R.Losses, R.Got.empty() ? "nothing" : R.Got.c_str());
-		if (!Right) std::printf("      wanted: %s\n", Want.c_str());
-		if (Only || !Right) std::printf("%s", R.Story.c_str());
-	}
-	if (!Only)
-	{
-		int Reds = 0; bool Odd = false;
-		for (size_t I = All.Red0; I < All.Red1; ++I) { const std::string Leg = std::to_string(All.RedAt); if (Done[I].Got == Leg + " red" && Done[I].Over) ++Reds; else Odd |= !(Done[I].Got.empty() || Done[I].Got == Leg + " amber") || Done[I].Over; }
-		CHECK(Reds > 0 && !Odd, "past the signal in part %d without a look: %d of %d times it was red, and that ended the test", All.RedAt, Reds, (int)(All.Red1 - All.Red0));
 		std::string Left;
-		for (const std::string& K : OnlyInTour()) { bool Shown = false; for (const Outcome& R : Done) Shown |= R.Got.find(" " + K) != std::string::npos; if (!Shown) Left += " " + K; }
+		for (const std::string& K : OnlyInTour()) if (!Kinds.count(K)) Left += " " + K;
 		CHECK(Left.empty(), "what only a whole test can show was shown%s", Left.empty() ? "" : (", but not:" + Left).c_str());
 	}
 	std::printf("%s\n", Bad ? "FAILED" : "all passed");
