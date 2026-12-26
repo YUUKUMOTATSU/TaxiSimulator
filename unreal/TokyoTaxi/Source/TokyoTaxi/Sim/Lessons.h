@@ -249,6 +249,14 @@ private:
 		return P.L;
 	}
 
+	Lesson Late(double Waits) const             // stands at the line and drives off just about when the lamp turns amber
+	{
+		Plan P("", {{25.75, 28, 0}, {25.75, 34, 12}, {25.75, 62, 25}});
+		P.L.Clock = 12;
+		P.Go().Y(38.7).Stop().Wait(Waits).Go().Y(58).Stop();
+		return P.L;
+	}
+
 	Lesson Snake(const std::string& M) const
 	{
 		const Passage* Q = C.Find("S 路 1");
@@ -522,6 +530,8 @@ private:
 		Add(Forget(3), "变线忘了打灯 3 次", {"change_signal_none", "change_signal_none", "change_signal_none"}, 85);
 		Add(Goal("pole_near"), "终点离标杆 0.2 米", {}, 100);
 		Add(Middle(), "信号路口右转，在中间等对面的车过完", {}, 100);
+		Add(Late(1.8), "起步的瞬间变黄，来不及反应", {}, 100);
+		Add(Late(2.6), "黄灯亮了 0.7 秒以后才起步", {"amber"}, 100, true);
 		Add(Goal("pole"), "终点离标杆 0.4 米", {"pole"}, 95);
 		Add(Snake("back1"), "S 路里倒车重来 1 次", {}, 100);
 		Add(Snake("back2"), "S 路里倒车重来 2 次", {"switch_back"}, 95);

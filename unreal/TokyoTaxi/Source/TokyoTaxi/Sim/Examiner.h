@@ -15,7 +15,7 @@ namespace sim
 {
 struct Limits                                   // "limits" in Content/Exam/judge.json, where each one is explained
 {
-	double Glance = 0, Fresh = 0, Mirror = 0, BeforeTurn = 0, Away = 0, AwayKmh = 0, Still = 0, LineNear = 0, LineEarly = 0, AmberMinus = 0, Dawdle = 0, Creep = 0, Roll1 = 0, Roll2 = 0, Roll3 = 0;
+	double Glance = 0, Fresh = 0, Mirror = 0, BeforeTurn = 0, Away = 0, AwayKmh = 0, Still = 0, LineNear = 0, LineEarly = 0, AmberMinus = 0, React = 0, Dawdle = 0, Creep = 0, Roll1 = 0, Roll2 = 0, Roll3 = 0;
 	double KerbFar = 0, SamePlace = 0, HitHard = 0, HitPress = 0, SwitchFree = 0, SwitchMax = 0, SwitchM = 0, TurnLeft = 0, TurnRight = 0, Blind = 0, Hill = 0, Steep = 0, Side1 = 0, Side2 = 0;
 	double BendKmh = 0, BendS = 0, BendFoot = 0, StartG = 0, Rev = 0, BrakeG = 0, SharpKmh = 0, PumpKmh = 0, TurnSignal = 0, Short = 0, ChangeSignal = 0, OffS = 0, OffM = 0, NearLeft = 0, NearRight = 0, Swing = 0;
 	double Wide = 0, WideTight = 0, Early = 0, Change = 0, Weave = 0, WeaveS = 0, RightSide = 0, Pole = 0, SideM = 0, Askew = 0, BerthM = 0, Under = 0, Over = 0, Help = 0;
@@ -27,7 +27,7 @@ struct Limits                                   // "limits" in Content/Exam/judg
 		const struct { const char* Name; double* To; } All[] =
 		{
 			{"glance_s", &Glance}, {"fresh_s", &Fresh}, {"mirror_s", &Mirror}, {"before_turn_s", &BeforeTurn}, {"away_s", &Away}, {"away_kmh", &AwayKmh}, {"still_s", &Still}, {"line_near_m", &LineNear}, {"line_early_m", &LineEarly},
-			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"once_s", &Once}, {"pair_m", &Pair}, {"told_s", &Told}, {"hit_hard_kmh", &HitHard},
+			{"amber_minus", &AmberMinus}, {"react_s", &React}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"once_s", &Once}, {"pair_m", &Pair}, {"told_s", &Told}, {"hit_hard_kmh", &HitHard},
 			{"hit_press_s", &HitPress}, {"switch_free", &SwitchFree}, {"switch_max", &SwitchMax}, {"switch_m", &SwitchM}, {"turn_left_kmh", &TurnLeft}, {"turn_right_kmh", &TurnRight}, {"blind_kmh", &Blind}, {"hill_kmh", &Hill}, {"steep", &Steep},
 			{"side_1_g", &Side1}, {"side_2_g", &Side2}, {"bend_brake_kmh", &BendKmh}, {"bend_brake_s", &BendS}, {"bend_brake_pedal", &BendFoot}, {"start_g", &StartG}, {"rev_rpm", &Rev}, {"brake_g", &BrakeG}, {"brake_sharp_kmh", &SharpKmh}, {"pump_kmh", &PumpKmh},
 			{"turn_signal_m", &TurnSignal}, {"short_m", &Short}, {"change_signal_s", &ChangeSignal}, {"signal_off_s", &OffS}, {"signal_off_m", &OffM}, {"near_left_m", &NearLeft}, {"near_right_m", &NearRight}, {"swing_m", &Swing}, {"wide_m", &Wide},
@@ -232,7 +232,7 @@ private:
 		// narrow passage
 		const Passage* In = nullptr; int Backs = 0, Paid = 0; double Back = 0, Fore = 0, BackT0 = 0, BackS = 0; bool Counted = false, Recover = false, BackSeen = true;
 		// stop line
-		int Line = -1; double LineStop = -1, LineStopT = 0, EarlyBy = 0, GreenT = -1, AmberBy = 0, AmberKmh = 0, WaitS = 0; int Dawdle = -1; bool Whole = false, CanStop = false, Loose = false, Crept = false; Lamp Shone = Lamp::Red;
+		int Line = -1; double LineStop = -1, LineStopT = 0, EarlyBy = 0, GreenT = -1, AmberBy = 0, AmberT = -9, AmberKmh = 0, WaitS = 0; int Dawdle = -1; bool Whole = false, CanStop = false, Loose = false, Crept = false; Lamp Shone = Lamp::Red;
 		double LastStopT = -1e9;                                              // when it stood before the last line it passed
 		// crossing
 		std::vector<Pass> Passing; std::vector<bool> WasIn;
@@ -604,14 +604,14 @@ private:
 			else if (!Now.Crept && Now.S - Now.WaitS > L.Creep) { Now.Crept = true; Book_("creep", Now.S - Now.WaitS, L.Creep); }
 		}
 	}
-	void Amber(const StopLine& Q) { Now.AmberBy = Q.S - Now.S; Now.AmberKmh = Kmh; const double V = Kmh / 3.6; Now.CanStop = Now.AmberBy > std::max({0.0, Kmh - L.AmberMinus, 0.4 * V + V * V / (2 * 0.9 * L.BrakeG * 9.81)}); }      // nor when only a hard brake would do
+	void Amber(const StopLine& Q) { Now.AmberT = T; Now.AmberBy = Q.S - Now.S; Now.AmberKmh = Kmh; const double V = Kmh / 3.6; Now.CanStop = Now.AmberBy > std::max({0.0, Kmh - L.AmberMinus, L.React * V + V * V / (2 * 0.9 * L.BrakeG * 9.81)}); }      // nor when only a hard brake would do
 	void Passed(const StopLine& Q)
 	{
 		if (Q.Is == StopLine::Kind::Signal)
 		{
 			const Lamp Lit_ = Yard->Clock.Car(Q.Phase);
 			if (Lit_ == Lamp::Red) Book_("red");
-			else if (Lit_ == Lamp::Yellow && Now.CanStop) Book_("amber", Now.AmberBy, Now.AmberKmh);
+			else if (Lit_ == Lamp::Yellow && Now.CanStop && T - Now.AmberT > L.React) Book_("amber", Now.AmberBy, Now.AmberKmh);
 			else if (Now.RushKmh > 15 && Kmh > Now.RushKmh + L.RushKmh) Book_("cross_rush", Kmh - Now.RushKmh);      // slower than that it is only getting going
 			Now.RushKmh = -1;
 			return;
