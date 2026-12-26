@@ -79,6 +79,7 @@ public:
 	TArray<FCard> Cards;                                                      // oldest first
 	TArray<FLine> Said;                                                       // the examiner's words of this step
 	TArray<FLine> Lines;                                                      // and the last ones, oldest first
+	FLine Half;                                                               // the first half of one that goes on
 	sim::Roads Net;
 	sim::Tour Way;
 	sim::Words Speech;

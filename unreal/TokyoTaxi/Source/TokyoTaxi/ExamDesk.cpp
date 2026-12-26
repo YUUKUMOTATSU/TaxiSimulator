@@ -81,7 +81,7 @@ void FExamDesk::Begin(EMode To, const FString& From, bool bLead, const sim::Item
 {
 	Save();
 	Mode = To; bLed = bLead && bRoute; bOver = bLeft = false; Name = From; After = 0; CardId.Reset(); CardAt = -99;
-	File.Reset(); Cards.Reset(); Said.Reset(); Lines.Reset(); Marks.Clear(); Talk = 0;
+	File.Reset(); Cards.Reset(); Said.Reset(); Lines.Reset(); Marks.Clear(); Talk = 0; Half = FLine();
 	if (!bOpen) return;
 	Judge.Exam = IsTest() && !GetDefault<UExamSettings>()->KeepGoing;
 	Judge.Begin();
@@ -97,10 +97,13 @@ void FExamDesk::Speak(const std::string& Key, double Now)
 	if (!P) { UE_LOG(LogGinza, Error, TEXT("exam: no words for %s"), *Say(Key)); return; }
 	FLine L{Say(P->Key), Say(P->Ja), Say(P->Zh)};
 	L.For = Voice ? Voice(L.Key) : 0;
-	if (L.For <= 0) L.For = 0.6 + 0.14 * L.Ja.Len();
+	const bool bHalf = L.Key.StartsWith(TEXT("after_"));                      // "having turned left," : one line with what follows
+	if (L.For <= 0) L.For = (bHalf ? 0.1 : 0.6) + 0.14 * L.Ja.Len();
 	L.At = Now + FMath::Max(Talk, 0.0);
-	Talk = FMath::Max(Talk, 0.0) + L.For + 0.25;
+	Talk = FMath::Max(Talk, 0.0) + L.For + (bHalf ? 0 : 0.25);
 	Said.Add(L);
+	if (bHalf) { Half = L; return; }
+	if (!Half.Ja.IsEmpty()) { L.Ja = Half.Ja + L.Ja; L.Zh = Half.Zh + L.Zh; L.For += L.At - Half.At; L.At = Half.At; Half = FLine(); }
 	Lines.Add(L);
 	if (Lines.Num() > 8) Lines.RemoveAt(0);
 	UE_LOG(LogGinza, Display, TEXT("exam: the examiner: %s  %s"), *L.Ja, *L.Zh);
@@ -113,7 +116,7 @@ bool FExamDesk::Again(sim::Car& Car, sim::Gauges& Gauges, sim::Dash& Dash)
 	if (!B) return false;
 	if (After > 0) { Tape.Lines.resize(FMath::Min(WasLong, Tape.Lines.size())); Tape.Next = WasNext; After = 0; }      // the clock goes on from where it was stopped
 	bOver = bLeft = false; Talk = 0;
-	Said.Reset(); Cards.Reset(); Lines.Reset();
+	Said.Reset(); Cards.Reset(); Lines.Reset(); Half = FLine();
 	UE_LOG(LogGinza, Display, TEXT("exam: taken up again in part %d"), Judge.Leg);
 	return true;
 }

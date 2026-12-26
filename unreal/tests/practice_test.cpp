@@ -85,6 +85,7 @@ int main(int N, char** V)
 			G.Go().Y(95).Blink(1).Y(108).Look(See::LeftMirror).Look(See::BackLeft).X(21.97).Stop().Wait(0.5).Put(Act::Do::Hand, 1).Put(Act::Do::Shift, (int)Gear::P).Wait(0.3).Put(Act::Do::Key, 0).Blink(0).Put(Act::Do::Belt, 0).Wait(0.5).Look(See::BackRight).Wait(0.6).Put(Act::Do::Door, 1).Wait(1).Put(Act::Do::Door, 0).Wait(0.3);
 			List.push_back({"goal", G.L});
 		}
+		std::vector<bool> Clean;
 		for (const auto& [Id, L] : List)
 		{
 			World W(L);
@@ -93,6 +94,29 @@ int main(int N, char** V)
 			do { Board.Is = W.Ex.Out ? Boarding::Phase::Away : Boarding::Phase::Ride; Board.Locked = W.Ex.Done; Board.Door = W.D.Door ? 0.5 : 0; Follow(W, D, Board, Story); } while (W.Step(0.02));
 			for (int I = 0; I < 50; ++I) { Board.Is = W.Ex.Out ? Boarding::Phase::Away : Boarding::Phase::Ride; Board.Locked = W.Ex.Done; Board.Door = W.D.Door ? 0.5 : 0; W.Step(0.02); Follow(W, D, Board, Story); }
 			Keep(D, Story);
+			Clean.push_back(D.Over() && D.Missed() == 0);
+		}
+		// with a person's hands: who does it right is hardly ever told that a step was missed
+		{
+			const int Many = 12;
+			std::map<std::string, int> Missed; int Steps = 0, Gone = 0;
+			for (size_t K = 0; K < List.size() * (size_t)Many; ++K)
+			{
+				const auto& [Id, Plain] = List[K / (size_t)Many];
+				if (!Clean[K / (size_t)Many]) continue;
+				Person Who((unsigned)K * 7919 + 13, 0.7);
+				Lesson L = Plain; Who.Script(L);
+				World W(L); W.Who = &Who;
+				Drill D; Boarding Board; Board.Ready(); std::string Story;
+				D.Begin(All.Find(Id));
+				const auto Next = [&] { Board.Is = W.Ex.Out ? Boarding::Phase::Away : Boarding::Phase::Ride; Board.Locked = W.Ex.Done; Board.Door = W.D.Door ? 0.5 : 0; Follow(W, D, Board, Story); };
+				do Next(); while (W.Step(0.02));
+				for (int I = 0; I < 50; ++I) { W.Step(0.02); Next(); }
+				for (size_t I = 0; I < D.At; ++I) { ++Steps; if (D.Marks[I] != Drill::Mark::Done) { ++Gone; ++Missed[Id + " " + std::to_string(I + 1) + " " + D.What->Steps[I].Say]; } }
+				if (Only == "hands") std::printf("%s %d\n%s", Id.c_str(), (int)(K % (size_t)Many), Story.c_str());
+			}
+			std::string Often; for (const auto& [K, Q] : Missed) if (Q > 2 || Only == "hands") Often += "\n      " + K + ": " + std::to_string(Q) + " of " + std::to_string(Many);
+			CHECK(Often.empty(), "%d steps with a person's hands, %d of them missed%s", Steps, Gone, Often.c_str());
 		}
 		// the others as they come by in a whole test
 		const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};

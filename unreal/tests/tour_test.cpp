@@ -49,12 +49,55 @@ static Outcome Drive(const Trip& Q, unsigned Seed = 0)
 }
 
 // One way: what the plan asks of it, and all the tests along it.
+// The words for a turn end while there is still time to signal 30 m before it, also for somebody who does not know the way.
+static void InTime(int Number)
+{
+	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
+	const Lesson L = Hand.Whole("", {});
+	World W(L);
+	W.Longest = 2600; W.Speech = &Speech; W.Lead.Begin(Way, Net, Map_);
+	const std::vector<Leg_>& All = Way.Legs;
+	size_t Seen = 0, To = 0; std::string Key, Late; double Least = 1e9; int Turns = 0, Pairs = 0; bool Open = false, Next = false;
+	const auto Left = [&]
+	{
+		const Stand_ C = W.Ex.At(); const Leg_& Q = All[W.Lead.At];
+		double Far = !C.In && C.On == Q.M.From.On && C.Way == Q.M.From.Way ? Q.M.S - C.S : Q.Length();
+		for (size_t I = W.Lead.At + 1; I <= To; ++I) Far += (All[I - 1].Is == Leg_::Go::Move ? All[I - 1].M.Bend ? 16 : All[I - 1].M.Wide : 0) + All[I].Length();
+		return Far;
+	};
+	const auto Close = [&]
+	{
+		if (!Open) return;
+		Open = false; ++Turns;
+		if (All[To].M.From.On >= (int)Map_.Streets.size() || W.C.U < 0.1) return;        // out of the S and the crank at walking pace; or still waiting before the turn
+		const double S = W.Lead.At > To ? -9 : (Left() - (All[To].Is == Leg_::Go::Pole ? 20 : 30)) / std::max(W.C.U, 2.5);
+		Least = std::min(Least, S);
+		if (S < 1.5) Late += "\n      part " + std::to_string(To + 1) + " " + All[To].At + ": " + Key + " " + std::to_string(S) + " s";
+	};
+	const auto Turn = [&] { while (To < All.size() && All[To].Is == Leg_::Go::Move && (All[To].M.Bend || All[To].M.Side == 0)) ++To; };
+	while (W.Step(0.02))
+	{
+		if (W.Talk <= 0) Close();
+		for (; Seen < W.Heard.size(); ++Seen)
+		{
+			const std::string& K = W.Heard[Seen];
+			if (W.Lead.Is != Guide::Stage::Drive || K == "begin" || K.rfind("hill_", 0) == 0 || K.rfind("speed", 0) == 0) continue;
+			Close();
+			if (K.rfind("after_", 0) == 0) { Next = true; ++Pairs; continue; }
+			To = W.Lead.At; Turn(); if (Next) { ++To; Turn(); }
+			Next = false; Open = To < All.size(); Key = K;
+		}
+	}
+	CHECK(Late.empty() && Turns > 10, "way %d: %d turns asked for, %d of them together with the one before, at the latest %.1f s before the lamp is due%s", Number, Turns, Pairs, Least, Late.c_str());
+}
+
 static void Route_(int Number, const std::string& Page, size_t Only, std::set<std::string>& Kinds)
 {
 	std::string Error;
 	const bool Laid = Way.Read(Page, Map_, Net, Speech, Error);
 	CHECK(Laid, "%s: %d parts, %.0f m %s", Way.Title.c_str(), (int)Way.Legs.size(), Way.Length(), Error.c_str());
 	if (!Laid) return;
+	if (!Only) InTime(Number);
 	{
 		// what the plan asks of a way
 		int Bends = 0, Signs = 0, Lefts = 0, Rights = 0, WideL = 0, WideR = 0, Signals = 0, Rails = 0, S = 0, Cranks = 0, Hills = 0, Halts = 0, Things = 0, Told = 0, Zebras = 0;

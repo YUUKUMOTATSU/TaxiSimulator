@@ -31,7 +31,7 @@
 		{"at": "直角弯 1入口", "go": "left", "say": "crank_left"},
 		{"at": "直角弯 1出口", "go": "right"},
 		{"at": "信号路口", "go": "straight"},
-		{"at": "S 路 1入口", "go": "left", "say": "s_left", "far": 50},
+		{"at": "S 路 1入口", "go": "left", "say": "s_left", "far": 62},
 		{"at": "S 路 1出口", "go": "right"},
 		{"at": "西北弯道"},
 		{"at": "东北弯道"},

@@ -20,14 +20,14 @@ struct Limits                                   // "limits" in Content/Exam/judg
 	double BendKmh = 0, BendS = 0, BendFoot = 0, StartG = 0, Rev = 0, BrakeG = 0, SharpKmh = 0, PumpKmh = 0, TurnSignal = 0, Short = 0, ChangeSignal = 0, OffS = 0, OffM = 0, NearLeft = 0, NearRight = 0, Swing = 0;
 	double Wide = 0, WideTight = 0, Early = 0, Change = 0, Weave = 0, WeaveS = 0, RightSide = 0, Pole = 0, SideM = 0, Askew = 0, BerthM = 0, Under = 0, Over = 0, Help = 0;
 	double MadeSlow = 0, MadeStop = 0, MadeBehind = 0, FollowMinus = 0, FollowS = 0, StandGap = 0, Beside = 0, PersonM = 0, PersonKmh = 0, BoxS = 0, QueueM = 0;
-	double BeforeTurnM = 0, StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0, Once = 0;
+	double BeforeTurnM = 0, StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0, Once = 0, Pair = 0;
 
 	bool Read(const Json& J, std::string& Error)
 	{
 		const struct { const char* Name; double* To; } All[] =
 		{
 			{"glance_s", &Glance}, {"fresh_s", &Fresh}, {"mirror_s", &Mirror}, {"before_turn_s", &BeforeTurn}, {"away_s", &Away}, {"away_kmh", &AwayKmh}, {"still_s", &Still}, {"line_near_m", &LineNear}, {"line_early_m", &LineEarly},
-			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"once_s", &Once}, {"hit_hard_kmh", &HitHard},
+			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"once_s", &Once}, {"pair_m", &Pair}, {"hit_hard_kmh", &HitHard},
 			{"hit_press_s", &HitPress}, {"switch_free", &SwitchFree}, {"switch_max", &SwitchMax}, {"switch_m", &SwitchM}, {"turn_left_kmh", &TurnLeft}, {"turn_right_kmh", &TurnRight}, {"blind_kmh", &Blind}, {"hill_kmh", &Hill}, {"steep", &Steep},
 			{"side_1_g", &Side1}, {"side_2_g", &Side2}, {"bend_brake_kmh", &BendKmh}, {"bend_brake_s", &BendS}, {"bend_brake_pedal", &BendFoot}, {"start_g", &StartG}, {"rev_rpm", &Rev}, {"brake_g", &BrakeG}, {"brake_sharp_kmh", &SharpKmh}, {"pump_kmh", &PumpKmh},
 			{"turn_signal_m", &TurnSignal}, {"short_m", &Short}, {"change_signal_s", &ChangeSignal}, {"signal_off_s", &OffS}, {"signal_off_m", &OffM}, {"near_left_m", &NearLeft}, {"near_right_m", &NearRight}, {"swing_m", &Swing}, {"wide_m", &Wide},

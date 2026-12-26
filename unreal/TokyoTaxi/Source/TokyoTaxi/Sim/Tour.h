@@ -349,14 +349,23 @@ private:
 			{
 				Before += Crossings(Back[I], H == M.From && I == 0 ? C.S : I ? Back[I - 1].ToS : 0);
 				if (!SaidBack[I]) { const std::string K = Auto(Back[I], Before); if (K == "-") break; SaidBack[I] = true; if (!K.empty()) { Tell(K); return; } }
+				if (I + 1 >= Back.size() || (!Back[I].Bend && I > 0)) break;
+				const double On = 16 + Back[I + 1].S - Back[I].ToS;
+				if (!Back[I].Bend && Back[I].Side)                            // two turns close together
+				{
+					const std::string K = Back[I + 1].Bend || SaidBack[I + 1] || On > Ex.L.Pair || (C.In && Since < 12) ? "-" : Auto(Back[I + 1], Crossings(Back[I + 1], Back[I].ToS));
+					if (K != "-" && !K.empty() && Back[I + 1].From.On < (int)Map->Streets.size()) { SaidBack[I + 1] = true; Tell(Back[I].Side > 0 ? "after_left" : "after_right"); Tell(K); }
+					return;
+				}
 				if (!Back[I].Bend) break;
-				if (I + 1 < Back.size()) Far += 16 + Back[I + 1].S - Back[I].ToS;
+				Far += On;
 			}
 			return;
 		}
 		double Far = (H == M.From && !C.In ? M.S - C.S : M.S - L->Begin);
 		const std::vector<Leg_>& All = Legs();
-		int Before = 0;
+		int Before = 0, Side = 0;                                             // Side: of a turn that comes before this part
+		double Turned = 0;
 		for (size_t I = At; I < All.size(); ++I)
 		{
 			const Leg_& Q = All[I];
@@ -364,14 +373,18 @@ private:
 			if (I > At) Far += (All[I - 1].Is == Leg_::Go::Move ? All[I - 1].M.Bend ? 16 : All[I - 1].M.Wide : 0) + Q.Length();
 			if (I >= Said)
 			{
-				if (Far > Q.Far) break;
+				// two turns close together are asked for in one go: after the first there is no time left to signal
+				if (Side && (Q.Is != Leg_::Go::Move || Q.Speed >= 0 || Far - Turned > Ex.L.Pair || Q.M.From.On >= (int)Map->Streets.size() || (Q.M.Bend && !Q.Say.empty()) || (C.In && Since < 12))) break;
+				if (!Side && Far > Q.Far) break;
 				const std::string K = !Q.Say.empty() ? Q.Say : Q.Is == Leg_::Go::Move ? Auto(Q.M, Before) : "";
 				if (K == "-") break;
 				Said = I + 1;
 				if (Q.Speed >= 0 && (size_t)Q.Speed < Ex.Asked.size()) Ex.Asked[(size_t)Q.Speed] = true;
-				if (!K.empty()) { Tell(K); return; }
+				if (!K.empty()) { if (Side) Tell(Side > 0 ? "after_left" : "after_right"); Tell(K); return; }
 			}
-			if (!Q.M.Bend && !(Q.Is == Leg_::Go::Move && Q.M.Side == 0)) break;      // a turn has to be done before the next one is announced
+			if (Q.M.Bend || (Q.Is == Leg_::Go::Move && Q.M.Side == 0)) continue;
+			if (Side || Q.Is != Leg_::Go::Move) break;                        // never more than two
+			Side = Q.M.Side; Turned = Far; Before = -1;
 		}
 	}
 	// How many crossings where one could turn off lie between here and there.
