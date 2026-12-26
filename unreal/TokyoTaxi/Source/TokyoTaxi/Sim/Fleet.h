@@ -733,10 +733,11 @@ private:
 			for (const Mover& M : Near)
 			{
 				const double A = W.Heading(S);
-				if (Off(M, P.first, P.second) > Wide / 2 + (M.Walks ? 0.75 : 0.25))
+				const bool Shy = M.Id == -1 && !M.Walks && C && std::cos(M.Yaw - A) > 0.7;      // nobody squeezes past a learner
+				if (Off(M, P.first, P.second) > Wide / 2 + (M.Walks ? 0.75 : Shy ? 0.45 : 0.25))
 				{
 					if (M.Walks || M.V > 0.3 || std::abs(Wrap(A - W.Heading(S - Reach))) < 0.1) continue;
-					if (Bare(W, C, S, M) > 0.12) continue;
+					if (Bare(W, C, S, M) > (Shy ? 0.4 : 0.12)) continue;
 				}
 				if (S < B + 0.6 && std::cos(M.Yaw - A) < -0.5 && !M.Walks) continue;      // it is just passing
 				return {S - B, M.Walks ? 0 : std::max(0.0, M.V * std::cos(M.Yaw - A)), M.Id, !M.Walks && M.V > 0.5 && std::cos(M.Yaw - A) < 0.6};      // Over: it only drives across
@@ -996,8 +997,14 @@ private:
 			else
 			{
 				const Point P = Spot(C, C.B); const double H = C.T.Heading(C.B), Way_ = (Me.X - P.first) * std::cos(H) + (Me.Y - P.second) * std::sin(H);      // its middle, ahead of the bumper
-				if (C.Lets && (My.Rest > 2 || Way_ > Long / 2 + 3)) { if (My.Rest <= 2) C.To = std::min(C.To, C.B + 7.5); C.Lets = false; }      // in again behind it
-				else if (Me.V > 0.6 && std::cos(H - Me.Yaw) > 0.7 && Way_ > -Long / 2 + 0.5 && Way_ < Long * 1.5 && C.To - C.B > 9) C.Lets = true;      // beside it: lets it go first
+				const bool Goes = Me.V > 0.4 && std::cos(H - Me.Yaw) > 0.7; const double Rear = C.B - Reach;
+				if (Goes && Way_ > Long / 2 + 3) { if (Rear < C.From) C.Dodges = false; else C.To = std::min(C.To, C.B + 7.5); C.Lets = false; }      // in again behind it
+				else if (C.Lets && My.Rest > 2) C.Lets = false;
+				else if (Goes && Way_ > -1.5 * Long - 2 && C.To - Rear > 2.5)      // beside it: stays out as long as that, and lets it go first
+				{
+					if (C.To - Rear < 8) C.To += 2 * C.V * Dt;
+					if (Way_ > -Long / 2 - 1 || Me.V > C.V + 0.2) C.Lets = true;
+				}
 			}
 			return;
 		}

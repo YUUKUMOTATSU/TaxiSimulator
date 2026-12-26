@@ -116,6 +116,37 @@ int main(int Argc, char** Argv)
 		const Tally_ R = Run(W, Me, Hours * 1800, false);
 		Check(!R.Touches && (!S.Pass || (R.Passed > 2 && R.Longest < Fleet::Patience)), Say("the learner stands %s: %d cars came past, stood %.0f s at most, nearest %.2f m, %d touches, %d put elsewhere  %s", S.What, R.Passed, R.Longest, R.Least, R.Touches, W.F.Moves, R.First.c_str()));
 	}
+	// it stands like a car that broke down, and drives off just when somebody goes round it: they let it go and come in behind it
+	for (auto S : {Stands[2], Stands[3]})
+	{
+		if (Only >= 0 && Case++ != Only) continue;
+		if (S.X < 10) S.Y = 22;                     // it must not stop in the crossing
+		Yard2 W(5, 0, 7);
+		double Least = 1e9, Hard = 0; int Times = 0;
+		for (double Start = 0; Start < Hours * 7200;)
+		{
+			Learner Me; Me.X = S.X; Me.Y = S.Y; Me.Yaw = S.Yaw / 57.29577951308232;
+			W.F.Clear(Me.X, Me.Y);
+			double Off = -1, Gone = 0, Ahead = 1e9; const double Dt = 0.05, When = -4 + 1.5 * (Times % 5);
+			for (double T = 0; T < 600 && (Off < 0 || T < Off + 20); T += Dt, Start += Dt)
+			{
+				if (Off >= 0) { Me.V = Gone > 11 || Ahead < 3 + Me.V ? std::max(0.0, Me.V - 3 * Dt) : std::min(4.0, Me.V + 1.2 * Dt); Gone += Me.V * Dt; Me.X += Me.V * std::cos(Me.Yaw) * Dt; Me.Y += Me.V * std::sin(Me.Yaw) * Dt; }
+				W.F.Step(Me, W.Y.Clock, Dt); W.Y.Clock.Step(Dt);
+				for (const Mover& M : W.F.All())
+				{
+					const double A = (M.X - Me.X) * std::cos(Me.Yaw) + (M.Y - Me.Y) * std::sin(Me.Yaw), D = -(M.X - Me.X) * std::sin(Me.Yaw) + (M.Y - Me.Y) * std::cos(Me.Yaw);
+					if (std::hypot(A, D) > 9) continue;
+					if (Off < 0 && T > 20 && std::abs(D) < 3.5 && std::cos(M.Yaw - Me.Yaw) > 0.9 && M.V > 0.5 && A > When && A < When + 0.6) { Off = T; ++Times; }
+					if (Off >= 0) { const double G = Fleet::Shape(M).Gap(Me.X, Me.Y, Me.Yaw, M.L / 2, M.W / 2); if (Only >= 0 && G < 0.4) std::printf("%d at %.1f s: %.2f m, %.1f m ahead %.1f aside, %.1f m/s, learner %.1f m/s, gone %.1f\n", Times, T - Off, G, A, D, M.V, Me.V, Gone); Least = std::min(Least, G); }
+				}
+				if (Off < 0) continue;
+				const Others O = W.F.Look(W.Y.Clock);
+				Ahead = O.Ahead;
+				for (const Bother& B : O.Bothers) Hard = std::max(Hard, B.Brake);
+			}
+		}
+		Check(Times > 10 && Least > 0.3, Say("the learner drives off %s %d times while a car goes round it: nearest %.2f m, %.1f m/s2 for its sake", S.What, Times, Least, Hard));
+	}
 	std::printf("%.0f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - Begun).count());
 	return Failed != 0;
 }
