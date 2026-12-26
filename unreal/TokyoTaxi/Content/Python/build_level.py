@@ -169,6 +169,10 @@ def finish(mesh, m, mats, fresh=False):
         s = mesh.get_editor_property("nanite_settings")                  # else the crowns get thin with distance
         s.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.PRESERVE_AREA)
         mesh.set_editor_property("nanite_settings", s)
+    if fresh and nanite(m) and NAME == "School":                         # letters on the dials are 0.3 mm thin; by itself Nanite rounds a car to 0.6 mm
+        s = mesh.get_editor_property("nanite_settings")
+        s.set_editor_property("position_precision", 8)
+        mesh.set_editor_property("nanite_settings", s)
     if m["kind"] == "collision":
         mesh.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     EAL.save_loaded_asset(mesh)

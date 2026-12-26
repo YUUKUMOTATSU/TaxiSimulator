@@ -16,7 +16,8 @@ public:
 	// written by the game thread, read by the audio thread
 	std::atomic<float> Speed{0}, Pull{0}, Rain{0}, Wet{0}, Inside{1}, Slip{0};
 	std::atomic<bool> bBlink{false}, bHorn{false};
-	std::atomic<int32> Beeps{0};
+	std::atomic<float> Rpm{-1};                                         // below 0: the hybrid of the taxi
+	std::atomic<int32> Beeps{0}, Knocks{0};                             // counted up; Knocks: clicks of levers
 
 protected:
 	virtual bool Init(int32& SampleRate) override;
@@ -24,5 +25,5 @@ protected:
 
 private:
 	sim::Synth S;
-	int32 Done = 0;
+	int32 Done = 0, Knocked = 0;
 };

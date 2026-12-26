@@ -1,19 +1,44 @@
 // g++ -std=c++20 -O2 -Wall -Wextra -o exam_test exam_test.cpp && ./exam_test
 // The car as the driving school exam needs it: creeping, slopes, selector, kerbs under single wheels.
 #include <cstdio>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Controls.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Dash.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Gauges.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/School.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Yard.h"
 using namespace sim;
 
 static int Bad = 0;
 #define CHECK(C, ...) do { const bool Ok = (C); std::printf("%s ", Ok ? "ok  " : "FAIL"); std::printf(__VA_ARGS__); std::printf("\n"); if (!Ok) ++Bad; } while (0)
 
+// The car of the school with the numbers the game reads.
+static CarSpec School;
+static double Width = 0;
+static bool ReadCar()
+{
+	std::string Path = __FILE__;
+	Path = Path.substr(0, Path.find_last_of("/\\") + 1) + "../TokyoTaxi/Content/Exam/school_car.json";
+	std::ifstream File(Path);
+	const std::string Text((std::istreambuf_iterator<char>(File)), std::istreambuf_iterator<char>());
+	bool Ok = true;
+	const auto Get = [&](const char* Key) { const size_t P = Text.find('"' + std::string(Key) + "\":"); if (P == std::string::npos) { Ok = false; return 0.0; } return std::atof(Text.c_str() + Text.find(':', P) + 1); };
+	CarNumbers N;
+	N.WheelBase = Get("wheelbase"); N.TrackFront = Get("track_front"); N.TrackRear = Get("track_rear"); N.Tyre = Get("tyre_radius"); N.Mass = Get("mass"); N.Nose = Get("front_weight");
+	N.Turning = Get("turning_radius"); N.Turns = Get("steering_turns"); N.Power = Get("power"); N.Traction = Get("traction"); N.Creep = Get("creep");
+	Width = Get("tyre_width");
+	School = SpecOf(N);
+	return Ok;
+}
+static double Reach() { return std::sqrt(School.Tyre * School.Tyre - std::pow(School.Tyre - 0.1, 2)); }      // how far before its middle a tyre meets a kerb of 10 cm
+static Yard Course() { Yard Y; Y.Radius = School.Tyre; Y.Half = Width / 2; return Y; }
+
 struct Run
 {
 	Car C; Gauges G; double T = 0; std::vector<KerbEvent> All;
-	explicit Run(const Yard* Y = nullptr, double X = 0, double Yo = 0, double Yaw = 0) { C.Manual = true; C.G = Gear::D; C.Road = Y; C.X = X; C.Y = Yo; C.Yaw = Yaw; }
+	explicit Run(const Yard* Y = nullptr, double X = 0, double Yo = 0, double Yaw = 0) { C.S = School; C.Manual = true; C.G = Gear::D; C.Road = Y; C.X = X; C.Y = Yo; C.Yaw = Yaw; }
 	void For(double Seconds, const CarInput& In, double Dt = 1 / 60.) { Until(Seconds, In, [] { return false; }, Dt); }
 	bool Until(double Seconds, const CarInput& In, const std::function<bool()>& Done, double Dt = 1 / 60.)
 	{
@@ -42,7 +67,7 @@ static void Creep()
 
 static Yard Hill()
 {
-	Yard Y; Ramp R; R.Id = "hill"; R.X0 = 0; R.X1 = 40; R.Width = 8; R.Profile = {{0, 0}, {13.6, 1.5}, {18, 1.5}, {36, 0}}; Y.Ramps = {R};
+	Yard Y = Course(); Ramp R; R.Id = "hill"; R.X0 = 0; R.X1 = 40; R.Width = 8; R.Profile = {{0, 0}, {13.6, 1.5}, {18, 1.5}, {36, 0}}; Y.Ramps = {R};
 	return Y;
 }
 
@@ -65,7 +90,7 @@ static void Slopes()
 
 static Yard Kerbs()
 {
-	Yard Y;
+	Yard Y = Course();
 	Island A; A.Id = "front"; A.Pts = {{8, -10}, {10, -10}, {10, 10}, {8, 10}};
 	Island B; B.Id = "corner"; B.Pts = {{100, 2}, {120, 2}, {120, 30}, {100, 30}};      // a left turn round its near right-hand corner (120, 2)
 	Island E; E.Id = "side"; E.Pts = {{200, 1.2}, {240, 1.2}, {240, 3}, {200, 3}};
@@ -77,20 +102,20 @@ static Yard Kerbs()
 static void Wheels()
 {
 	const Yard Y = Kerbs();
-	const Tread Far = Y.Under(5, 0, 0), On = Y.Under(9, 0, 0), Edge = Y.Under(8 - 0.2255, 0, 0), Mid = Y.Under(8 - 0.1, 0, 0), Side = Y.Under(210, 1.2 - 0.0926, 0), Rub = Y.Under(210, 1.2 - 0.09, 0);
+	const Tread Far = Y.Under(5, 0, 0), On = Y.Under(9, 0, 0), Edge = Y.Under(8 - Reach(), 0, 0), Mid = Y.Under(8 - 0.1, 0, 0), Side = Y.Under(210, 1.2 - Y.Half - 0.0001, 0), Rub = Y.Under(210, 1.2 - Y.Half + 0.0025, 0);
 	CHECK(Far.Lift == 0 && Far.Gap > 100 && On.Lift == 0.1 && On.Gap < 0 && On.Kerb == 0 && Edge.Lift < 0.002 && Mid.Lift > 0.05 && Mid.Lift < 0.1, "a tyre meets the kerb 23 cm before its middle does, and climbs (%.3f, %.3f m)", Edge.Lift, Mid.Lift);
 	CHECK(Side.Gap > 0 && Rub.Gap < 0 && Rub.Kerb == 2, "beside a kerb it is the tyre's flank that touches");
 
-	{ Run R(&Y, 4); double Bounce = 0, High = 0; R.Until(10, Pedals(0, 0), [&] { if (!R.All.empty()) Bounce = std::max(Bounce, R.G.Wheel[0].Under.Gap); High = std::max(High, R.G.Wheel[0].Under.Lift); return false; }); CHECK(Bounce < 0.03 && High < 0.05 && R.C.U == 0, "a creeping car neither climbs a kerb (%.0f mm) nor bounces far (%.0f mm)", High * 1000, Bounce * 1000); CHECK(R.Wheels() == "tt--" && std::abs(R.C.U) < 0.01 && std::abs(R.C.X + R.C.S.Front + 0.2255 - 8) < 0.01, "creeping square into a kerb stops there (%s, front wheels %.0f mm in)", R.Wheels().c_str(), (R.C.X + R.C.S.Front + 0.2255 - 8) * 1000);
+	{ Run R(&Y, 4); double Bounce = 0, High = 0; R.Until(10, Pedals(0, 0), [&] { if (!R.All.empty()) Bounce = std::max(Bounce, R.G.Wheel[0].Under.Gap); High = std::max(High, R.G.Wheel[0].Under.Lift); return false; }); CHECK(Bounce < 0.03 && High < 0.05 && R.C.U == 0, "a creeping car neither climbs a kerb (%.0f mm) nor bounces far (%.0f mm)", High * 1000, Bounce * 1000); CHECK(R.Wheels() == "tt--" && std::abs(R.C.U) < 0.01 && std::abs(R.C.X + R.C.S.Front + Reach() - 8) < 0.01, "creeping square into a kerb stops there (%s, front wheels %.0f mm in)", R.Wheels().c_str(), (R.C.X + R.C.S.Front + Reach() - 8) * 1000);
 	  R.C.G = Gear::R; R.For(2, Pedals(0, 0)); CHECK(R.Wheels() == "----", "and backs off clear"); }
 	{ Run R(&Y, 6.4); R.For(3, Pedals(0, 0)); const std::string Was = R.Wheels(); R.For(3, Pedals(0.4, 0)); const std::string Weak = R.Wheels(); const bool Up = R.Until(4, Pedals(1, 0), [&] { return R.Wheels() == "UU--"; }); CHECK(Was == "tt--" && Weak == "tt--" && !Up, "standing against it even full throttle does not lift both front wheels"); }
-	{ Island P; P.Pts = {{8, 0}, {10, 0}, {10, 10}, {8, 10}}; P.Close(); Yard One; One.Islands = {P}; Run R(&One, 6.4); R.For(3, Pedals(0, 0)); const std::string Was = R.Wheels(); CHECK(Was == "t---" && R.Until(6, Pedals(1, 0), [&] { return R.G.Wheel[0].Is == Contact::Up; }) && R.Only(0, Contact::Up), "but one wheel climbs with enough throttle (%s)", R.Wheels().c_str()); }
+	{ Island P; P.Pts = {{8, 0}, {10, 0}, {10, 10}, {8, 10}}; P.Close(); Yard One = Course(); One.Islands = {P}; Run R(&One, 6.4); R.For(3, Pedals(0, 0)); const std::string Was = R.Wheels(); CHECK(Was == "t---" && R.Until(6, Pedals(1, 0), [&] { return R.G.Wheel[0].Is == Contact::Up; }) && R.Only(0, Contact::Up), "but one wheel climbs with enough throttle (%s)", R.Wheels().c_str()); }
 	{ Run R(&Y, 2); R.C.U = 2.8; R.Until(6, Pedals(0, 0), [&] { return R.C.X > 7.6; }); CHECK(R.Wheels() == "UU--" && R.C.U > 0.3, "at 10 km/h both front wheels go up (%s)", R.Wheels().c_str()); const double Was = R.G.Wheel[0].Rolled; { Run Q = R; Q.For(0.6, Pedals(0, 1)); Q.C.G = Gear::R; Q.Until(5, Pedals(0.3, 0), [&] { return Q.C.X < 6.499; }); Q.C.G = Gear::D; bool Again = false; for (const KerbEvent& E : Q.All) Again |= E.Is == Contact::Touch && E.Was == Contact::Up; CHECK(Again && Q.G.Wheel[0].Is != Contact::Up, "rolled down again it only leans against the kerb (%s)", Q.Wheels().c_str()); } R.For(0.5, Pedals(0.2, 0)); CHECK(R.G.Wheel[0].Rolled > Was, "distance on the kerb: %.2f m", R.G.Wheel[0].Rolled); }
 
 	// left turn too early: the front wheels go round the corner, the left rear one cuts it
 	{
 		Run R(&Y, 112, -0.6, 0); int First = -1; double Rolled = 0, V = 0;
-		R.Until(20, Pedals(0.06, 0), [&] { return R.C.X > 117.6; });
+		R.Until(20, Pedals(0.06, 0), [&] { return R.C.X > 118.4; });
 		R.Until(20, Pedals(0.10, 0, 1), [&] { for (const KerbEvent& E : R.G.News) if (E.Is == Contact::Up && First < 0) { First = E.Wheel; V = E.Kmh; } Rolled = std::max(Rolled, R.G.Wheel[2].Rolled); return First >= 0 && R.G.Wheel[2].Rolled > 0.2; });
 		CHECK(First == 2 && R.Only(2, Contact::Up) && Rolled > 0.2, "cutting a corner puts the left rear wheel up, and only that one (%s, %.1f km/h, %.2f m)", R.Wheels().c_str(), V, Rolled);
 		R.For(1, Pedals(0, 0.5, 1)); R.C.G = Gear::R; R.Until(9, Pedals(0.1, 0, 1), [&] { return R.G.Wheel[2].Is == Contact::Clear; }); CHECK(R.Wheels() == "----" && R.All.back().Wheel == 2 && R.All.back().Is == Contact::Clear, "back the same way it is clear again (%s, %.1f km/h, %.2f m from the kerb)", R.Wheels().c_str(), R.C.Kmh(), R.G.Wheel[2].Under.Gap);
@@ -120,4 +145,27 @@ static void Hands()
 	double T = 0.6; CHECK(OneFoot(T, 0.1) && T == 0, "brake wins over throttle"); T = 0.6; CHECK(!OneFoot(T, 0) && T == 0.6, "throttle alone is untouched");
 }
 
-int main() { Creep(); Slopes(); Wheels(); Corners(); Hands(); std::printf(Bad ? "%d checks failed\n" : "all checks passed\n", Bad); return Bad != 0; }
+static void Numbers()
+{
+	Run R; R.C.U = 1; double X0 = 1e9, X1 = -1e9, W = 0;
+	R.Until(60, Pedals(0, 0, 1), [&] { double X, Y, A; R.C.WheelAt(1, 0, X, Y, A); if (R.T > 8) { X0 = std::min(X0, X); X1 = std::max(X1, X); } W = std::max(W, R.C.WheelTurn()); return false; });
+	CHECK(std::abs((X1 - X0) / 2 - 4.9) < 0.05, "full lock: the outer front wheel turns on a radius of %.2f m", (X1 - X0) / 2);
+	CHECK(std::abs(W / 3.14159265 - 3.3) < 0.01, "%.2f turns of the steering wheel from lock to lock", W / 3.14159265);
+	Run Q; double T = 0; Q.Until(20, Pedals(1, 0), [&] { T = Q.T; return Q.C.Kmh() >= 40; }); CHECK(T > 3 && T < 6, "0 to 40 km/h in %.1f s", T);
+}
+
+static void Start()
+{
+	using P = Dash::Press;
+	Car C; C.S = School; C.Manual = true; C.G = Gear::P; Dash D; D.Key = Dash::Power::Off; D.Rpm = 0;
+	CHECK(D.Button(C, 0) == P::NeedBrake && D.Live() && !D.Runs() && D.LampEngine() && D.LampBrake(true), "the button without the brake only switches the power on, and the warning lamps");
+	CHECK(D.Button(C, 0) == P::Stopped && !D.Live() && !D.LampBrake(true), "and off again, all lamps dark");
+	C.G = Gear::D; CHECK(D.Button(C, 1) == P::NeedP && !D.Runs(), "no start in D");
+	C.G = Gear::P; CHECK(D.Button(C, 1) == P::Started && D.Runs() && !D.LampEngine(), "with the foot on the brake the engine starts");
+	for (int I = 0; I < 300; ++I) D.Step(C, 0, 1 / 60.); CHECK(std::abs(D.Rpm - D.Idle) < 5, "and settles at %.0f a minute", D.Rpm);
+	C.G = Gear::D; CHECK(D.Button(C, 1) == P::NeedP && D.Runs(), "it stops only in P");
+	D.Belt = false; CHECK(D.LampBelt() && !D.LampDoor(), "the belt lamp is on while the belt is open");
+	Run R; R.C.Engine = false; R.For(5, Pedals(0.5, 0)); CHECK(R.C.X == 0, "without the engine it does not move");
+}
+
+int main() { if (!ReadCar()) { std::printf("FAIL school_car.json was not found or lacks a number\n"); return 1; } Numbers(); Start(); Creep(); Slopes(); Wheels(); Corners(); Hands(); std::printf(Bad ? "%d checks failed\n" : "all checks passed\n", Bad); return Bad != 0; }

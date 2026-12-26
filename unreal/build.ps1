@@ -7,7 +7,7 @@
   .\unreal\build.ps1                 do every step that is not done yet
   .\unreal\build.ps1 -Step level     repeat one step: assets, compile, level, play, tour, package
   .\unreal\build.ps1 -Area mihama    the same for Chiba's Mihama ward (Makuhari) instead of Ginza
-  .\unreal\build.ps1 -Area exam      the driving school: compile and play; -Step tour lets it test itself. Needs the car from Ginza
+  .\unreal\build.ps1 -Area exam      the driving school with its own car; -Step tour lets it test itself. Needs nothing of Ginza
 #>
 param(
     [switch]$Check,
@@ -18,12 +18,11 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path $PSScriptRoot -Parent
-$Exam = $Area -eq 'exam'
-if ($Exam) { $Area = 'ginza' }              # the school has no level of its own: C++ builds it when the game starts; car and materials are Ginza's
+$Exam = $Area -eq 'exam'                    # its car is modelled and imported; the course has no level: C++ builds it when the game starts
 $Project = Join-Path $PSScriptRoot 'TokyoTaxi\TokyoTaxi.uproject'
 $Import = Join-Path $PSScriptRoot 'TokyoTaxi\Import'                      # fonts, textures, and what belongs to Ginza
-$Out = if ($Area -eq 'ginza') { $Import } else { Join-Path $Import $Area }
-$Level = @{ ginza = 'Ginza'; mihama = 'Mihama' }[$Area]
+$Out = if ($Area -eq 'ginza') { $Import } elseif ($Exam) { Join-Path $Import 'school' } else { Join-Path $Import $Area }
+$Level = @{ ginza = 'Ginza'; mihama = 'Mihama'; exam = 'School' }[$Area]
 $Venv = Join-Path $PSScriptRoot '.venv'
 $Py = Join-Path $Venv 'Scripts\python.exe'
 $Logs = Join-Path $PSScriptRoot 'logs'
@@ -140,6 +139,7 @@ function Step-Assets {
     $env:GINZA_FONTS = Join-Path $Import 'fonts'
     Run 'fonts' $Py @((Join-Path $Root 'tools\ginza\fetch.py'), '--fonts', $env:GINZA_FONTS)
     try { Run 'textures' $Py @((Join-Path $Root 'tools\ginza\fetch.py'), '--textures', (Join-Path $Import 'textures')) } catch { Write-Warning "$_ (going on with plain colours where a photo is missing)" }
+    if ($Exam) { Run 'meshes' $Py @((Join-Path $Root 'tools\school\export.py'), '--out', $Out); return }
     Run 'meshes' $Py @((Join-Path $Root 'tools\ginza\export.py'), '--out', $Out, '--area', $Area)
 }
 
@@ -148,12 +148,13 @@ function Step-Compile {
 }
 
 function Step-Level {
-    $env:GINZA_OUT = $Out
+    $env:GINZA_OUT = $env:SCHOOL_OUT = $Out
     $env:GINZA_ONLY = $Only
-    $Script = (Join-Path $PSScriptRoot 'TokyoTaxi\Content\Python\build_level.py') -replace '\\', '/'
+    $Script = (Join-Path $PSScriptRoot "TokyoTaxi\Content\Python\$(if ($Exam) { 'build_school.py' } else { 'build_level.py' })") -replace '\\', '/'
     # the full editor rather than a commandlet: Nanite and material building need the renderer
-    Run 'level' (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') @($Project, "-ExecutePythonScript=$Script", '-unattended', '-nopause', '-nosplash', '-stdout', '-FullStdOutLogOutput')
-    if (-not (Select-String -Quiet -Path (Join-Path $Logs 'level.log') -Pattern '\[ginza\] level saved')) { throw "the level script did not finish; see $(Join-Path $Logs 'level.log')" }
+    $Failed = $null
+    try { Run 'level' (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') @($Project, "-ExecutePythonScript=$Script", '-unattended', '-nopause', '-nosplash', '-stdout', '-FullStdOutLogOutput') } catch { $Failed = $_ }      # 5.8.4 sometimes crashes after its last line; what counts is whether the script got to its end
+    if (-not (Select-String -Quiet -Path (Join-Path $Logs 'level.log') -Pattern '\[ginza\] (level|school car) saved')) { throw "the level script did not finish; see $(Join-Path $Logs 'level.log')$(if ($Failed) { " ($Failed)" })" }
 }
 
 function Step-Play([string[]]$Extra) {
@@ -195,9 +196,9 @@ switch ($Step) {
     'tour' { Step-Tour }
     'package' { Step-Package }
     default {
-        if (-not (Test-Path (Join-Path $Out 'level.json'))) { Step-Assets }
+        if (-not (Test-Path (Join-Path $Out $(if ($Exam) { 'school.json' } else { 'level.json' })))) { Step-Assets }
         Step-Compile
-        if (-not (Test-Path (Join-Path $PSScriptRoot "TokyoTaxi\Content\$Level\$Level.umap"))) { Step-Level }
+        if (-not (Test-Path (Join-Path $PSScriptRoot "TokyoTaxi\Content\$(if ($Exam) { 'School\Meshes\body.uasset' } else { "$Level\$Level.umap" })"))) { Step-Level }
         Step-Play @()
     }
 }

@@ -15,9 +15,7 @@
 
 namespace
 {
-constexpr double HullZ = 1.05, Axle = 1.375, HalfTrack = 0.73, Tyre = 0.305, CgAhead = 0.095;      // metres; CgAhead: centre of gravity before the mesh origin
 constexpr double SteerTilt = 0.42;
-const FVector EyeAt(30, 36, 128.5), BonnetAt(152, 0, 122);
 struct FBind { FKey Key; uint32 Act; };
 struct FButton { bool bDown; uint32 Act; };
 double Smooth(double T) { T = FMath::Clamp(T, 0.0, 1.0); return T * T * (3 - 2 * T); }
@@ -28,7 +26,7 @@ ATaxiPawn::ATaxiPawn()
 	PrimaryActorTick.bCanEverTick = true;
 	SpawnCollisionHandlingMethod = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Hull = CreateDefaultSubobject<UBoxComponent>(TEXT("Hull"));
-	Hull->SetBoxExtent(FVector(215, 84, 70));
+	Hull->SetBoxExtent(Shape.Hull);
 	Hull->SetCollisionProfileName(TEXT("Pawn"));
 	Hull->SetMobility(EComponentMobility::Movable);
 	RootComponent = Hull;
@@ -46,7 +44,7 @@ ATaxiPawn::ATaxiPawn()
 	{
 		Beam[I] = CreateDefaultSubobject<USpotLightComponent>(*FString::Printf(TEXT("Beam%d"), I));
 		Beam[I]->SetupAttachment(Chassis);
-		Beam[I]->SetRelativeLocationAndRotation(Ginza::Pos(2.2, I ? -0.62 : 0.62, 0.70), FRotator(-2.2, I ? 1.5 : -1.5, 0));
+		Beam[I]->SetRelativeLocationAndRotation(Shape.Beam * FVector(1, I ? 1 : -1, 1), FRotator(-2.2, I ? 1.5 : -1.5, 0));
 		Beam[I]->IntensityUnits = ELightUnits::Lumens;
 		Beam[I]->Intensity = 1500;
 		Beam[I]->AttenuationRadius = 6000;
@@ -61,6 +59,8 @@ void ATaxiPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	City = ACityDirector::Get(GetWorld());
+	Hull->SetBoxExtent(Shape.Hull);
+	for (int32 I = 0; I < 2; ++I) Beam[I]->SetRelativeLocation(Shape.Beam * FVector(1, I ? 1 : -1, 1));
 	BuildCar();
 	const FVector P = GetActorLocation();
 	Teleport(P.X / 100, -P.Y / 100, -FMath::DegreesToRadians(GetActorRotation().Yaw));
@@ -117,7 +117,7 @@ void ATaxiPawn::Teleport(double X, double Y, double Yaw)
 {
 	Car.X = X; Car.Y = Y; Car.Yaw = Yaw;
 	Car.U = Car.V = Car.R = Car.Steer = Car.Pitch = Car.Roll = Car.PitchV = Car.RollV = 0;
-	SetActorLocationAndRotation(Ginza::Pos(X, Y, HullZ), Ginza::Yaw(Yaw), false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocationAndRotation(Ginza::Pos(X, Y, Shape.HullZ), Ginza::Yaw(Yaw), false, nullptr, ETeleportType::TeleportPhysics);
 	Body = 0.15;
 	Ground(0, true);
 	bSnap = true;
@@ -145,7 +145,7 @@ void ATaxiPawn::Tick(float DtIn)
 	Sound->Slip = Car.Slipping ? 1.f : 0.f;
 	Sound->Inside = IsInside() ? 1.f : 0.f;
 	Sound->bHorn = (Now & ActHorn) != 0;
-	Sound->bBlink = Blinker != 0;
+	Sound->bBlink = Blinker != 0 || bHazard;
 	if (City) { Sound->Rain = City->RainNow(); Sound->Wet = City->Wetness(); }
 	Bump = FMath::FInterpTo(Bump, 0.f, Dt, 8.f);
 	const FColor Bar = Meter.State == sim::Flag::Hired ? FColor(0, 90, 255) : Meter.State == sim::Flag::Pay ? FColor(255, 160, 0) : Meter.State == sim::Flag::Off ? FColor(30, 30, 30) : FColor(255, 20, 0);
@@ -265,7 +265,7 @@ void ATaxiPawn::Drive(const sim::CarInput& InWanted, float Dt)
 
 	// the box carries the collision: the centre of gravity is its origin
 	FHitResult H;
-	SetActorLocationAndRotation(Ginza::Pos(Car.X, Car.Y, HullZ + Body), Ginza::Yaw(Car.Yaw), true, &H);
+	SetActorLocationAndRotation(Ginza::Pos(Car.X, Car.Y, Shape.HullZ + Body), Ginza::Yaw(Car.Yaw), true, &H);
 	for (int32 Try = 0; Try < 3 && H.bBlockingHit; ++Try)
 	{
 		FVector N = H.Normal;
@@ -275,7 +275,7 @@ void ATaxiPawn::Drive(const sim::CarInput& InWanted, float Dt)
 		if (City) City->TrafficVelocity(H.GetComponent(), Vx, Vy);
 		const double Lost = Car.Hit(N.X, -N.Y, Vx, Vy);
 		if (Lost > 0.4) Bump = FMath::Max(Bump, (float)FMath::Min(1.0, Lost / 5));
-		const FVector Want = Ginza::Pos(Car.X, Car.Y, HullZ + Body), Here = GetActorLocation();
+		const FVector Want = Ginza::Pos(Car.X, Car.Y, Shape.HullZ + Body), Here = GetActorLocation();
 		FVector Rest = H.bStartPenetrating ? N * (H.PenetrationDepth + 0.5) : FVector::VectorPlaneProject(Want - Here, N) + N * 0.1;
 		Rest.Z = 0;
 		const bool bPushedOut = H.bStartPenetrating;
@@ -308,11 +308,11 @@ void ATaxiPawn::Drive(const sim::CarInput& InWanted, float Dt)
 
 void ATaxiPawn::Ground(float Dt, bool bSnapNow)
 {
-	const double C = std::cos(Car.Yaw), S = std::sin(Car.Yaw), Mx = Car.X - CgAhead * C, My = Car.Y - CgAhead * S;
+	const double C = std::cos(Car.Yaw), S = std::sin(Car.Yaw), Mx = Car.X - Shape.CgAhead * C, My = Car.Y - Shape.CgAhead * S;
 	double H[4];
 	for (int32 I = 0; I < 4; ++I)                                        // front left, front right, rear left, rear right
 	{
-		const double Lx = I < 2 ? Axle : -Axle, Ly = I % 2 ? -HalfTrack : HalfTrack;
+		const double Lx = I < 2 ? Shape.Axle : -Shape.Axle, Ly = I % 2 ? -Shape.HalfTrack : Shape.HalfTrack;
 		H[I] = GroundZ(Mx + Lx * C - Ly * S, My + Lx * S + Ly * C, Body);
 		const double Jump = FMath::Abs(H[I] - Wheels[I]);
 		if (!bSnapNow && Jump > 0.05 && Car.Speed() > 1) Bump = FMath::Max(Bump, (float)FMath::Min(0.7, Jump * Car.Speed() * 0.6));
@@ -320,14 +320,14 @@ void ATaxiPawn::Ground(float Dt, bool bSnapNow)
 	}
 	const double Mean = (Wheels[0] + Wheels[1] + Wheels[2] + Wheels[3]) / 4, K = bSnapNow ? 1.0 : FMath::Min(1.0, Dt * 11.0);
 	Body += (Mean - Body) * K;
-	BodyPitch += (std::atan2(Wheels[0] + Wheels[1] - Wheels[2] - Wheels[3], 4 * Axle) - BodyPitch) * K;
-	BodyRoll += (std::atan2(Wheels[0] + Wheels[2] - Wheels[1] - Wheels[3], 4 * HalfTrack) - BodyRoll) * K;
+	BodyPitch += (std::atan2(Wheels[0] + Wheels[1] - Wheels[2] - Wheels[3], 4 * Shape.Axle) - BodyPitch) * K;
+	BodyRoll += (std::atan2(Wheels[0] + Wheels[2] - Wheels[1] - Wheels[3], 4 * Shape.HalfTrack) - BodyRoll) * K;
 }
 
 void ATaxiPawn::Place(float Dt)
 {
 	const FVector P = GetActorLocation();
-	Axles->SetRelativeLocation(FVector(-CgAhead * 100, 0, -P.Z + Body * 100));
+	Axles->SetRelativeLocation(FVector(-Shape.CgAhead * 100, 0, -P.Z + Body * 100));
 	const double Buzz = std::sin(GetWorld()->GetTimeSeconds() * 31) * 0.0009 * FMath::Min(Car.Speed() / 12, 1.0);
 	Chassis->SetRelativeLocation(FVector(0, 0, Buzz * 100));
 	Chassis->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(BodyPitch - Car.Pitch), 0, FMath::RadiansToDegrees(BodyRoll + Car.Roll)));
@@ -336,7 +336,7 @@ void ATaxiPawn::Place(float Dt)
 	{
 		if (!Wheel[I]) continue;
 		const bool bRight = I % 2 == 1;
-		Wheel[I]->SetRelativeLocation(Ginza::Pos(I < 2 ? Axle : -Axle, bRight ? -HalfTrack : HalfTrack, Tyre + Wheels[I] - Body));
+		Wheel[I]->SetRelativeLocation(Ginza::Pos(I < 2 ? Shape.Axle : -Shape.Axle, bRight ? -Shape.HalfTrack : Shape.HalfTrack, Shape.Tyre + Wheels[I] - Body));
 		Wheel[I]->SetRelativeRotation(FRotator(bRight ? Spin : -Spin, (I < 2 ? Turn : 0) + (bRight ? 180 : 0), 0).Quaternion());   // the mesh shows its outside to the left
 	}
 	if (Steering) Steering->SetRelativeRotation(FQuat(FVector(std::cos(SteerTilt), 0, std::sin(SteerTilt)), Car.WheelTurn()));
@@ -358,9 +358,10 @@ void ATaxiPawn::Lamps(float Dt)
 		BlinkTurned = FMath::Max(BlinkTurned, A);
 		if (BlinkTurned > 0.16 && A < 0.03) { Blinker = 0; BlinkTurned = 0; }
 	}
-	bBlinkOn = Blinker && FMath::Fmod(BlinkClock, 0.72) < 0.36;
-	Ginza::Glow(AmberLeft, bBlinkOn && Blinker > 0 ? 7000.f : 0.f);
-	Ginza::Glow(AmberRight, bBlinkOn && Blinker < 0 ? 7000.f : 0.f);
+	else if (bHazard) BlinkClock += Dt;
+	bBlinkOn = (Blinker || bHazard) && FMath::Fmod(BlinkClock, 0.72) < 0.36;
+	Ginza::Glow(AmberLeft, bBlinkOn && (Blinker > 0 || bHazard) ? 7000.f : 0.f);
+	Ginza::Glow(AmberRight, bBlinkOn && (Blinker < 0 || bHazard) ? 7000.f : 0.f);
 	Ginza::Glow(TailLamp, Car.Braking && Car.G != sim::Gear::P ? 6.f : bOn ? 1.f : 0.f);
 	Ginza::Glow(Andon, Meter.State == sim::Flag::Vacant ? 1.f : 0.f);     // lit only while the taxi is free
 	if (bOn == bLampsShown && !bFirstLamps) return;
@@ -413,10 +414,10 @@ void ATaxiPawn::Camera(float Dt)
 		// the head leans against the acceleration and looks into the bend
 		const FVector Lean = View == 0 ? FVector(-Car.Ax * 0.45, Car.Ay * 0.35, 0) : FVector::ZeroVector;
 		HeadShift = bSnap ? Lean : FMath::VInterpTo(HeadShift, Lean, Dt, 5.f);
-		const double Into = View == 0 ? -FMath::RadiansToDegrees(Car.Steer) * 0.45 * FMath::Clamp(1 - Car.Speed() / 25, 0.2, 1.0) : 0;
-		const FRotator Local(LookPitch - (View == 0 ? 3.5 : 2.0), (bBack ? 180 : 0) + LookYaw + Into, 0);
-		Eye->SetWorldLocationAndRotation(Frame.TransformPosition((View == 0 ? EyeAt : BonnetAt) + HeadShift), Frame.GetRotation() * Local.Quaternion());
-		Eye->SetFieldOfView(View == 0 ? 76.f : 72.f);
+		const double Into = View == 0 ? -FMath::RadiansToDegrees(Car.Steer) * Shape.Look * FMath::Clamp(1 - Car.Speed() / 25, 0.2, 1.0) : 0;
+		const FRotator Local(LookPitch + (View == 0 ? Shape.Tilt : -2.0), (bBack ? 180 : 0) + LookYaw + Into, 0);
+		Eye->SetWorldLocationAndRotation(Frame.TransformPosition((View == 0 ? Shape.Eye : Shape.Bonnet) + HeadShift), Frame.GetRotation() * Local.Quaternion());
+		Eye->SetFieldOfView(View == 0 ? (float)Shape.Fov : 72.f);
 	}
 	if (bSnap) if (const APlayerController* PC = GetController<APlayerController>(); PC && PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
 	bSnap = false;

@@ -260,7 +260,7 @@ def solid(name, photo=False, coat=False):
     w = dict(P=(g.position(), ""), Nz=(g.up(), ""), Wet=(g.weather("Wet"), ""), Soak=(g.scalar("Soak", 0), ""))
     s = g.code(SURFACE, Base=(base, ""), Rough=(rough, ""), Dirt=(g.scalar("Dirt", .2), ""), **w)
     c = g.mask(s, "rgb")
-    g.out(c, MP.MP_BASE_COLOR), g.out(g.mask(s, "a"), MP.MP_ROUGHNESS), g.out(g.scalar("Metal", 0), MP.MP_METALLIC)
+    g.out(c, MP.MP_BASE_COLOR), g.out(g.mask(s, "a"), MP.MP_ROUGHNESS), g.out(g.scalar("Metal", 0), MP.MP_METALLIC), g.out(g.scalar("Spec", .5), MP.MP_SPECULAR)
     g.out(g.code(NORMAL, Tex=(tex, "RGB" if photo else ""), Bump=(bump, ""), Rain=(g.weather("Rain"), ""), T=(g.time(), ""), **w), MP.MP_NORMAL)
     g.out(g.code(FILL, Base=(c, ""), Fill=(g.scalar("Fill", 0), ""), P=(g.position(), "")), MP.MP_EMISSIVE_COLOR)
     return g.done()
@@ -303,6 +303,21 @@ def leaf(name):
     c = g.code(LEAF, A=(g.color("Color"), ""), B=(g.color("Color2"), ""), P=(g.position(), ""), Rnd=(g.node(unreal.MaterialExpressionPerInstanceRandom), ""), Wet=(g.weather("Wet"), ""))
     g.out(c, MP.MP_BASE_COLOR), g.out(c, MP.MP_SUBSURFACE_COLOR), g.out(g.scalar("Rough", .45), MP.MP_ROUGHNESS)
     g.out(g.code(WIND, P=(g.position(), ""), T=(g.time(), "")), MP.MP_WORLD_POSITION_OFFSET)
+    return g.done()
+
+
+def mirror(name):
+    """Glass that shows a picture taken from behind it: the game sets View (a render target) and Gain (back to cd/m2)."""
+    path = f"{ROOT}/RT_{name}"
+    t = EAL.load_asset(path) if EAL.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(f"RT_{name}", ROOT, unreal.TextureRenderTarget2D, unreal.TextureRenderTargetFactoryNew())
+    t.set_editor_property("render_target_format", unreal.TextureRenderTargetFormat.RTF_RGBA16F)
+    t.set_editor_property("srgb", False)
+    EAL.save_loaded_asset(t)
+    g = Graph(name, shading_model=unreal.MaterialShadingModel.MSM_UNLIT)
+    s = g.node(unreal.MaterialExpressionTextureSampleParameter2D, parameter_name="View", texture=t, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    k = g.node(unreal.MaterialExpressionMultiply)
+    g.link(s, k, "A", "RGB"), g.link(g.scalar("Gain", 1), k, "B")
+    g.out(k, MP.MP_EMISSIVE_COLOR)
     return g.done()
 
 
@@ -354,7 +369,7 @@ def build(folder):
     if os.path.exists(os.path.join(tex, "means.json")):
         means = json.load(open(os.path.join(tex, "means.json")))
     weather_collection()
-    M = dict(solid=solid("M_Solid"), photo=solid("M_Photo", photo=True), coat=solid("M_Coat", coat=True), light=light("M_Light"), glass=glass("M_Glass"), leaf=leaf("M_Leaf"), rain=rain("M_Rain"))
+    M = dict(solid=solid("M_Solid"), photo=solid("M_Photo", photo=True), coat=solid("M_Coat", coat=True), light=light("M_Light"), glass=glass("M_Glass"), leaf=leaf("M_Leaf"), rain=rain("M_Rain"), mirror=mirror("M_Mirror"))
     out = {}
     tools = unreal.AssetToolsHelpers.get_asset_tools()
     for name, p in table.items():
@@ -381,7 +396,7 @@ def build(folder):
         if kind in ("solid", "photo", "coat"):
             col("Color", p["color"]), num("Rough", p["rough"]), num("Metal", p["metal"]), num("Dirt", p["dirt"]), num("Bump", min(p["bump"] * 1.6, 1.5) if kind == "photo" else 0)
             num("Soak", 1 if name.startswith(SOAK) else 0)
-            num("Fill", 95 if name.startswith(INSIDE) else 0)
+            num("Fill", 95 if name.startswith(INSIDE) else 0), num("Spec", p.get("spec", .5))
             if kind == "photo":
                 num("Tile", p["scale"]), num("Tint", p["tint"]), num("Mean", means[p["tex"]])
                 for k, f in files.items():

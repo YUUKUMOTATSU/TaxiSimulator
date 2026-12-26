@@ -52,3 +52,4 @@ jobs:
           python tools/ginza/fetch.py --fonts "$GINZA_FONTS"
           python tools/ginza/export.py --out ginza_out
           python tools/ginza/export.py --out mihama_out --area mihama
+          python tools/school/export.py --out school_out

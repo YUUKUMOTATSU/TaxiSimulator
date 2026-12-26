@@ -49,6 +49,7 @@ struct Car
 	bool Braking = false, Slipping = false;
 	Gear G = Gear::P;
 	double Hold = 0;
+	bool Engine = true;                                     // off: neither creeps nor pulls
 	bool Manual = false;                                    // the driver moves the selector, and the engine creeps against a light brake
 	const Ground* Road = nullptr;                           // slopes and kerbs that push the car; null: flat
 
@@ -123,7 +124,7 @@ struct Car
 		// longitudinal force
 		const double Dir = G == Gear::R ? -1 : 1;
 		double F = 0;
-		if (G == Gear::R || G == Gear::D)
+		if (Engine && (G == Gear::R || G == Gear::D))
 		{
 			const double Lam = G == Gear::R ? 0.45 : 1.0;
 			F = Dir * Thr * Lam * std::min(S.Traction, S.Power / std::max(Sp, 1.0));

@@ -73,7 +73,7 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area mihama
 
 ## 驾校考试模式
 
-用同一辆车练第一阶段的技能考试（修了検定）。目前是第 0 步：一块验证场地，能试蠕行、坡道后溜和车轮压路缘，屏幕上实时显示速度、挡位、踏板、坡度、后溜距离和每个车轮的状态。要先搭好银座，因为车和材质用的是同一套。
+开驾校的教习车练第一阶段的技能考试（修了検定）。车是单独做的，尺寸按丰田 2018 至 2025 年的教习车（卡罗拉 Axio 车身，自动挡）：方向盘、转向灯拨杆、挡杆、手刹、踏板、仪表指针、警告灯、启动键、安全带、教练席的面板和副刹车都会动，三面后视镜实时照出车后。目前的场地是验证用的，能试蠕行、坡道后溜和车轮压路缘。不需要先搭银座。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
@@ -87,12 +87,17 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
 | 油门 / 刹车 / 轻刹车 | RT / LT / 轻按 LT | W / S / X |
 | 换挡 P R N D | 十字键上下 | 1 2 3 4 |
 | 手刹 | A | 空格 |
-| 转向灯 | LB / RB | Q / E |
+| 转向灯 / 双闪 | LB、RB / X | Q、E / G |
+| 启动键（踩住刹车再按） | Y | I |
+| 安全带 | 十字键右 | B |
+| 车灯 / 喇叭 | | F / H |
 | 转头 | 右摇杆 | 鼠标 |
 | 视角（驾驶座、车后、引擎盖、俯视） | 返回键 | C |
 | 换场地 / 重来 | 菜单键 | T / 退格 |
 
-场地尺寸在 `TokyoTaxi/Content/Exam/*.json`，手感数值在 `TokyoTaxi/Config/DefaultExam.ini`，改完重新启动就生效。
+从 P 挂出要先踩住刹车；熄火要停稳挂到 P。转过弯转向灯会自己弹回，变道后要自己关。
+
+车的尺寸和性能在 `TokyoTaxi/Content/Exam/school_car.json`，场地尺寸在同一个目录的 `yard_*.json`，座椅高低、后视镜清晰度、手感数值在 `TokyoTaxi/Config/DefaultExam.ini`，改完重新启动就生效（只有车的尺寸要重做模型：`-Step assets`，再 `-Step level`）。
 
 ## 目录
 

@@ -1,0 +1,17 @@
+{
+	"note": "The school car: tools/school/car.py models it from these numbers, the game drives it with them. Metres, kilograms, newtons, watts. After a change to size run build.ps1 -Area exam -Step assets, then -Step level; drive needs nothing.",
+	"model": "Toyota driving instruction car, 2018 to 2025 (body of the Corolla Axio, 1.5 litres, CVT)",
+	"size": {
+		"length": 4.40, "width": 1.695, "height": 1.46, "wheelbase": 2.60, "front_overhang": 0.84,
+		"track_front": 1.48, "track_rear": 1.47, "tyre_width": 0.175, "tyre_radius": 0.302
+	},
+	"drive": {
+		"mass": 1210, "front_weight": 0.60, "turning_radius": 4.9, "steering_turns": 3.3,
+		"power": 80000, "traction": 4000, "creep": 820, "idle_rpm": 750
+	},
+	"sources": {
+		"size, turning radius": "published figures of the Corolla Axio 1.5 (NRE161, 2WD): 4400 x 1695 x 1460 mm, wheelbase 2600, track 1480/1470, 175/65R15, 4.9 m, 1090 kg",
+		"mass": "1090 kg and two people of 60 kg",
+		"front_overhang, front_weight, steering_turns, traction, creep": "estimates, to be tuned against the real car"
+	}
+}

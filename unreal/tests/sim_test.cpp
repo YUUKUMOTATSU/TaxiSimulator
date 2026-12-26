@@ -128,6 +128,8 @@ static void Pads()
 
 static void Sound()
 {
+	{ const auto Level = [](double Rpm, int Knocks) { Synth Q; Q.Rpm = Rpm; Q.Knocks = Knocks; double E = 0; for (int I = 0; I < 48000; ++I) { const double V = Q.Next(); if (I > 24000 || Knocks) E += V * V; } return std::sqrt(E / 48000); };
+	  const double Off = Level(0, 0), Idle = Level(750, 0), Fast = Level(3000, 0), Click = Level(0, 5); CHECK(Off < Idle * 0.5 && Idle > 0.001 && Fast > 0.001 && Click > Off, "petrol engine: off %.4f, idle %.4f, fast %.4f, levers click %.4f", Off, Idle, Fast, Click); }
 	Synth S; double Pk = 0, E0 = 0, E1 = 0;
 	for (int I = 0; I < 48000; ++I) { const double V = S.Next(); Pk = std::max(Pk, std::abs(V)); if (I > 24000) E0 += V * V; }
 	S.Speed = 14; S.Pull = 0.8; S.Rain = 1; S.Wet = 1; S.Blink = true; S.Beep = 0.1; for (int I = 0; I < 96000; ++I) { const double V = S.Next(); Pk = std::max(Pk, std::abs(V)); if (I > 72000) E1 += V * V; }

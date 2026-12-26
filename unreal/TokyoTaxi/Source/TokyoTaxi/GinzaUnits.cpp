@@ -19,7 +19,9 @@ FString Area(const UObject* Context)
 
 UStaticMesh* LoadMesh(const UObject* Context, const FString& Name)
 {
-	const FString Path = FString::Printf(TEXT("/Game/%s/Meshes/%s.%s"), *Area(Context), *Name, *Name);
+	FString Folder, Short;
+	if (!Name.Split(TEXT("/"), &Folder, &Short)) { Folder = Area(Context); Short = Name; }
+	const FString Path = FString::Printf(TEXT("/Game/%s/Meshes/%s.%s"), *Folder, *Short, *Short);
 	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Mesh) UE_LOG(LogGinza, Warning, TEXT("missing mesh %s - run unreal/build.ps1"), *Path);
 	return Mesh;

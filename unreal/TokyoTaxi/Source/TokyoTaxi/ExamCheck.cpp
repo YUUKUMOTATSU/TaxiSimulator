@@ -8,6 +8,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/Paths.h"
+#include "SchoolCar.h"
 #include "UnrealClient.h"
 
 namespace
@@ -47,6 +48,24 @@ FString Controls(const AExamPawn& Me)
 	static const TCHAR* Gears[] = {TEXT("P"), TEXT("R"), TEXT("N"), TEXT("D")};
 	return FString::Printf(TEXT("%s, handbrake %s, brake %.1f %%, wheel %.0f deg, blinker %d, %.1f km/h"), Gears[(int32)Me.GetCar().G], Me.IsHandBrakeOn() ? TEXT("on") : TEXT("off"), Me.GetBrake() * 100, FMath::RadiansToDegrees(Me.GetCar().WheelTurn()), Me.GetBlinker(), Me.GetCar().Kmh());
 }
+FString Cabin(const AExamPawn& Me)
+{
+	const USchoolCar& C = *Me.GetSchoolCar();
+	FString Lit;
+	for (const TCHAR* L : {TEXT("tell_left"), TEXT("tell_right"), TEXT("tell_brake"), TEXT("tell_brake2"), TEXT("tell_belt"), TEXT("tell_engine"), TEXT("tell_oil"), TEXT("tell_battery"), TEXT("tell_lamps"), TEXT("tell_hazard"), TEXT("tell_start"), TEXT("stop_lamp")}) if (C.IsLit(L)) Lit += FString(TEXT(" ")) + L;
+	return FString::Printf(TEXT("handbrake lever %.2f, selector %.1f deg, stalk %.1f, wheel %.0f deg, %.0f rpm, instructor reads %d km/h, lit:%s"), C.HandAngle(), C.SelectorAngle(), C.StalkAngle(), FMath::RadiansToDegrees(Me.GetCar().WheelTurn()), Me.GetDash().Rpm, C.ShownSpeed(), Lit.IsEmpty() ? TEXT(" nothing") : *Lit);
+}
+/** Lit exactly these? The blinking ones are left out. */
+bool Lamps(const AExamPawn& Me, std::initializer_list<const TCHAR*> Want)
+{
+	for (const TCHAR* L : {TEXT("tell_brake"), TEXT("tell_brake2"), TEXT("tell_belt"), TEXT("tell_engine"), TEXT("tell_oil"), TEXT("tell_battery"), TEXT("tell_lamps"), TEXT("tell_start"), TEXT("stop_lamp")})
+	{
+		bool bIn = false;
+		for (const TCHAR* W : Want) bIn |= FCString::Strcmp(W, L) == 0;
+		if (Me.GetSchoolCar()->IsLit(L) != bIn) return false;
+	}
+	return true;
+}
 void Go(AExamPawn& Me, sim::Gear G = sim::Gear::D) { Me.SelectGear(G); Me.SetHandBrake(false); }
 }
 
@@ -70,6 +89,45 @@ void AExamCheck::Add()
 	using sim::Contact;
 	const auto Speed = [](const AExamPawn& Me, double From, double To, FString& Found) { const double V = Me.GetCar().Kmh(); Found = FString::Printf(TEXT("%.2f km/h"), V); return V > From && V < To; };
 
+	// the cabin: every lever, pedal and lamp follows what the driver does
+	Scenes.Add({TEXT("cabin_parked"), 0, 0, -25, 0, 0, [](double, AExamPawn&, sim::CarInput& In) { In.Brake = 0.5; }, [](double T, const AExamPawn&) { return T > 2; },
+		[](const AExamPawn& Me, FString& F) { F = Cabin(Me); const USchoolCar& C = *Me.GetSchoolCar(); return C.HandAngle() == 1 && FMath::IsNearlyEqual(C.SelectorAngle(), 21, 0.1) && Lamps(Me, {TEXT("tell_brake"), TEXT("tell_brake2"), TEXT("stop_lamp")}); }});
+	Scenes.Add({TEXT("cabin_left_turn"), 0, 0, -25, 0, 0, [](double T, AExamPawn& Me, sim::CarInput& In) { Go(Me); Me.SetBlinker(1); In.Steer = FMath::Min(T * 0.4, 0.3); }, [](double T, const AExamPawn& Me) { return T > 2.5 && Me.GetSchoolCar()->IsLit(TEXT("tell_left")); },
+		[](const AExamPawn& Me, FString& F) { F = Cabin(Me); const USchoolCar& C = *Me.GetSchoolCar(); return C.HandAngle() == 0 && FMath::IsNearlyEqual(C.SelectorAngle(), -6, 0.1) && C.StalkAngle() == 1 && C.IsLit(TEXT("tell_left2")) && !C.IsLit(TEXT("tell_right")) && Me.GetCar().WheelTurn() > 1.5 && FMath::Abs(C.ShownSpeed() - Me.GetCar().Kmh()) < 1 && Lamps(Me, {}); }});
+	Scenes.Add({TEXT("cabin_levers"), 0, 0, -25, 0, 0, [](double T, AExamPawn& Me, sim::CarInput& In) { Me.SelectGear(sim::Gear::R); Me.SetBlinker(-1); In.Brake = 0.3; Me.Look(-32, -42); }, [](double T, const AExamPawn& Me) { return T > 2 && Me.GetSchoolCar()->IsLit(TEXT("tell_right")); },
+		[](const AExamPawn& Me, FString& F) { F = Cabin(Me); const USchoolCar& C = *Me.GetSchoolCar(); return C.HandAngle() == 1 && FMath::IsNearlyEqual(C.SelectorAngle(), 11.5, 0.1) && C.StalkAngle() == -1 && C.IsLit(TEXT("tell_right2")) && !C.IsLit(TEXT("tell_left")); }});
+	Scenes.Add({TEXT("cabin_levers_down"), 0, Stay, 0, 0, 0, [](double T, AExamPawn& Me, sim::CarInput& In) { Me.SelectGear(sim::Gear::D); Me.SetHandBrake(false); Me.SetBlinker(0); In.Brake = 0.3; Me.Look(-32, -42); }, [](double T, const AExamPawn&) { return T > 1.5; },
+		[](const AExamPawn& Me, FString& F) { F = Cabin(Me); const USchoolCar& C = *Me.GetSchoolCar(); return C.HandAngle() == 0 && FMath::IsNearlyEqual(C.SelectorAngle(), -6, 0.1) && C.StalkAngle() == 0 && Lamps(Me, {TEXT("tell_brake2"), TEXT("stop_lamp")}); }});
+	Scenes.Add({TEXT("cabin_pedals"), 0, 0, -25, 0, 0, [](double T, AExamPawn& Me, sim::CarInput& In) { In.Brake = 0.8; Me.Look(4, -30); }, [](double T, const AExamPawn&) { return T > 1.5; },
+		[](const AExamPawn& Me, FString& F) { F = Cabin(Me); return true; }});
+	const auto Turned = [this](const TCHAR* Name, double Yaw, double Pitch) { Scenes.Add({Name, 0, 0, -25, 0, 0, [Yaw, Pitch](double, AExamPawn& Me, sim::CarInput& In) { In.Brake = 0.3; Me.Look(Yaw, Pitch); }, [](double T, const AExamPawn&) { return T > 1.2; }, [](const AExamPawn&, FString& F) { F = TEXT("for the eye"); return true; }}); };
+	Turned(TEXT("look_left"), -62, -3); Turned(TEXT("look_right"), 52, -6); Turned(TEXT("look_back_left"), -138, -4); Turned(TEXT("look_back_right"), 128, -4);
+	// a red and white post stands behind the car: it has to be in each mirror where the laws of reflection put it
+	for (int32 I = 0; I < 3; ++I)
+	{
+		static const TCHAR* Names[3] = {TEXT("mirror_room"), TEXT("mirror_left"), TEXT("mirror_right")};
+		static const double Beside[3] = {0.0, 2.6, -2.6}, Yaws[3] = {-22, -52, 46};
+		const double Side = Beside[I], Head = Yaws[I];
+		Scenes.Add({Names[I], 0, 25 + 8, -22.6 - Side, 0, 0, [Head](double, AExamPawn& Me, sim::CarInput& In) { In.Brake = 0.3; Me.Look(Head, 0); }, [](double T, const AExamPawn&) { return T > 1.5; },
+			[I](const AExamPawn& Me, FString& F)
+			{
+				const USchoolCar& C = *Me.GetSchoolCar();
+				FVector2D Low, High;
+				const bool bSeen = Me.InMirror(I, Ginza::Pos(25, -22.6, 0.85), Low) & Me.InMirror(I, Ginza::Pos(25, -22.6, 1.15), High);
+				if (!bSeen) { F = FString::Printf(TEXT("the post is not in it: %.2f %.2f"), Low.X, Low.Y); return false; }
+				const FVector2D Mid = (Low + High) / 2, Half(0.004, 0.004);
+				const FLinearColor On = C.MirrorColor(I, Mid - Half, Mid + Half), Near = C.MirrorColor(I, Mid - Half + FVector2D(0.06, 0), Mid + Half + FVector2D(0.06, 0));
+				F = FString::Printf(TEXT("post at %.3f %.3f of the picture: red share %.2f there, %.2f beside it; %d pictures taken"), Mid.X, Mid.Y, On.R / FMath::Max(On.R + On.G + On.B, 1e-6f), Near.R / FMath::Max(Near.R + Near.G + Near.B, 1e-6f), C.MirrorPictures());
+				return On.R > 0.45f * (On.R + On.G + On.B) && Near.R < 0.42f * (Near.R + Near.G + Near.B) && On.R > 0;
+			}});
+	}
+	// the start button, the belt and the lamps, pressed on the keyboard
+	Scenes.Add({TEXT("start_button_power"), 0, 0, -25, 0, 0,
+		[](double T, AExamPawn& Me, sim::CarInput&) { Hold(Me, EKeys::I, (T > 0.6 && T < 1.2) || (T > 2 && T < 2.6)); Hold(Me, EKeys::B, T > 0.6 && T < 1.2); Hold(Me, EKeys::F, T > 0.6 && T < 1.2); }, [](double T, const AExamPawn&) { return T > 5; },
+		[](const AExamPawn& Me, FString& F) { F = Cabin(Me); return Me.GetDash().Live() && !Me.GetDash().Runs() && Me.GetDash().Rpm < 5 && Lamps(Me, {TEXT("tell_brake"), TEXT("tell_belt"), TEXT("tell_engine"), TEXT("tell_oil"), TEXT("tell_battery"), TEXT("tell_lamps"), TEXT("tell_start")}); }, true});
+	Scenes.Add({TEXT("start_button_engine"), 0, Stay, 0, 0, 0,
+		[](double T, AExamPawn& Me, sim::CarInput&) { const bool bPush = T > 0.8 && T < 1.4; Hold(Me, EKeys::S, T < 2.6); Hold(Me, EKeys::I, bPush); Hold(Me, EKeys::B, bPush); Hold(Me, EKeys::F, bPush); Hold(Me, EKeys::G, bPush); }, [](double T, const AExamPawn& Me) { return T > 5 && Me.GetSchoolCar()->IsLit(TEXT("tell_hazard")); },
+		[](const AExamPawn& Me, FString& F) { F = Cabin(Me); const USchoolCar& C = *Me.GetSchoolCar(); return Me.GetDash().Runs() && FMath::Abs(Me.GetDash().Rpm - Me.GetDash().Idle) < 40 && C.IsLit(TEXT("tell_left")) && C.IsLit(TEXT("tell_right")) && Lamps(Me, {TEXT("tell_brake")}); }, true});
 	Scenes.Add({TEXT("creep"), 0, 0, -25, 0, 0, [](double, AExamPawn& Me, sim::CarInput&) { Go(Me); }, [](double T, const AExamPawn&) { return T > 4.5; },
 		[Speed](const AExamPawn& Me, FString& F) { return Speed(Me, 4, 7, F); }});
 	Scenes.Add({TEXT("creep_light_brake"), 0, 0, -25, 0, 1, [](double T, AExamPawn& Me, sim::CarInput& In) { Go(Me); In.Brake = T > 2.5 ? 0.03 : 0; }, [](double T, const AExamPawn&) { return T > 6.5; },
@@ -86,7 +144,7 @@ void AExamCheck::Add()
 		[](const AExamPawn& Me, FString& F) { F = Wheels(Me); return Only(Me, {0, 1}, Contact::Touch) && FMath::Abs(Me.GetCar().Kmh()) < 0.1; }});
 	Scenes.Add({TEXT("front_right_touches"), 1, 3, -0.74, -3, 3, [](double, AExamPawn& Me, sim::CarInput&) { Go(Me); }, [](double T, const AExamPawn& Me) { return T > 12 || Me.GetGauges().Wheel[1].Is != Contact::Clear; },
 		[](const AExamPawn& Me, FString& F) { F = Wheels(Me); return Only(Me, {1}, Contact::Touch); }});
-	const auto Cut = [](double, AExamPawn& Me, sim::CarInput& In) { Go(Me); In.Steer = Me.GetCar().X > 10.9 ? 1 : 0; if (Me.GetGauges().Wheel[2].Rolled > 0.25) In.Brake = 0.5; };
+	const auto Cut = [](double, AExamPawn& Me, sim::CarInput& In) { Go(Me); In.Steer = Me.GetCar().X > 11.6 ? 1 : 0; if (Me.GetGauges().Wheel[2].Rolled > 0.25) In.Brake = 0.5; };
 	const auto Up = [](double T, const AExamPawn& Me) { return T > 25 || (Me.GetGauges().Wheel[2].Is == Contact::Up && Me.GetCar().U == 0); };
 	const auto Rear = [](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("%s, %.2f m on it"), *Wheels(Me), Me.GetGauges().Wheel[2].Rolled); return Only(Me, {2}, Contact::Up); };
 	// from the keys to the car: D, handbrake off, wheel to the left and held there, left blinker, light brake
@@ -134,6 +192,7 @@ void AExamCheck::Tick(float Dt)
 		Me->SetTopView(S.View == 3);
 		if (S.View < 3) Me->SetView(S.View);
 		Me->NameSpot(S.Spot);
+		Me->bShowHelp = false;
 		if (S.X != Stay) Me->Park(S.X, S.Y, FMath::DegreesToRadians(S.Yaw));
 		if (S.bByHand) Me->Script = nullptr;
 		else Me->Script = [this, Me, I](sim::CarInput& In) { Scenes[I].Drive(Clock, *Me, In); };

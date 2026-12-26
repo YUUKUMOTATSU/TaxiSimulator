@@ -9,10 +9,12 @@ struct Synth
 	double Rate = 48000;
 	// targets, written by the game thread
 	double Speed = 0, Pull = 0, Rain = 0, Wet = 0, Inside = 1, Slip = 0;
+	double Rpm = -1;                             // of a petrol engine; below 0: the hybrid taxi, which works it out itself
 	bool Blink = false, Horn = false;
 	double Beep = 0;                             // seconds of meter tone left
+	int Knocks = 0;                              // clicks of levers and switches still to come
 
-	double Ph[8] = {}, Sm[6] = {}, Lp[8] = {}, Tick = 0, Click = 0;
+	double Ph[8] = {}, Sm[7] = {}, Lp[8] = {}, Tick = 0, Click = 0, Knock = 0, Wait = 0;
 	unsigned Seed = 22222;
 
 	double Noise() { Seed = Seed * 1664525u + 1013904223u; return (Seed >> 8) / 8388608.0 - 1.0; }
@@ -24,10 +26,11 @@ struct Synth
 	{
 		const double V = Smooth(0, Speed), P = Smooth(1, Pull), R = Smooth(2, Rain, 1), W = Smooth(3, Wet, 1), In = Smooth(4, Inside), Sl = Smooth(5, Slip);
 		// LPG engine cuts in under load or above town speed, electric whine otherwise
-		const double Load = P > 0 ? P : 0, On = 1 / (1 + std::exp(-(Load * 3 + V / 9 - 2.0) * 3));
-		const double Rev = 21 + V * 1.35 + Load * 22;
+		const bool Own = Rpm >= 0;
+		const double Turns = Smooth(6, Own ? Rpm : 0, 3), Load = P > 0 ? P : 0, On = Own ? (Turns < 500 ? Turns / 500 : 1) * 0.8 : 1 / (1 + std::exp(-(Load * 3 + V / 9 - 2.0) * 3));
+		const double Rev = Own ? Turns / 30 : 21 + V * 1.35 + Load * 22;            // four cylinders fire twice a turn
 		double O = On * (0.30 * Osc(0, Rev) + 0.22 * Osc(1, Rev * 2) + 0.10 * Osc(2, Rev * 3) + 0.05 * Osc(3, Rev * 4.02)) * (0.35 + 0.65 * Load);
-		O += 0.035 * (Load + 0.15) * Osc(4, 180 + V * 52) * std::exp(-V / 14);
+		if (!Own) O += 0.035 * (Load + 0.15) * Osc(4, 180 + V * 52) * std::exp(-V / 14);
 		const double N = Noise();
 		const double Road = Low(0, N, 90 + V * 26);
 		O += Road * V * (0.030 + 0.012 * W) + (N - Low(1, N, 2600)) * V * W * 0.0045 + (Low(2, N, 700) - Low(3, N, 120)) * V * V * 0.00035;
@@ -36,6 +39,9 @@ struct Synth
 		if (Blink) { Tick += 1 / Rate; if (Tick > 0.36) { Tick -= 0.36; Click = 1; } } else Tick = 0.36;
 		Click *= std::exp(-1 / (Rate * 0.0025));
 		O += Click * 0.35 * N * In;
+		if (Knocks > 0 && (Wait -= 1 / Rate) <= 0) { --Knocks; Wait = 0.045; Knock = 1; }
+		Knock *= std::exp(-1 / (Rate * 0.004));
+		O += Knock * 0.5 * N * In;
 		if (Horn) O += 0.32 * (Osc(6, 415) + Osc(7, 523) > 0 ? 1 : -1) * 0.5;
 		else if (Beep > 0) { Beep -= 1 / Rate; O += 0.10 * Osc(6, 2000); }
 		O = Low(5, O, In > 0.5 ? 1900 : 9000);

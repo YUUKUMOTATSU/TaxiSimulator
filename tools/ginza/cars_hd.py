@@ -279,6 +279,57 @@ def lamps(m, g, S, n, t, flags, kind, paint):
                     m.box(Frame((p[j, 0].mean() + .02, ym, z), (0, 1, 0), (1, 0, 0)), -.045, .045, -.004, .004, -.007, .007, "tail_lamp", .003)
 
 
+def panels(m, g, S, n, k, b, paint, glass):
+    """Turn the cut triangles `k` of a skin into panes, grooves, trim, lamps and painted sheet: solid parts into m, clear ones into g."""
+    z = np.zeros(len(S.t), bool)
+    fl = {c: S.flags.get(c, z) for c in LAYERS}
+    rest = k.copy()
+
+    def take(mask):
+        nonlocal rest
+        q = rest & mask
+        rest &= ~mask
+        return q
+    emit(g, S.v, n, S.t[take(fl["glass"])], glass, -.0025)
+    emit(m, S.v, n, S.t[take(fl["gap"])], "car_gap", -.011, "car_gap")
+    emit(m, S.v, n, S.t[take(fl["chrome"])], "chrome", .0045, "chrome")
+    q = take(fl["amber"])
+    y = S.v[S.t].mean(1)[:, 1]
+    emit(g, S.v, n, S.t[q & (y > 0)], "amber_lens_l", .001)            # one slot per side: the game flashes them
+    emit(g, S.v, n, S.t[q & (y <= 0)], "amber_lens_r", .001)
+    emit(m, S.v, n, S.t[q], "chrome", -.02, "car_trim")
+    for kind, c in (("head", "lamp"), ("tail", "red")):
+        q = take(fl[c])
+        if q.any():
+            lamps(m, g, S, n, S.t, q, kind, paint)
+    emit(m, S.v, n, S.t[take(fl["black"])], "car_trim", -.0008)
+    arch = np.zeros(len(S.t), bool)
+    c = S.v[S.t].mean(1)
+    for ax in (b.wb / 2, -b.wb / 2):
+        r = np.hypot(c[:, 0] - ax, c[:, 2] - b.tyre)
+        arch |= (r < b.arch + .012) & (np.abs(c[:, 1]) < b.hw * b.prof(.45) - .012 if hasattr(b, "prof") else True)
+    emit(m, S.v, n, S.t[take(arch | (n[S.t].mean(1)[:, 2] < -.8) & (c[:, 2] < b.floor + .06))], "car_gap")
+    emit(m, S.v, n, S.t[rest], paint)
+
+
+def lining(M, b, art, tol):
+    """The inside of the body as seen from the seats, open where the glass is."""
+    lv, _, lt = mesh_sdf(b.liner, (b.cabin_r - .1, -b.hw, b.cabin_floor - .1), (b.dash_x + .1, b.hw, b.H + .05), .02 if tol < .006 else .036)
+    L = Skin(b.liner, art, lv, lt, b.scale, ["glass", "door"])
+    L.refine(2, .008 if tol < .006 else .016)
+    L.cut()
+    ln, _ = grad(b.liner, L.v)
+    k = ~L.flags["glass"]
+    c = L.v[L.t].mean(1)
+    dr = L.flags["door"] & (c[:, 1] > .4) & k
+    rf = c[:, 2] > b.H - .28
+    front_open = c[:, 0] > b.dash_x - .03
+    for q, w, mt in ((k & ~dr & rf, "body", "car_lining"), (k & ~dr & ~rf & ~front_open, "body", "dash"), (dr, "door", "dash")):
+        tt = L.t[q]
+        u, i = np.unique(tt, return_inverse=True)
+        M[w].add(L.v[u], -ln[u], i.reshape(-1, 3)[:, ::-1], mt)
+
+
 def build(name, paint="car_indigo", step=.017, levels=3, tol=.0045, text=("品川 500", "あ", "39-48"), company="東都", wheels=True):
     b, art, o = C.MODELS[name]()
     taxi = name in C.TAXIS
@@ -289,59 +340,15 @@ def build(name, paint="car_indigo", step=.017, levels=3, tol=.0045, text=("品�
     S.refine(levels, tol)
     S.cut()
     n = S.normals()
-    F = S.flags
     z = np.zeros(len(S.t), bool)
-    fl = {c: F.get(c, z) for c in LAYERS}
     M = {k: Mesh(f"{name}_{k}") for k in ("body", "body_glass", "door", "door_glass", "interior", "interior_glass", "steer", "wheel", "andon")}
     left = S.v[S.t].mean(1)[:, 1] > .4
-    door = fl["door"] & left if taxi else z
+    door = S.flags.get("door", z) & left if taxi else z
     for where, k in (("body", ~door), ("door", door)):
-        if not k.any():
-            continue
-        m, g = M[where], M[where + "_glass"]
-        rest = k.copy()
-
-        def take(mask):
-            nonlocal rest
-            q = rest & mask
-            rest &= ~mask
-            return q
-        low = b.liner is not None and (S.v[S.t].mean(1)[:, 2] < b.floor + .05)
-        emit(g, S.v, n, S.t[take(fl["glass"])], ("car_glass_front" if taxi else "car_glass"), -.0025)
-        emit(m, S.v, n, S.t[take(fl["gap"])], "car_gap", -.011, "car_gap")
-        emit(m, S.v, n, S.t[take(fl["chrome"])], "chrome", .0045, "chrome")
-        q = take(fl["amber"])
-        y = S.v[S.t].mean(1)[:, 1]
-        emit(g, S.v, n, S.t[q & (y > 0)], "amber_lens_l", .001)            # one slot per side: the game flashes them
-        emit(g, S.v, n, S.t[q & (y <= 0)], "amber_lens_r", .001)
-        emit(m, S.v, n, S.t[q], "chrome", -.02, "car_trim")
-        for kind, c in (("head", "lamp"), ("tail", "red")):
-            q = take(fl[c])
-            if q.any():
-                lamps(m, g, S, n, t, q, kind, paint)
-        emit(m, S.v, n, S.t[take(fl["black"])], "car_trim", -.0008)
-        arch = np.zeros(len(S.t), bool)
-        c = S.v[S.t].mean(1)
-        for ax in (b.wb / 2, -b.wb / 2):
-            r = np.hypot(c[:, 0] - ax, c[:, 2] - b.tyre)
-            arch |= (r < b.arch + .012) & (np.abs(c[:, 1]) < b.hw * b.prof(.45) - .012 if hasattr(b, "prof") else True)
-        emit(m, S.v, n, S.t[take(arch | (n[S.t].mean(1)[:, 2] < -.8) & (c[:, 2] < b.floor + .06))], "car_gap")
-        emit(m, S.v, n, S.t[rest], paint)
+        if k.any():
+            panels(M[where], M[where + "_glass"], S, n, k, b, paint, "car_glass_front" if taxi else "car_glass")
     if taxi:
-        lv, _, lt = mesh_sdf(b.liner, (b.cabin_r - .1, -b.hw, b.cabin_floor - .1), (b.dash_x + .1, b.hw, b.H + .05), .02 if tol < .006 else .036)
-        L = Skin(b.liner, art, lv, lt, b.scale, ["glass", "door"])
-        L.refine(2, .008 if tol < .006 else .016)
-        L.cut()
-        ln, _ = grad(b.liner, L.v)
-        k = ~L.flags["glass"]
-        c = L.v[L.t].mean(1)
-        dr = L.flags["door"] & (c[:, 1] > .4) & k
-        rf = c[:, 2] > b.H - .28
-        front_open = c[:, 0] > b.dash_x - .03
-        for q, w, mt in ((k & ~dr & rf, "body", "car_lining"), (k & ~dr & ~rf & ~front_open, "body", "dash"), (dr, "door", "dash")):
-            tt = L.t[q]
-            u, i = np.unique(tt, return_inverse=True)
-            M[w].add(L.v[u], -ln[u], i.reshape(-1, 3)[:, ::-1], mt)
+        lining(M, b, art, tol)
         P = Parts()
         C.interior(P, b, o["eye"], *o["dash"], taxi=True, row3=o["row3"], tall=o.get("tall", 0))
         parts(M["interior"], P, paint, M["interior_glass"])

@@ -16,14 +16,19 @@ In Unreal every area has its own `Meshes` folder and `Content/Data/level_NAME.js
 
 ## Driving school exam (`-Area exam`)
 
-A second mode with the same car: practising the first-stage test (修了検定) on a closed course. `build.ps1 -Area exam` compiles and starts it, `-Step tour` lets it drive its own check (about a minute, pictures in `Saved/Shots/Exam`); it needs the car and materials of `ginza`.
+A second mode with a driving school's car: practising the first-stage test (修了検定) on a closed course. The owner's rule: no taxi here, and everything in the cabin works. `build.ps1 -Area exam` models and imports the car, compiles and starts, `-Step tour` lets it drive its own check (about a minute, pictures in `Saved/Shots/Exam`). It needs nothing of `ginza`.
+
+- The car is `tools/school/car.py`: a saloon with the measures of Toyota's driving instruction car of 2018 to 2025, taken from `Content/Exam/school_car.json`; the driving model reads the same file (`Sim/School.h` turns the published numbers into a `CarSpec`). `export.py` writes `Import/school`, `Content/Python/build_school.py` imports it to `/Game/School` and leaves the place and axis of every moving part in `Content/Data/school.json`. `preview.py` draws the car without Unreal in half a minute; look there first.
+- `USchoolCar` moves the parts: steering wheel, blinker lever, selector, handbrake, pedals, needles, figures, tell-tales, the instructor's panel, belt. It only shows; what is pressed is decided in `AExamPawn`, engine, power and warning lamps in `Sim/Dash.h`. A new part: a mesh with its pivot at the origin in `car.py`, an entry with `at` and `axis` in its spec, a `Turn()` in `Show()`.
+- The three mirrors are pictures taken from behind the glass (`USchoolCar::Mirrors`), one of them per frame, the one that is looked at most often. `-Step tour` puts a post behind the car and looks for it at the calculated spot in each. The instructor's mirrors are plain reflecting metal.
+- `ATaxiPawn` takes its sizes from `FCarShape`; `AExamPawn` fills that before the base class builds the car.
 
 - No level asset. `AExamGameMode` runs on the engine's empty map; `AExamYard` builds ground, kerbs, slopes, lines and sky from `Content/Exam/<name>.json` when the game starts (`-ExamYard=name`).
 - `Sim/Yard.h` is that course as the wheels feel it, `Sim/Gauges.h` what an examiner would read off the car (which wheel is on which kerb and for how far, rolling back, slope), `Sim/Controls.h` hands and feet. All free of engine types; `tests/exam_test.cpp` checks them. The wheels ask `Sim::Yard`, not the mesh.
 - `Car.Manual` is what separates the modes: the selector stays where it is put, and the engine creeps against a light brake. `Car.Road` adds the push of slopes and kerbs. Both are off in the taxi.
 - Kerb states: *touch* = the tyre is against the kerb (within `KerbTouch`), *up* = lifted by `KerbUp` of the kerb's height; it stays *up* until the tyre is back on the road.
 - Tuning numbers are in `Config/DefaultExam.ini`, sizes and places in the JSON; neither needs compiling.
-- Order of work: 0 values and wheels (done) → 1 course, school car, mirrors → 2 scoring → 3 one whole test → 4 practice and replay → 5 variety. One step at a time, each with its own checks.
+- Order of work: 0 values and wheels (done) → 1 course, school car (car, cabin and mirrors done; course open) → 2 scoring → 3 one whole test → 4 practice and replay → 5 variety. One step at a time, each with its own checks.
 - This repository is public: keep the real school's name, address and course photos out of it.
 
 ## Setting up the PC
@@ -56,7 +61,7 @@ After a change to `ginza_materials.py` or `build_level.py` run `-Step level`; me
 - Material slots carry the names from `tools/ginza/materials.py`; the instance is `MI_<name>`. Lamps change through the `Glow` parameter of a dynamic instance (`Ginza::Lamp`, `Ginza::Glow`).
 - Emission is in cd/m², lights in lumens, exposure in EV100.
 - The pawn moves its box by sweep; there is no Chaos vehicle. Wheels find the road through `ECC_Visibility` against `col_ground`.
-- Everything under `Content/Ginza`, `Content/Mihama`, `Content/Data`, `Import` is generated. Change the generator, not the asset.
+- Everything under `Content/Ginza`, `Content/Mihama`, `Content/School`, `Content/Data`, `Import` is generated. Change the generator, not the asset.
 
 ## Speed
 

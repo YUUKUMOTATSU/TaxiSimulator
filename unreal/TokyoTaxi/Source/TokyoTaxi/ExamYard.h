@@ -24,6 +24,14 @@ public:
 	UPROPERTY(Config) double KerbTouch = 0.004;
 	UPROPERTY(Config) double KerbUp = 0.7;
 	UPROPERTY(Config) double RollForget = 1.0;
+	UPROPERTY(Config) double SeatUp = 0;
+	UPROPERTY(Config) double SeatBack = 0;
+	UPROPERTY(Config) double Fov = 86;
+	UPROPERTY(Config) double EyeTilt = -9;
+	UPROPERTY(Config) double LookIntoBend = 0;
+	UPROPERTY(Config) double CabinLight = 7000;
+	UPROPERTY(Config) double MirrorPixels = 640;
+	UPROPERTY(Config) double MirrorBright = 0.85;
 };
 
 /** The course of the driving school, built when the game starts from Content/Exam/<name>.json: ground, kerbs, slopes, lines, posts, sky. */

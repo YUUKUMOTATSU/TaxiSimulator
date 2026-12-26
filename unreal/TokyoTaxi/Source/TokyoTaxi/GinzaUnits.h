@@ -16,7 +16,7 @@ namespace Ginza
 
 	/** Name of the area that is open: "Ginza", "Mihama", ... (the name of the map). */
 	FString Area(const UObject* Context);
-	/** /Game/<Area>/Meshes/<Name>, or null with one log line when the asset has not been built. */
+	/** /Game/<Area>/Meshes/<Name>, or null with one log line when the asset has not been built. "School/steer" names the folder itself. */
 	UStaticMesh* LoadMesh(const UObject* Context, const FString& Name);
 	/** New movable mesh component without collision, attached to Parent. Null when the mesh is missing. */
 	UStaticMeshComponent* AddMesh(AActor* Owner, USceneComponent* Parent, const FString& Name, const FVector& At = FVector::ZeroVector, const FRotator& Rot = FRotator::ZeroRotator);
