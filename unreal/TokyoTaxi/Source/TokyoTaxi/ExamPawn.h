@@ -3,6 +3,7 @@
 #include "ExamDesk.h"
 #include "Sim/Boarding.h"
 #include "Sim/Controls.h"
+#include "Sim/Crossing.h"
 #include "Sim/Dash.h"
 #include "Sim/Gauges.h"
 #include "Sim/Pupil.h"
@@ -61,20 +62,56 @@ public:
 	sim::Boarding& GetBoard() { return Board; }
 	bool IsOnFoot() const { return Board.OnFoot(); }
 	/** What the button for doors does now; empty when nothing. */
-	FString Prompt() const { const char* P = Ask != EAsk::None || bSheet ? nullptr : Board.Prompt(BoardIn); return P ? FString(UTF8_TO_TCHAR(P)) : FString(); }
+	FString Prompt() const { const char* P = Ask != EAsk::None || bSheet || IsFrozen() ? nullptr : Board.Prompt(BoardIn); return P ? FString(UTF8_TO_TCHAR(P)) : FString(); }
 
 	/** The menu of the menu button in a test, and of a test that is over. */
 	enum class EAsk : uint8 { None, Pause, Stopped, Over };
-	enum class EChoice : uint8 { GoOn, Words, GiveUp, Again, Sheet, Restart, Practice };
+	enum class EChoice : uint8 { GoOn, Words, GiveUp, Again, Sheet, Restart, Practice, Film, Quiz };
 	EAsk GetAsk() const { return Ask; }
 	const TArray<EChoice>& GetChoices() const { return Choices; }
 	int32 GetChosen() const { return Chosen; }
 	FString NameOf(EChoice C) const;
 	int32 SubtitlesNow() const { return Subtitles; }
-	int32 GetSheetTop() const { return SheetTop; }
+	int32 GetSheetAt() const { return SheetAt; }                              // the chosen line: first those that cost points, then the advice
 	static constexpr int32 SheetRows = 14;                                    // lines of the sheet on the screen
+
+	/** The menus of practice: rows to choose from. Id says what happens: "item:left", "page:book", "tips"... (Pick). */
+	enum class EPage : uint8 { None, Main, Items, Book, Places, Quiz };
+	struct FRow { FString Text, Side, Id; bool bHead = false; };
+	EPage GetPage() const { return Page; }
+	const TArray<FRow>& GetRows() const { return Rows; }
+	int32 GetRow() const { return Row; }
+	void OpenPage(EPage To);
+	/** Does what this row says, as the button does. False when it is not on the page. */
+	bool Pick(const FString& Id);
+	/** One item from its entrance, with what to do next. */
+	void Practise(const sim::Item& What);
+	/** The whole route with a card for each part; mistakes are shown at once and nothing stops it. */
+	void WalkThrough();
+	/** The same once more: the item from its entrance, or this place of the course. */
+	void OnceMore();
+	const std::vector<sim::Quiz::Asked>& GetAsked() const { return Asked; }
+	int32 GetAskedAt() const { return AskedAt; }
+
+	/** A drive looked at again: all mistakes on the course from above, and the seconds around each. */
+	struct FFilm
+	{
+		enum class EView : uint8 { Map, Above, Seat, Behind };
+		enum class EBack : uint8 { Sheet, Stopped, Book, None };
+		sim::Replay R;
+		bool bOn = false, bPlay = false;
+		EView View = EView::Map, Last = EView::Above;
+		EBack Back = EBack::None;
+		int32 At = 0;                                                         // the mistake
+		double T = 0, Slow = 1, Yaw = 0;                                      // seconds of the drive; which way is up from above
+		const sim::Miss* Miss() const { return R.Misses.size() > (size_t)At ? &R.Misses[(size_t)At] : nullptr; }
+	};
+	const FFilm& GetFilm() const { return Film; }
+	bool OpenFilm(sim::Replay&& R, int32 Line, bool bPlay, FFilm::EBack Back);
+	void PlayFilm(int32 Line);
+	void CloseFilm();
 	/** A whole test that is driven by the checks from here: the learner sits already. */
-	void LeadCheck(const sim::Lesson& L, double X, double Y, double Yaw);
+	void LeadCheck(const sim::Lesson& L, double X, double Y, double Yaw, bool bTips = false);
 	/** Answers the menu, as the button does. */
 	bool Answer(EChoice C) { if (!Choices.Contains(C)) return false; Choose(C); return true; }
 	void Misfit(bool bOn) { bMisfit = bOn; }
@@ -107,7 +144,7 @@ protected:
 
 private:
 	enum EExamAct : uint32 { ExUp = 1u << 16, ExDown = 1u << 17, ExP = 1u << 18, ExR = 1u << 19, ExN = 1u << 20, ExD = 1u << 21, ExHand = 1u << 22, ExNext = 1u << 23, ExBack = 1u << 24, ExStart = 1u << 25, ExBelt = 1u << 26, ExHazard = 1u << 27,
-		ExWindow = 1u << 28, ExSheet = 1u << 30, ExTest = 1u << 31 };
+		ExWindow = 1u << 28, ExMain = 1u << 29, ExSheet = 1u << 30, ExTest = 1u << 31 };
 	void Note(const FString& Text, int32 Level = 0);
 	void Shift(sim::Gear G);                                                  // by the driver's hand: out of P only with the foot on the brake
 
@@ -117,14 +154,34 @@ private:
 	void Choose(EChoice C);
 	void SetLock(bool bOn);
 	FVector SeatShift() const;                                                // centimetres the eyes are from where they belong
-	bool IsFrozen() const { return Ask == EAsk::Pause; }
+	bool IsFrozen() const { return Ask == EAsk::Pause || Page != EPage::None || Film.bOn || (bSheet && !Desk.IsTest() && !Desk.IsOver()); }
+	void PressPage(uint32 E);
+	void PressFilm(uint32 E);
+	void PressSheet(uint32 E);
+	void Roll(float Dt);                                                      // the film: puts the car where it was
+	bool FilmCamera(float Dt);                                                // false: the film is seen through the driver's eyes
+	void Shake(float Dt);                                                     // the pad in the hands
+	int32 CountLines(bool bHints) const;
+	/** The car as it was before the film. */
+	struct FWas { sim::Car Car; sim::Dash Dash; sim::Gauges Gauges; sim::Boarding Board; sim::Crossing Rail; double Clock = 0; int32 Blinker = 0, View = 0; bool bHand = true, bHazard = false, bSticky = false, bTop = false; };
+	TUniquePtr<FWas> Kept;
+	FFilm Film;
+	EPage Page = EPage::None;
+	TArray<FRow> Rows;
+	int32 Row = 0;
+	bool bLeaving = false;                                                    // the game is left when it is said once more
+	std::vector<sim::Quiz::Asked> Asked;                                      // the questions, and which one is on
+	int32 AskedAt = 0;
+	bool bMenus = true;                                                       // open the menu by itself: not in the checks
+	double Buzz = 0, Hard = 0;                                                // of the small motor of the pad; seconds of hard braking
+	uint64 Rumble[2] = {};
 
 	static constexpr uint32 ExMenu = ActMeter, ExYes = ActDoor, ExPause = ActOff, ExAct = ActGear, ExLock = ActTime;      // the taxi's, which mean nothing here
 	sim::Boarding Board;
 	sim::Boarding::Input BoardIn;
 	EAsk Ask = EAsk::None;
 	TArray<EChoice> Choices;
-	int32 Chosen = 0, SheetTop = 0, Subtitles = 2;
+	int32 Chosen = 0, SheetAt = 0, Subtitles = 2;
 	double SquareHeld = 0, LookFor = 0;                                       // seconds: the button for the cabin menu; the eyes where they are
 	sim::See LookAt = sim::See::Ahead;
 	bool bGone = false, bSquareUsed = false;

@@ -41,14 +41,20 @@ private:
 		int32 Trip = -1;                                                      // a whole test of the list
 		FVector From = FVector::ZeroVector, To = FVector::ZeroVector;         // a picture from here to there (metres) when Angle is not 0
 		float Angle = 0;
+		const char* Item = nullptr;                                           // the lesson is driven as practice of this item
+		bool bKeepHands = false;                                              // the learner of the scene before drives on
+		bool bTips = false;                                                   // the whole test is driven as the route with cards
 	};
 	static constexpr double Stay = 1e9;
 	void Add();                                                               // scenes in the small yard
 	void AddCourse();                                                         // and on the whole course
 	void AddDrives();
 	void AddDesk();                                                           // the examiner in the game: looks, window, door, mock test, sheet, record
+	void AddPractice();                                                       // menus, items, the route with cards
+	void AddFilm();                                                           // looking at a drive again, the book of mistakes, the questions
 	void AddLessons();
 	void AddTests(AExamPawn& Me);
+	bool MakeTrips(AExamPawn& Me);                                            // the list of whole tests, for the route of the desk
 	void AddBoarding();                                                       // pictures of getting in, and of the menus
 	bool Tried(const AExamPawn& Me, FString& Found);                          // is the sheet of the whole test what it should be?
 	/** The hands of someone with a pad: one thing after another, each until it is done. */
@@ -83,6 +89,8 @@ private:
 	bool bTests = false, bRing = false;                                       // bRing: the level crossing is still to begin
 	double Over = -1;                                                         // when the learner was through
 	int32 Part = 0, Parts = 0;
+	double Off = 0;                                                           // metres between the car of the film and the place of the mistake, the worst
+	int32 Looked = 0;                                                         // mistakes that were looked at
 	double Nearest = 9;                                                       // metres from a tyre to a kerb while following a way
 	FString Trouble;
 	double Clock = 0, Began = 0, Step = 0.02;                                 // game seconds in this scene; real time when it started; seconds of this frame

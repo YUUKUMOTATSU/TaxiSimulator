@@ -1,12 +1,10 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "Sim/Examiner.h"
-#include "Sim/Record.h"
-#include "Sim/Tour.h"
+#include "Sim/Practice.h"
 
 class AExamYard;
 
-/** The examiner's desk: judges the drive that is going on (Sim/Examiner.h), in a mock test leads it along a route (Sim/Tour.h), and keeps its record in Saved/Exam. Practice shows every mistake at once; a mock test shows them when it is over. */
+/** The examiner's desk: judges the drive that is going on (Sim/Examiner.h), leads it along a route (Sim/Tour.h), says what to do next in one item (Sim/Practice.h), and keeps the records in Saved/Exam with the book of mistakes made of them. Practice shows every mistake at once; a mock test shows them when it is over. */
 class FExamDesk
 {
 public:
@@ -15,30 +13,54 @@ public:
 
 	/** Reads judge.json, points.csv and the examiner's part of the course. False when this course has none. */
 	bool Open(const AExamYard& Yard, const sim::Body& Hull);
-	/** Puts the old sheet away and takes a new one. */
-	void Begin(bool bTest, const FString& From, bool bLead = false);
+	enum class EMode : uint8 { Free, Item, Tips, Test };                      // drive about; one item with its steps; the whole route with cards, never stopped; as the real one
+	/** Puts the old sheet away and takes a new one. bLead: the examiner leads along the route. */
+	void Begin(EMode To, const FString& From, bool bLead = false, const sim::Item* What = nullptr);
+	void Begin(bool bTest, const FString& From, bool bLead = false) { Begin(bTest ? EMode::Test : EMode::Free, From, bLead); }
+	EMode GetMode() const { return Mode; }
 	/** Advice from outside the drive: getting in and out. */
 	void Hint(const char* Key, double Value, double Now);
-	void Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const sim::Signals& Signals, double Dt, double Now);
-	/** A whole test: the route is known, and the examiner leads along it. */
-	bool IsLed() const { return bTest && bLed; }
+	void Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const sim::Signals& Signals, const sim::Boarding& Board, double Dt, double Now);
+	/** The whole route: it is known, and the examiner leads along it. */
+	bool IsLed() const { return bLed; }
+	bool IsTips() const { return Mode == EMode::Tips; }
 	bool HasRoute() const { return bRoute; }
 	/** The test was stopped by a mistake. */
-	bool IsStopped() const { return bTest && Judge.Paper.Ended() != nullptr; }
+	bool IsStopped() const { return IsTest() && Judge.Paper.Ended() != nullptr; }
 	/** Takes a stopped test up again from the last good place before the mistake. False when there is none. */
 	bool Again(sim::Car& Car, sim::Gauges& Gauges, sim::Dash& Dash);
 	/** The car stands or drives for itself from here on: the test was stopped, or the driver has got out and closed the door. */
 	bool IsOver() const { return bOver; }
-	bool IsTest() const { return bTest; }
+	bool IsTest() const { return Mode == EMode::Test; }
 	bool IsOpen() const { return bOpen; }
 	/** Gives up a mock test. */
-	void Leave() { bOver = true; bLeft = true; Save(); }
+	void Leave() { bOver = true; bLeft = true; After = sim::Record::Around; Save(); }
 	bool WasLeft() const { return bLeft; }
 	/** Which part of the route a line of the sheet belongs to, in words; empty before the test proper. */
 	FString PartOf(const sim::Fault& F) const;
 	/** The words that are being spoken now, or nullptr. */
 	const FLine* Speaking(double Now) const;
 	void Save();
+	/** The record as it is up to now. */
+	std::string Tell() const;
+	/** The drive up to now, to be looked at again. False when nothing was driven. */
+	bool Film(sim::Replay& To) const { return bOpen && To.Read(Tell(), Judge.Book); }
+	/** Seconds that were still recorded after the end. */
+	double GetAfter() const { return After; }
+
+	struct FOld { FString Path, When, Kind, Result; int32 Score = 0, Faults = 0; };      // a record of an earlier drive
+	/** Looks through Saved/Exam: the last drives, and what they cost by item (Costs). Whole routes count; as long as there is none, practice does. */
+	void LookBack();
+	TArray<FOld> Olds;                                                        // the newest first
+	sim::Tally Costs;
+	bool Read(const FOld& Old, sim::Replay& To) const;
+
+	sim::Items Items;
+	sim::Advice Advice;
+	sim::Quiz Quiz;
+	sim::Drill Drill;                                                         // the item that is being practised
+	FString CardId;                                                           // which card belongs to the part of the route that comes next, and since when
+	double CardAt = -99;
 
 	/** How long the voice needs for these words; without a voice, for reading them. */
 	TFunction<double(const FString& Key)> Voice;
@@ -57,11 +79,16 @@ public:
 	sim::Bookmarks Marks;
 	FString File;                                                             // of the record; empty until something was driven
 	bool bKeep = true;                                                        // write records
+	FString Folder;                                                           // where they are
 
 private:
 	void Speak(const std::string& Key, double Now);
 	void Card(int32 I, double Now);
-	bool bOpen = false, bTest = false, bOver = false, bLeft = false, bRoute = false, bLed = false;
+	FString KindName() const;
+	EMode Mode = EMode::Free;
+	bool bOpen = false, bOver = false, bLeft = false, bRoute = false, bLed = false;
+	double After = 0, WasNext = 0;                                            // recorded after the end; the record as it was then
+	size_t WasLong = 0;
 	double Talk = 0;                                                          // seconds the examiner is still speaking
 	FString Name, Where;                                                      // where it began; the course
 };

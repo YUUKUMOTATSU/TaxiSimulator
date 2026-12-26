@@ -210,6 +210,7 @@ struct Guide
 	std::vector<std::string> Say;               // said in the last step
 	bool Fresh = false;                         // a good place to begin this part again: straight in the lane, on the way
 	int Losses = 0;                             // how often it went wrong
+	bool Goes = false;                          // practice: no mistake ends it
 
 	void Begin(const Tour& Way, const Roads& Streets, const Places& Places_) { *this = Guide(); T = &Way; Net = &Streets; Map = &Places_; }
 	const std::vector<Leg_>& Legs() const { return Is == Stage::Boarding || Is == Stage::Trial ? T->Trial : T->Legs; }
@@ -223,7 +224,7 @@ struct Guide
 		if (!T || Is == Stage::Over) return;
 		Clock += Dt;
 		for (const std::string& S : Ex.Said) Say.push_back(S);
-		if (Ex.Paper.Ended()) { Say.clear(); Tell("stop"); Tell("stop_" + Ex.Paper.Ended()->R->Key); Is = Stage::Over; return; }
+		if (Ex.Paper.Ended() && !Goes) { Say.clear(); Tell("stop"); Tell("stop_" + Ex.Paper.Ended()->R->Key); Is = Stage::Over; return; }
 		const Stand_ C = Ex.At();
 		switch (Is)
 		{
@@ -394,7 +395,7 @@ private:
 		if (!Lost)
 		{
 			++Losses;
-			if (++Missed >= 3 && Is == Stage::Drive) { Ex.Note("order", Missed); return; }
+			if (++Missed >= 3 && Is == Stage::Drive) { Ex.Note("order", Missed); if (!Goes) return; Missed = 0; }
 		}
 		const std::vector<Roads::Place> Goals = Tour::Goals(Legs(), At, *Map);
 		const bool In = L->M.From.On >= (int)Map->Streets.size();

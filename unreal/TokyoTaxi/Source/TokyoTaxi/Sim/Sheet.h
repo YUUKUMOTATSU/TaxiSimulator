@@ -60,7 +60,8 @@ struct Rules
 };
 
 struct Where { double T = 0, X = 0, Y = 0, Yaw = 0, Kmh = 0; std::string Place; int Leg = 0; };      // seconds since the start, metres, radians; which part of the test, from 1
-struct Fault { const Rule* R = nullptr; Where At; double Value = 0, Limit = 0; };
+struct Due { double From = 0, To = 0; unsigned Eyes = 0; int Lamp = 0; };      // what should have been done, and between which seconds: the eyes on one of these places (Eyes::Bit); or the lamp, 1 left, -1 right, 2 off; 3: the window down
+struct Fault { const Rule* R = nullptr; Where At; double Value = 0, Limit = 0; std::vector<Due> When; };
 
 struct Sheet
 {
@@ -73,7 +74,7 @@ struct Sheet
 	{
 		const Rule* R = Book ? Book->Find(Key) : nullptr;
 		if (!R || R->Is == Rule::Kind::Later) { Unknown += std::string(" ") + Key; return -1; }
-		List.push_back({R, At, Value, Limit});
+		List.push_back({R, At, Value, Limit, {}});
 		return (int)List.size() - 1;
 	}
 	// The same event got worse: the heavier item takes the place of the lighter one. True when the line changed.

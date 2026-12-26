@@ -4,6 +4,7 @@
 #include "ExamGameMode.generated.h"
 
 class AExamPawn;
+namespace sim { struct Miss; }
 
 /** Driving school exam: open any map with ?game=/Script/TokyoTaxi.ExamGameMode. -ExamYard=name picks the course, -ExamCheck lets it test itself. */
 UCLASS()
@@ -43,4 +44,18 @@ private:
 	void Prompt(const AExamPawn& Me, double W, double Bottom);
 	void Middle(const FString& Text, double X, double Y, double Size, const FLinearColor& Color, double Wide);
 	double Fps = 60;
+
+	// ExamPracticeHud.cpp: menus, practice and the film
+	void Page(const AExamPawn& Me, double W, double H);
+	void Quiz(const AExamPawn& Me, double W, double H);
+	double Coach(const AExamPawn& Me, double X, double Y);
+	void Wheel(const AExamPawn& Me, double Right, double Bottom);
+	void Film(const AExamPawn& Me, double W, double H);
+	void FilmMap(const AExamPawn& Me, double W, double H);
+	void FilmPlay(const AExamPawn& Me, double W, double H);
+	double Story(const AExamPawn& Me, const sim::Miss& M, double X, double Y, double Wide, bool bDraw = true);
+	void Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Color, double Thick);
+	void Quad(const FVector2D (&P)[4], const FLinearColor& Color);
+	double Wrap(const FString& Text, double X, double Y, double Size, double Wide, const FLinearColor& Color, bool bBold = false, bool bDraw = true);
+	FVector2D Spot(const AExamPawn& Me, double X, double Y, double Up = 0) const;
 };

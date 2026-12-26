@@ -1,6 +1,7 @@
 #include "ExamDesk.h"
 #include "ExamYard.h"
 #include "GinzaUnits.h"
+#include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
@@ -31,6 +32,11 @@ bool FExamDesk::Open(const AExamYard& Yard, const sim::Body& Hull)
 	else UE_LOG(LogGinza, Display, TEXT("exam: the examiner knows %d rules"), (int32)Judge.Book.All.size());
 	if (!bOpen) return false;
 	if (!Speech.Read(Page(TEXT("words.csv")), Error)) UE_LOG(LogGinza, Error, TEXT("exam: words.csv:%s"), *Say(Error));
+	if (!Items.Read(Page(TEXT("practice.json")), Error)) UE_LOG(LogGinza, Error, TEXT("exam: practice.json:%s"), *Say(Error));
+	if (!Advice.Read(Page(TEXT("right.csv")), Judge.Book, Items, Error)) UE_LOG(LogGinza, Error, TEXT("exam: right.csv:%s"), *Say(Error));
+	if (!Quiz.Read(Page(TEXT("quiz.csv")), Judge.Book, Error)) UE_LOG(LogGinza, Error, TEXT("exam: quiz.csv:%s"), *Say(Error));
+	Drill = sim::Drill();
+	if (Folder.IsEmpty()) Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Exam"));
 	sim::Json J;
 	FString Route = GetDefault<UExamSettings>()->Route;
 	FParse::Value(FCommandLine::Get(), TEXT("ExamRoute="), Route);
@@ -41,16 +47,18 @@ bool FExamDesk::Open(const AExamYard& Yard, const sim::Body& Hull)
 	return bOpen;
 }
 
-void FExamDesk::Begin(bool bTestNow, const FString& From, bool bLead)
+void FExamDesk::Begin(EMode To, const FString& From, bool bLead, const sim::Item* What)
 {
 	Save();
-	bTest = bTestNow; bLed = bLead && bRoute; bOver = bLeft = false; Name = From;
+	Mode = To; bLed = bLead && bRoute; bOver = bLeft = false; Name = From; After = 0; CardId.Reset(); CardAt = -99;
 	File.Reset(); Cards.Reset(); Said.Reset(); Lines.Reset(); Marks.Clear(); Talk = 0;
 	if (!bOpen) return;
-	Judge.Exam = bTest && !GetDefault<UExamSettings>()->KeepGoing;
+	Judge.Exam = IsTest() && !GetDefault<UExamSettings>()->KeepGoing;
 	Judge.Begin();
 	Tape.Clear();
 	if (IsLed()) Lead.Begin(Way, Net, Judge.Map);
+	Lead.Goes = IsTips();
+	Drill.Begin(What);
 }
 
 void FExamDesk::Speak(const std::string& Key, double Now)
@@ -73,6 +81,7 @@ bool FExamDesk::Again(sim::Car& Car, sim::Gauges& Gauges, sim::Dash& Dash)
 	if (!IsLed() || !IsStopped()) return false;
 	const sim::Bookmark* B = Marks.Back(Judge, Car, Gauges, Dash, Lead);
 	if (!B) return false;
+	if (After > 0) { Tape.Lines.resize(FMath::Min(WasLong, Tape.Lines.size())); Tape.Next = WasNext; After = 0; }      // the clock goes on from where it was stopped
 	bOver = bLeft = false; Talk = 0;
 	Said.Reset(); Cards.Reset(); Lines.Reset();
 	UE_LOG(LogGinza, Display, TEXT("exam: taken up again in part %d"), Judge.Leg);
@@ -111,9 +120,16 @@ const FExamDesk::FLine* FExamDesk::Speaking(double Now) const
 	return L;
 }
 
-void FExamDesk::Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const sim::Signals& Signals, double Dt, double Now)
+void FExamDesk::Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const sim::Signals& Signals, const sim::Boarding& Board, double Dt, double Now)
 {
 	Said.Reset();
+	if (bOpen && bOver && After < sim::Record::Around)                        // what comes after the last mistake is looked at again too
+	{
+		if (After == 0) { WasLong = Tape.Lines.size(); WasNext = Tape.Next; }
+		After += Dt;
+		Tape.Step(Seen, Judge, Signals, After);
+		if (After >= sim::Record::Around) Save();
+	}
 	if (!bOpen || bOver) return;
 	Judge.Step(Seen, Dt);
 	Tape.Step(Seen, Judge, Signals);
@@ -125,19 +141,60 @@ void FExamDesk::Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const s
 		Marks.Step(Judge, *Seen.C, *Seen.G, *Seen.D, Lead);
 	}
 	else for (const std::string& S : Judge.Said) Speak(S, Now);
+	if (IsTips()) if (const FString Next = Say(sim::CardFor(Lead, Judge)); Next != CardId) { CardId = Next; CardAt = Now; }
+	if (Drill.What) Drill.Step(Seen, Judge, Signals, Board);
 	for (const int32 I : Judge.News) Card(I, Now);
 	if (!Judge.Paper.Missing().empty()) UE_LOG(LogGinza, Error, TEXT("exam: no such rule:%s"), *Say(Judge.Paper.Missing()));
-	bOver = IsLed() ? Lead.Is == sim::Guide::Stage::Over : Judge.Done || (bTest && Judge.Paper.Ended());
+	bOver = IsLed() ? Lead.Is == sim::Guide::Stage::Over : Judge.Done || (IsTest() && Judge.Paper.Ended());
 	if (bOver || Judge.News.size()) Save();
 }
 
 void FExamDesk::Save()
 {
 	if (!bOpen || !bKeep || Tape.Lines.empty() || (Judge.Odo < 3 && Judge.Paper.List.empty())) return;
-	const FString Kind = bTest ? TEXT("模拟考试") : TEXT("练习");
-	const FDateTime Time = FDateTime::Now();
-	if (File.IsEmpty()) File = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Exam") / (Time.ToString(TEXT("%Y%m%d-%H%M%S")) + TEXT(" ") + Kind + TEXT(".txt")));
-	const FString Title = FString::Printf(TEXT("%s%s\t%s\t%s\t%s"), *Kind, bLeft ? TEXT("（中途放弃）") : Judge.Paper.Again ? *FString::Printf(TEXT("（中止后重来 %d 次）"), Judge.Paper.Again) : TEXT(""), *Where, *Name, *Time.ToString(TEXT("%Y-%m-%d %H:%M:%S")));
-	const std::string Page = Tape.Text(Judge, TCHAR_TO_UTF8(*Title));
+	if (File.IsEmpty()) File = Folder / (FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S")) + TEXT(" ") + KindName() + TEXT(".txt"));
+	const std::string Page = Tell();
 	if (!FFileHelper::SaveArrayToFile(TArrayView<const uint8>((const uint8*)Page.data(), (int32)Page.size()), *File)) UE_LOG(LogGinza, Warning, TEXT("exam: cannot write %s"), *File);
+}
+
+FString FExamDesk::KindName() const { return Mode == EMode::Test ? TEXT("模拟考试") : Mode == EMode::Tips ? TEXT("带提示走路线") : Mode == EMode::Item ? TEXT("单项练习") : TEXT("练习"); }
+
+std::string FExamDesk::Tell() const
+{
+	const FString Title = FString::Printf(TEXT("%s%s\t%s\t%s\t%s"), *KindName(), bLeft ? TEXT("（中途放弃）") : Judge.Paper.Again ? *FString::Printf(TEXT("（中止后重来 %d 次）"), Judge.Paper.Again) : TEXT(""), *Where, *Name, *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S")));
+	return Tape.Text(Judge, TCHAR_TO_UTF8(*Title));
+}
+
+bool FExamDesk::Read(const FOld& Old, sim::Replay& To) const
+{
+	TArray<uint8> Bytes;
+	return FFileHelper::LoadFileToArray(Bytes, *Old.Path) && To.Read(std::string((const char*)Bytes.GetData(), Bytes.Num()), Judge.Book);
+}
+
+void FExamDesk::LookBack()
+{
+	Olds.Reset();
+	Costs = sim::Tally();
+	if (!bOpen) return;
+	TArray<FString> Names;
+	IFileManager::Get().FindFiles(Names, *(Folder / TEXT("*.txt")), true, false);
+	Names.Sort([](const FString& A, const FString& B) { return A > B; });      // they begin with the date
+	std::vector<sim::Replay> Whole, Bits;
+	for (const FString& N : Names)
+	{
+		if (Whole.size() >= 10 || Olds.Num() >= 60) break;
+		// the mistakes stand at the beginning; the drive itself is not needed here
+		TUniquePtr<FArchive> In(IFileManager::Get().CreateFileReader(*(Folder / N)));
+		if (!In) continue;
+		std::string Head((size_t)FMath::Min<int64>(In->TotalSize(), 96 * 1024), ' ');
+		In->Serialize(Head.data(), (int64)Head.size());
+		sim::Replay R;
+		if (!R.Read(Head, Judge.Book) || R.When.empty() || Say(R.Course) != Where) continue;
+		int32 Faults = 0;
+		for (const sim::Miss& M : R.Misses) Faults += !M.Hint;
+		const FString Kind = Say(R.Kind);
+		Olds.Add({Folder / N, Say(R.When).Left(16), Kind == TEXT("练习") || Kind == TEXT("单项练习") ? Kind + TEXT("：") + Say(R.Name) : Kind, Say(R.Result), R.Score, Faults});
+		if (Kind.StartsWith(TEXT("模拟考试")) || Kind.StartsWith(TEXT("带提示"))) Whole.push_back(MoveTemp(R)); else if (Bits.size() < 10) Bits.push_back(MoveTemp(R));
+	}
+	for (const sim::Replay& R : Whole.empty() ? Bits : Whole) Costs.Add(R, Advice);
 }

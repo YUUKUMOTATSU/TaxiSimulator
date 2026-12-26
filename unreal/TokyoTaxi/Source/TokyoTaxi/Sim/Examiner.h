@@ -247,12 +247,15 @@ private:
 		if (I >= 0) News.push_back(I);
 		return I;
 	}
+	// When it should have been done, for the time line of the replay.
+	void Want(int I, std::vector<Due> When) { if (I >= 0) Paper.List[(size_t)I].When = When; }
 	void Raise(int& Case, const char* Key, double Value = 0, double Limit = 0)
 	{
 		if (Case < 0) Case = Book_(Key, Value, Limit);
 		else if (Paper.Raise(Case, Key, Value, Limit)) News.push_back(Case);
 	}
 	bool Resting() const { return Now.Rest >= L.Still; }
+	std::vector<Due> Both(double Since) const { return {{Since, T, Eyes::Bits(See::Left, See::BackLeft), 0}, {Since, T, Eyes::Bits(See::Right, See::BackRight), 0}}; }
 	bool Turning(double Least = 0.35) const { for (const Pass& P : Now.Passing) if (std::abs(P.Turned) > Least) return true; return false; }
 	bool OnStreet(double X, double Y) const { for (const Street& S : Map.Streets) { const double A = S.Along(X, Y, 1); if (A > 0 && A < S.L && std::abs(S.Left(X, Y, 1)) < S.Half) return true; } return false; }
 	double KerbGap(double X, double Y) const { double Best = 1e9, Ex, Ey; for (const Island& I : Yard->Islands) Best = std::min(Best, I.Edge(X, Y, Ex, Ey)); return Best - Yard->Half; }      // of a tyre, however far
@@ -315,7 +318,7 @@ private:
 		Forgot(Now.For, Late);
 		Now.For = Why::None;
 	}
-	void Forgot(Why For, double Late) { Book_(For == Why::Go ? "go_signal_kept" : For == Why::Change ? "change_signal_kept" : "turn_signal_kept", Late, L.OffS); }
+	void Forgot(Why For, double Late) { Want(Book_(For == Why::Go ? "go_signal_kept" : For == Why::Change ? "change_signal_kept" : "turn_signal_kept", Late, L.OffS), {{T - Late, T, 0, 2}}); }
 	const Blink* Lit(int Side, double From, double To) const { const Blink* B = nullptr; for (const Blink& Q : Now.Blinks) if (Q.Side == Side && Q.T0 <= To && Q.T1 >= From) { if (!B) B = &Q; } return B; }
 	void Served(Why For, int Side) { if (Now.Lever == Side) { Now.For = For; Now.ForSide = Side; Now.ForT = T; Now.ForOdo = Odo; } else if (Now.Lever == 0) Now.For = Why::None; }
 
@@ -349,17 +352,17 @@ private:
 		if (Now.HillStop && M->C->G == Gear::D)
 		{
 			if (!Now.HillHand) Book_("hint_hill_hand");
-			if (!Sight.Seen(Eyes::Bits(See::BackRight), Now.GoT - L.Fresh, Now.GoT + 0.2)) Book_("hint_hill_look");
+			if (!Sight.Seen(Eyes::Bits(See::BackRight), Now.GoT - L.Fresh, Now.GoT + 0.2)) Want(Book_("hint_hill_look"), {{Now.GoT - L.Fresh, Now.GoT + 0.2, Eyes::Bit(See::BackRight), 0}});
 			Now.HillStop = false;
 		}
 		if (!WasParked || M->C->G != Gear::D || (!Now.Formal && (!AtBerth() || LeftGap() > 1.2))) return;
 		if (Now.Formal && !M->Fits) Book_("seat");
 		Now.Formal = false;
-		if (!Checked && !Mirrors(Tried ? Now.RestT : 0)) Book_("mirrors");      // on the way to the start they were looked at for other reasons
+		if (const double From = Tried ? Now.RestT : 0; !Checked && !Mirrors(From)) Want(Book_("mirrors"), {{From, Now.GoT, Eyes::Bit(See::Room), 0}, {From, Now.GoT, Eyes::Bit(See::LeftMirror), 0}, {From, Now.GoT, Eyes::Bit(See::RightMirror), 0}});      // on the way to the start they were looked at for other reasons
 		Checked = true;
-		if (!Sight.Seen(Eyes::Bit(See::BackRight), Now.GoT - L.Fresh, Now.GoT + 0.2)) Book_("look_go", 0, L.Fresh);
-		else if (Sight.Last(Eyes::Bits(See::BackRight, See::BackLeft, See::LeftMirror, See::Room), Now.GoT + 0.2) != See::BackRight) Book_("hint_go_order");
-		if (!Lit(-1, Now.GoT - 0.1, Now.GoT + 0.5)) Book_("go_signal_none");
+		if (!Sight.Seen(Eyes::Bit(See::BackRight), Now.GoT - L.Fresh, Now.GoT + 0.2)) Want(Book_("look_go", 0, L.Fresh), {{Now.GoT - L.Fresh, Now.GoT + 0.2, Eyes::Bit(See::BackRight), 0}});
+		else if (Sight.Last(Eyes::Bits(See::BackRight, See::BackLeft, See::LeftMirror, See::Room), Now.GoT + 0.2) != See::BackRight) Want(Book_("hint_go_order"), {{Now.GoT - L.Fresh, Now.GoT + 0.2, Eyes::Bit(See::BackRight), 0}});
+		if (!Lit(-1, Now.GoT - 0.1, Now.GoT + 0.5)) Want(Book_("go_signal_none"), {{Now.GoT - 3, Now.GoT + 0.5, 0, -1}});
 		Now.Leaving = true; Now.LeaveD = Now.D; Now.LeaveOdo = Odo; Now.Settled = false;
 	}
 
@@ -424,7 +427,7 @@ private:
 		{
 			if (Now.Back == 0) { Now.BackT0 = T; Now.BackSeen = false; }
 			Now.Back -= Now.Moved; Now.Fore = 0;
-			if (!Now.BackSeen && Now.Back > L.SwitchM) { Now.BackSeen = true; if (!Sight.Seen(Eyes::Bits(See::BackLeft, See::BackRight), Now.BackT0 - L.Fresh, Now.BackT0 + 0.2)) Book_("look_back"); }
+			if (!Now.BackSeen && Now.Back > L.SwitchM) { Now.BackSeen = true; if (!Sight.Seen(Eyes::Bits(See::BackLeft, See::BackRight), Now.BackT0 - L.Fresh, Now.BackT0 + 0.2)) Want(Book_("look_back"), {{Now.BackT0 - L.Fresh, Now.BackT0 + 0.2, Eyes::Bits(See::BackLeft, See::BackRight), 0}}); }
 			if (Now.In && !Now.Counted && Now.Back > L.SwitchM)
 			{
 				Now.Counted = true;
@@ -437,7 +440,7 @@ private:
 		}
 		if (Now.Back > 0 && (Now.Moved > 0 || Resting()))
 		{
-			if (Now.Back > 0.8 && Now.BackS - Now.BackT0 > 1.5 && !Sight.Seen(Eyes::Bits(See::BackLeft, See::BackRight, See::Left, See::Right), Now.BackT0 + 0.3, Now.BackS)) Book_("look_backing");
+			if (Now.Back > 0.8 && Now.BackS - Now.BackT0 > 1.5 && !Sight.Seen(Eyes::Bits(See::BackLeft, See::BackRight, See::Left, See::Right), Now.BackT0 + 0.3, Now.BackS)) Want(Book_("look_backing"), {{Now.BackT0 + 0.3, Now.BackS, Eyes::Bits(See::BackLeft, See::BackRight, See::Left, See::Right), 0}});
 			Now.Back = 0;
 		}
 		if (Now.Moved > 0 && (Now.Fore += Now.Moved) > L.SwitchM) Now.Counted = false;
@@ -561,7 +564,7 @@ private:
 			if (A.Stop || A.Blind || A.Narrow)
 			{
 				const double Since = A.Stop ? std::max(Now.LastStopT, T - 25) - 1.5 : T - 8;
-				if (!Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), Since) || !Sight.Seen(Eyes::Bits(See::Right, See::BackRight), Since)) Book_("look_cross");
+				if (!Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), Since) || !Sight.Seen(Eyes::Bits(See::Right, See::BackRight), Since)) Want(Book_("look_cross"), Both(Since));
 			}
 		}
 		const bool Gone[4] = {Mx > K.X1, My > K.Y1, Mx < K.X0, My < K.Y0};
@@ -589,17 +592,20 @@ private:
 		const double Limit = ToLeft ? L.TurnLeft : L.TurnRight, Begun = P.TurnT > 0 ? P.TurnT : T;
 		// lamp
 		const Blink* B = Lit(Side, P.T, Begun + 0.3);
-		if (!B) Book_(Lit(Side, Begun, T) ? "turn_signal_late" : Lit(Side, P.T - 4, P.T) ? "turn_signal_early" : "turn_signal_none");
+		double From = P.T - 3;                                                // the lamp belongs on from 30 m before the crossing
+		if (A.On >= 0) for (const Sample& Q : P.Way) if (Q.S >= A.Edge - L.TurnSignal) { From = Q.T; break; }
+		const Due On{From, P.HalfT > 0 ? P.HalfT : T, 0, Side};
+		if (!B) Want(Book_(Lit(Side, Begun, T) ? "turn_signal_late" : Lit(Side, P.T - 4, P.T) ? "turn_signal_early" : "turn_signal_none"), {On});
 		else
 		{
 			const double Before = P.Odo - B->Odo0;
-			if ((Before < -0.3 && !A.Narrow) || (P.Room > L.TurnSignal + 8 && Before < L.TurnSignal * 0.8)) Book_("turn_signal_late", std::max(0.0, Before));
-			else if (B->T1 < P.HalfT) Book_("turn_signal_early");
+			if ((Before < -0.3 && !A.Narrow) || (P.Room > L.TurnSignal + 8 && Before < L.TurnSignal * 0.8)) Want(Book_("turn_signal_late", std::max(0.0, Before)), {On});
+			else if (B->T1 < P.HalfT) Want(Book_("turn_signal_early"), {On});
 		}
 		Served(Why::Turn, Side);
 		// eyes
-		if (ToLeft && !Sight.Seen(Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), Begun - L.BeforeTurn, Begun + 0.3)) Book_("look_left");
-		if (!ToLeft && !Sight.Seen(Eyes::Bits(See::RightMirror, See::Right, See::BackRight), Begun - 2 * L.BeforeTurn)) Book_("hint_right_look");
+		if (ToLeft && !Sight.Seen(Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), Begun - L.BeforeTurn, Begun + 0.3)) Want(Book_("look_left"), {{Begun - L.BeforeTurn, Begun + 0.3, Eyes::Bits(See::LeftMirror, See::Left, See::BackLeft), 0}});
+		if (!ToLeft && !Sight.Seen(Eyes::Bits(See::RightMirror, See::Right, See::BackRight), Begun - 2 * L.BeforeTurn)) Want(Book_("hint_right_look"), {{Begun - 2 * L.BeforeTurn, T, Eyes::Bits(See::RightMirror, See::Right, See::BackRight), 0}});
 		if (P.TurnTop > Limit) Book_("slow_turn", P.TurnTop, Limit);
 		// to the side in time
 		if (A.On >= 0 && !P.Way.empty())
@@ -662,7 +668,7 @@ private:
 		if (Now.Leaving && Q.Side < 0)
 		{
 			const Blink* B = Lit(-1, Now.GoT - 0.1, Now.GoT + 0.5);
-			if (B && B->T1 < Q.T1 - 0.7) Book_("go_signal_early");
+			if (B && B->T1 < Q.T1 - 0.7) Want(Book_("go_signal_early"), {{Now.GoT - 3, Q.T1, 0, -1}});
 			Left();
 			return;
 		}
@@ -686,17 +692,18 @@ private:
 		const int Back = Now.PullSide;
 		Now.PullSide = Q.Side; Now.PullOdo = Odo; Now.PullOn = Now.On;
 		const Blink* B = Lit(Q.Side, Q.T0 - 0.2, Q.T1);
-		if (!B) Book_("change_signal_none");
+		const Due On{Q.T0 - 3, Q.T1, 0, Q.Side};
+		if (!B) Want(Book_("change_signal_none"), {On});
 		else
 		{
 			const double Lead = Q.T0 - B->T0, Need = std::min(L.ChangeSignal, Q.RoomS - 1);
-			if (Lead < std::max(0.0, Need)) Book_("change_signal_late", std::max(0.0, Lead));
-			else if (B->T1 < Q.T1 - 0.7) Book_("change_signal_early");
+			if (Lead < std::max(0.0, Need)) Want(Book_("change_signal_late", std::max(0.0, Lead)), {On});
+			else if (B->T1 < Q.T1 - 0.7) Want(Book_("change_signal_early"), {On});
 			if (B->T1 > 1e17) Served(Why::Change, Q.Side);
-			else if (B->T1 - Q.T1 > L.OffS) Book_("change_signal_kept", B->T1 - Q.T1, L.OffS);
+			else if (B->T1 - Q.T1 > L.OffS) Want(Book_("change_signal_kept", B->T1 - Q.T1, L.OffS), {{Q.T1, B->T1, 0, 2}});
 		}
 		const unsigned Mirrors = Eyes::Bits(See::Room, Q.Side > 0 ? See::LeftMirror : See::RightMirror), Direct = Q.Side > 0 ? Eyes::Bits(See::Left, See::BackLeft) : Eyes::Bits(See::Right, See::BackRight);
-		if (!Sight.Seen(Mirrors, Q.T0 - L.Mirror, Q.T0 + 0.3) || !Sight.Seen(Direct, Q.T0 - L.Fresh, Q.T0 + 0.3)) Book_("look_change", 0, L.Fresh);
+		if (!Sight.Seen(Mirrors, Q.T0 - L.Mirror, Q.T0 + 0.3) || !Sight.Seen(Direct, Q.T0 - L.Fresh, Q.T0 + 0.3)) Want(Book_("look_change", 0, L.Fresh), {{Q.T0 - L.Mirror, Q.T0 + 0.3, Mirrors, 0}, {Q.T0 - L.Fresh, Q.T0 + 0.3, Direct, 0}});
 		// a reason: something in the way, the turn that comes, the pole, back to where it was before
 		if (Led && B && Q.Side != NextSide && !NearBlock(45) && !Pulling(Q.Side) && !(Back == -Q.Side && Since < 80) && Q.RoomS > 6) Book_("needless_change", std::abs(Q.Way));
 	}
@@ -791,7 +798,7 @@ private:
 		{
 			if (M->Alarm) Book_("rail_alarm");
 			const double Since = std::max(Now.LastStopT, T - 25) - 1.5;
-			if (!M->D->Window || !Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), Since) || !Sight.Seen(Eyes::Bits(See::Right, See::BackRight), Since)) Book_("look_rail");
+			if (!M->D->Window || !Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), Since) || !Sight.Seen(Eyes::Bits(See::Right, See::BackRight), Since)) { std::vector<Due> D = Both(Since); if (!M->D->Window) D.push_back({Since, T, 0, 3}); Want(Book_("look_rail"), D); }
 			Now.RailStood = false;
 		}
 		Now.OnRail = In && (Front || Now.OnRail);
@@ -820,8 +827,9 @@ private:
 			{
 				bool On = false;
 				for (const Blink& Q : Now.Blinks) On |= Q.Side == 1 && Odo - Q.Odo0 < 90 && Q.T1 > T - 12;
-				if (!On) Book_("change_signal_none");
-				if (!Sight.Seen(Eyes::Bits(See::Room, See::LeftMirror), Now.JoinT - 9) || !Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), Now.JoinT - 9)) Book_("look_change", 0, L.Fresh);
+				const double From = Now.JoinT - 9;
+				if (!On) Want(Book_("change_signal_none"), {{From, Now.RestT, 0, 1}});
+				if (!Sight.Seen(Eyes::Bits(See::Room, See::LeftMirror), From) || !Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), From)) Want(Book_("look_change", 0, L.Fresh), {{From, Now.RestT, Eyes::Bits(See::Room, See::LeftMirror), 0}, {From, Now.RestT, Eyes::Bits(See::Left, See::BackLeft), 0}});
 			}
 		}
 	}
@@ -871,7 +879,7 @@ private:
 		if (!M->D->Door) { if (Out) { Done = true; if (!RoomSeen) Book_("look_mirror"); } return; }
 		if (!Resting() || Odo < 5 || Muted) return;
 		if (Goal >= 0 && !Now.Settled) { const Berth& B = Map.Berths[(size_t)Goal]; Book_("pole", B.On == Now.On && B.Way == Now.Way ? std::min(std::abs(B.Pole - Now.S), 99.0) : 99, L.Pole); }
-		if (!Sight.Seen(Eyes::Bit(See::BackRight), T - L.Fresh)) Book_("look_out");
+		if (!Sight.Seen(Eyes::Bit(See::BackRight), T - L.Fresh)) Want(Book_("look_out"), {{T - L.Fresh, T, Eyes::Bit(See::BackRight), 0}});
 		if (!M->Hand) Book_("park_hand");
 		if (M->D->Runs()) Book_("park_engine");
 		if (M->C->G != Gear::P) Book_("park_gear");

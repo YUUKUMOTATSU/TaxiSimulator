@@ -1,0 +1,113 @@
+﻿key,item,row,right
+door,start,hand,关好车门再挂挡起步
+mirrors,start,eyes,起步前依次看车内镜、左侧镜、右侧镜，每面停 0.3 秒以上
+hand,start,hand,先放下手刹，再松刹车起步
+engine,start,brake,右脚踩住刹车，再按启动键
+shift,start,brake,换挡前踩住刹车
+belt,board,hand,坐好以后先系安全带，再点火
+jump,start,gas,油门慢慢踩下去，先踩一点点，车动了再加
+rev,start,gas,车没动的时候不踩油门
+roll_small,hill,hand,坡上停车先拉手刹；踩油门到车头微微抬起，再放手刹
+roll_mid,hill,hand,坡上停车先拉手刹；踩油门到车头微微抬起，再放手刹
+roll_far,hill,hand,感觉车往后溜，马上踩刹车，重新拉手刹再起步
+dawdle,signal,signal,看着信号灯等，绿灯亮后 5 秒以内起步
+stuck,signal,signal,绿灯亮了就起步，不能等到下一次红灯
+task_speed,speed,speed,出弯摆正后马上加速，尽早到指示速度，再保持
+flow_speed,speed,speed,直线上开到大约 20 km/h，不要一路蠕行
+over_speed,speed,speed,接近指示速度时松一点油门，看速度表，别超过
+go_signal_none,start,lamp,起步前打右灯，约 3 秒后再动
+go_signal_early,start,lamp,右灯一直开着，并入车道、车身走直后再关
+go_signal_kept,start,lamp,车身走直后 3 秒以内关掉右灯
+change_signal_none,obstacle,lamp,变线前约 3 秒打灯，去和回都要打
+change_signal_early,obstacle,lamp,灯一直开到变线完成、车身走直
+change_signal_kept,obstacle,lamp,变线完成走直后，3 秒以内自己关灯
+change_signal_late,obstacle,lamp,先打灯，数 3 秒，再动方向盘
+turn_signal_none,left,lamp,路口前 30 米打灯
+turn_signal_early,left,lamp,灯一直开到转完，方向盘回正时自动关
+turn_signal_kept,left,lamp,转完走直后看一眼仪表，灯没灭就自己关
+turn_signal_late,left,lamp,路口前 30 米就打灯；路太短时一进这段路就打
+look_go,start,eyes,起步前 3 秒以内，最后直接看一次右后方
+look_back,s,eyes,挂 R 之后、松刹车之前，先回头看左后和右后
+look_backing,s,eyes,倒车时一直看着后方和左右，不只看前面
+look_left,left,eyes,转左前 4 秒以内看左侧镜，再直接看左后方
+look_change,obstacle,eyes,变线前先看车内镜和侧镜，再直接看侧后方，3 秒以内动方向盘
+look_cross,left,eyes,进路口前看左、看右，每边停 0.3 秒以上
+look_mirror,goal,eyes,平时每隔一段路看一次车内镜，减速前也看
+look_rail,rail,eyes,停稳后打开车窗，看左、看右，再通过
+look_away,speed,eyes,看镜子和左右都要快，2 秒以内回到前方
+look_out,goal,eyes,开门前直接看右后方，确认没有车和人
+brake_once,speed,brake,分两三次踩：先轻踩让后车知道，再踩深减速
+brake_wait,signal,brake,停着等的时候一直踩住刹车
+brake_rough,blind,brake,早一点轻踩，快停下时再松一点
+creep,signal,brake,停下后踩住刹车不放，直到该走的时候
+brake_sharp,speed,brake,看远一点，早一点开始轻踩刹车
+bend_small,bend,speed,弯前直线上把速度减到 20 km/h 以下
+bend_big,bend,speed,弯前直线上把速度减到 20 km/h 以下
+bend_brake,bend,brake,弯前减完速，弯里只松油门或轻踩油门
+switch_back,s,path,进弯前贴着外侧走，给内侧后轮留出地方
+cannot_pass,s,path,倒车要倒够，摆正以后再往前，不要一点点挪
+sharp_wheel,speed,path,方向盘慢慢转，速度快的时候只转一点
+weave_small,speed,path,眼睛看远处，方向盘只轻轻修正
+weave_big,speed,path,眼睛看远处，方向盘只轻轻修正
+line_far,left,speed,车头离停止线 2 米以内再停稳
+pole,goal,path,车头前端和标杆对齐，差 0.3 米以内
+left_open,left,path,左转前靠左，车身离左边 1 米以内
+side_gap,obstacle,path,离停着的车 1 米以上，离没有人的障碍物 0.5 米以上
+kerb_touch,s,path,感觉要碰就先停，看后方，倒车重来；第 1 次倒车不扣分
+kerb_up,s,path,一有压上的感觉马上停，原路退回来
+kerb_far,s,path,压上路缘后立刻停下，绝不能继续往前开
+body_light,crank,path,车头不能越过标杆；离得太近先停，再倒车
+body_hard,crank,path,碰到东西马上停，挂 R 退开
+right_side,obstacle,path,避开障碍物以外的时候都要在中线左侧
+narrow_none,s,path,左转进窄路前先靠左，离左边 1 米以内
+narrow_open,s,path,左转进窄路前先靠左，离左边 1 米以内
+narrow_late,s,path,离入口还有 15 米以上时就靠好左边
+narrow_swing,s,path,左转前不要先往右摆，用慢速和早打方向来转
+cross_left_none,left,path,路口前 30 米开始靠左，离左边 1 米以内
+cross_left_late,left,path,离路口还有 15 米以上时就靠好左边
+cross_left_swing,left,path,左转前不要先往右摆
+cross_right_none,right,path,路口前 30 米开始靠中线，离中线 0.5 米以内
+cross_right_open,right,path,右转前贴近中线，离中线 0.5 米以内
+cross_right_late,right,path,离路口还有 15 米以上时就靠好中线
+cross_right_swing,right,path,右转前不要先往左摆
+left_wide,left,path,贴着左边慢慢转，左后轮离左边 1 米以内
+right_early,right,path,开到路口中心附近再往右转，走中心的内侧
+right_outside,right,path,从路口中心的内侧转过去，不绕到外侧
+slow_turn,left,speed,进路口前减到左转 12、右转 15 km/h 以下
+slow_blind,blind,speed,进路口前减到 12 km/h 以下，随时能停
+slow_crest,hill,speed,到坡顶前减到 12 km/h 以下
+slow_steep,hill,speed,下坡一直轻踩刹车，保持 12 km/h 以下
+on_zebra,right,path,前面没有空位时，停在人行横道之前
+red,signal,signal,红灯停在停止线前，车头不过线
+amber,signal,signal,看到黄灯，停得下就停
+no_stop,left,speed,车头到停止线之前完全停住，数一秒再走
+rail_no_stop,rail,speed,不管有没有警报，都在停止线前完全停住
+rail_alarm,rail,path,警报响着就停在线前等，栏杆全开、警报停了再走
+rail_inside,rail,path,对面放得下整辆车再进，进去以后不停
+park_hand,goal,hand,停稳后先拉手刹
+park_engine,goal,gas,挂 P 以后熄火
+park_gear,goal,hand,拉手刹后挂 P
+park_far,goal,path,靠左停，车身离左边 0.3 米以内
+park_askew,goal,path,停之前把车身摆正，前后离左边一样远
+helped,bend,brake,离前面的东西还远就开始减速
+below_pass,,path,一项一项地练：看错题本里扣得最多的几项
+hint_right_look,right,eyes,右转前看右侧镜，再直接看右后方
+hint_go_order,start,eyes,看完左边和镜子，最后一眼看右后方，然后起步
+hint_hill_look,hill,eyes,坡上起步也是起步：看车内镜、右侧镜和右后方
+hint_hill_hand,hill,hand,坡上停稳后先拉手刹，再松脚
+hint_middle,speed,path,车身走在车道中间，离中线远一点
+hint_walk,board,eyes,从车头开始逆时针绕：车前、左侧、车后、右侧
+hint_in_look,board,eyes,开门前先看右后方有没有车
+hint_door_close,board,hand,门关到约 10 厘米处停一下，看后方，再关紧
+hint_lock,board,hand,关门以后马上锁门
+hint_mirror_set,board,eyes,坐好以后调三面镜子，直到能看见后方
+hint_engine_order,board,hand,顺序是座椅、镜子、安全带，最后点火
+hint_lamps,board,eyes,点火后看一眼仪表，警告灯灭了再挂挡
+hint_foot,goal,brake,先熄火，再松开刹车
+hint_out_ready,goal,hand,下车前把座椅滑到最后，靠背放低一点
+hint_door_stop,goal,eyes,门开约 10 厘米停住，回头看右后方，再开大
+hint_out_close,goal,hand,从外面关门也先停在约 10 厘米处，再关紧
+hint_out_lock,goal,hand,关门后锁门，再离开
+seat,board,hand,起步前把座椅、靠背、方向盘都调到合适
+needless_change,speed,path,没有障碍物、不转弯就不变线
+order,,path,听不清就慢下来，按考官最后说的方向走
