@@ -12,7 +12,7 @@ namespace sim
 {
 struct Act
 {
-	enum class Do { Look, Blink, Stop, Wait, Green, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way } What;
+	enum class Do { Look, Blink, Stop, Wait, Green, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way, Light } What;      // Light: up to this line of the signal (A = 1 or 0, its phase A or B), and on when it is green
 	double At = -1;                             // when the bumper has come this far along the way, metres; below 0: right after the one before
 	double A = 0, B = 0, C = 0;
 };
@@ -50,6 +50,7 @@ struct Pupil
 
 	explicit Pupil(const Lesson& From, double Reach = 3.44) : L(&From), Front(Reach) { Take(0); }
 	void Pose(const CarSpec& S, double& X, double& Y, double& Yaw) const { Eye.Pose(S, 0, X, Y, Yaw); }
+	void Place(double Along) { Eye.At = Along; }                              // rear axle along the way
 
 	Orders Step(const Car& C, const Gauges& G, const Signals& Clock, double Dt)
 	{
@@ -65,7 +66,7 @@ struct Pupil
 		while (Next < L->Acts.size() && !Busy)
 		{
 			const Act& A = L->Acts[Next];
-			if (A.At >= 0 && A.At > S && A.What != Act::Do::Stop) break;
+			if (A.At >= 0 && A.At > S && A.What != Act::Do::Stop && A.What != Act::Do::Light) break;
 			switch (A.What)
 			{
 			case Act::Do::Look: Glances.push_back({(See)(int)A.A, A.B}); break;
@@ -74,6 +75,10 @@ struct Pupil
 			case Act::Do::Foot: Foot = A.A; break;
 			case Act::Do::Way: Take((size_t)A.A); Eye.Step(C); break;
 			case Act::Do::Stop: if (!Held) { if (Rest && A.At - S < 0.3) { Held = true; Foot = 0.25; } else Busy = true; } break;
+			case Act::Do::Light:
+				if (Held && Stage == 1) { Busy = Clock.Car(A.A > 0 ? "A" : "B") != Lamp::Green; if (!Busy) Held = false; }
+				else if (S < A.At + 0.8) { Busy = true; if (Rest && A.At - S < 0.3) { Held = true; Foot = 0.25; Stage = 1; } }
+				break;
 			case Act::Do::Wait: if ((Passed += Dt) < A.A) Busy = true; break;
 			case Act::Do::Green: Busy = Clock.Car(A.A > 0 ? "A" : "B") != Lamp::Green; break;
 			case Act::Do::Raw: Busy = (Passed += Dt) <= A.C; if (Busy) { In.Throttle = A.A; In.Brake = A.B; } else { Hold = A.A; Held = false; } break;
@@ -94,7 +99,7 @@ struct Pupil
 		}
 		const bool Own = Busy && Next < L->Acts.size() && (L->Acts[Next].What == Act::Do::Raw || L->Acts[Next].What == Act::Do::Back || L->Acts[Next].What == Act::Do::Roll || (L->Acts[Next].What == Act::Do::Kerb && Stage == 1));
 		if (Held && !Own) { In.Brake = Foot; Tap = 0; Hold = 0; }
-		else if (!Own) Drive(C, S, In, Dt);
+		else if (!Own) Drive(C, S, In, Clock, Dt);
 		// eyes
 		if (!Glances.empty())
 		{
@@ -116,7 +121,7 @@ private:
 	void Take(size_t I) { Now_.Way = L->Ways[I]; Now_.Kmh = L->Kmh; Eye = Pilot(&Now_); }
 
 	// Up to the speed that everything ahead allows, and down again in good time; from 20 km/h with a first light touch.
-	void Drive(const Car& C, double S, CarInput& In, double Dt)
+	void Drive(const Car& C, double S, CarInput& In, const Signals& Clock, double Dt)
 	{
 		const double V = std::max(0.0, C.U), Reach = Clamp(0.9 + 0.55 * V, 1.3, 7);
 		double Want = L->Kmh / 3.6, Need = 0;
@@ -128,7 +133,8 @@ private:
 			if (Bend > 2e-3) Limit(D - Reach, std::max(1.5, std::sqrt(L->Side / Bend)));
 		}
 		bool Halt = false; double Far = 0;
-		for (size_t I = Next; I < L->Acts.size(); ++I) if (L->Acts[I].What == Act::Do::Stop && L->Acts[I].At >= 0) { Far = L->Acts[I].At - S; Halt = true; Limit(Far - 0.02, 0); break; } else if (L->Acts[I].What == Act::Do::Way) break;
+		const auto Red = [&](const Act& A) { if (A.What != Act::Do::Light) return false; const Lamp Lit = Clock.Car(A.A > 0 ? "A" : "B"); return Lit == Lamp::Red || (Lit == Lamp::Yellow && A.At - S > V * V / 5.8); };
+		for (size_t I = Next; I < L->Acts.size(); ++I) if ((L->Acts[I].What == Act::Do::Stop || Red(L->Acts[I])) && L->Acts[I].At >= 0) { Far = L->Acts[I].At - S; Halt = true; Limit(Far - 0.02, 0); break; } else if (L->Acts[I].What == Act::Do::Way) break;
 		if (Halt && Far < 0.03) { In.Brake = 0.3; return; }
 		if (Tap == 0 && Need > 1.2) Tap = !L->Hard && V * 3.6 > 19 ? 1 : 3;
 		if (Tap == 1) { In.Brake = 0.08; if ((Pump += Dt) > 0.5) { Tap = 2; Pump = 0; } return; }

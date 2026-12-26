@@ -40,7 +40,6 @@ struct Rules
 		return Error.empty();
 	}
 
-private:
 	static std::vector<std::vector<std::string>> Table(const std::string& T)        // as spreadsheets write it: quotes around what holds a comma
 	{
 		std::vector<std::vector<std::string>> Rows;
@@ -60,13 +59,14 @@ private:
 	}
 };
 
-struct Where { double T = 0, X = 0, Y = 0, Yaw = 0, Kmh = 0; std::string Place; };      // seconds since the start, metres, radians
+struct Where { double T = 0, X = 0, Y = 0, Yaw = 0, Kmh = 0; std::string Place; int Leg = 0; };      // seconds since the start, metres, radians; which part of the test, from 1
 struct Fault { const Rule* R = nullptr; Where At; double Value = 0, Limit = 0; };
 
 struct Sheet
 {
 	const Rules* Book = nullptr;
 	int Pass = 70;
+	int Again = 0;                              // how often it was stopped and taken up again: then it is no longer a real test
 	std::vector<Fault> List;
 
 	int Add(const char* Key, const Where& At, double Value = 0, double Limit = 0)

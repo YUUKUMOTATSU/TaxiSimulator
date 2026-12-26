@@ -47,8 +47,10 @@ struct Moment                                   // everything the examiner can s
 	bool Hand = false, Alarm = false;           // handbrake; the level crossing rings
 	int Blinker = 0;                            // lever: 1 left, -1 right
 	double Look = 0, Nod = 0;                   // the driver's eyes, degrees, right and up positive
+	bool Fits = true;                           // seat, backrest and steering wheel are where they should be
 	std::vector<Knock> Hits;
 };
+struct Stand_ { int On = -1, Way = 1; double S = 0, D = 0, H = 0; const Passage* In = nullptr; bool Rest = false; };      // where the car is: street, bumper along it, middle to the left of its middle line, turned against it; narrow passage
 
 struct Examiner
 {
@@ -60,10 +62,15 @@ struct Examiner
 	Sheet Paper;
 	bool Exam = false;                          // a whole test: falling below the pass mark ends it
 	std::vector<int> News;                      // lines of the sheet that are new or got worse in the last step
-	std::vector<std::string> Said;              // what the examiner said in the last step
+	std::vector<std::string> Said;              // what the examiner said in the last step, keys of words.csv
 	bool Helping = false;                       // the examiner stands on the second brake
 	bool Out = false, Done = false;             // the driver has got out; and has closed the door
 	double T = 0, Odo = 0;                      // seconds, metres since the start
+	// Of a whole test, told by Guide (Tour.h):
+	bool Muted = false;                         // on the way to the start nothing counts
+	bool Led = false;                           // the examiner says where to go: a lane is changed for a reason, and a speed holds when it was asked for
+	int Leg = 0, NextSide = 0, Goal = -1;       // part of the test, from 1; the side of the turn that comes next, 1 left, -1 right; the berth where it ends
+	std::vector<bool> Asked;                    // the stretches whose speed was asked for
 
 	// Texts of judge.json, points.csv and the course.
 	bool Open(const std::string& Judge, const std::string& Points, const std::string& CourseText, const Course* C, std::string& Error)
@@ -84,13 +91,25 @@ struct Examiner
 	void Begin()
 	{
 		Paper = Sheet(); Paper.Book = &Book; Paper.Pass = Needed;
-		T = Odo = 0; Out = Done = Checked = RoomSeen = false;
+		T = Odo = 0; Out = Done = Checked = Tried = RoomSeen = Muted = Led = false;
+		Leg = NextSide = 0; Goal = -1; Asked.clear();
 		News.clear(); Said.clear();
 		Sight.Reset(0);
 		Jump();
 	}
 	// The car was put somewhere else: nothing of what it was doing counts any more, the sheet stays.
 	void Jump() { M = nullptr; Now = State(); Now.Rest = L.Still; Now.RestT = T; Now.Parked = true; Helping = false; Sight.Reset(T); }
+
+	// Taken up again after it was stopped, from a place on the way: what was written down since then is gone.
+	void Again(size_t Lines, const std::vector<bool>& Told, bool AtStart)
+	{
+		if (Lines < Paper.List.size()) Paper.List.erase(Paper.List.begin() + (long)Lines, Paper.List.end());
+		++Paper.Again;
+		Out = Done = false; Asked = Told; News.clear(); Said.clear();
+		Jump();
+		if (AtStart) Formal();
+	}
+	bool Starting() const { return Now.Formal; }
 
 	void Step(const Moment& Seen, double Dt)
 	{
@@ -107,7 +126,7 @@ struct Examiner
 		Stood = Resting();
 		if (First) { Now.Was = C.G; Now.Ran = Seen.D->Runs(); Now.Door = Seen.D->Door; }
 		Odo += std::abs(Now.Moved);
-		Kmh = std::abs(C.Kmh());
+		Kmh = std::abs(C.Kmh()); Climb = Seen.G->Slope;
 		Cos = std::cos(C.Yaw); Sin = std::sin(C.Yaw);
 		const double Rear = C.S.WheelBase - C.S.Front;
 		Fx = C.X + (C.S.Front + Hull.Nose) * Cos; Fy = C.Y + (C.S.Front + Hull.Nose) * Sin;
@@ -148,7 +167,13 @@ struct Examiner
 		for (const Berth& B : Map.Berths) if (B.On == Now.On && B.Way == Now.Way && std::abs(B.Pole - Now.S) < L.BerthM) return B.Id;
 		return Map.Streets[(size_t)Now.On].Id;
 	}
-	int Street_() const { return Now.On; }
+	Stand_ At() const { return {Now.On, Now.Way, Now.S, Now.D, Now.H, Now.In, Resting()}; }
+	bool Parking() const { return AtBerth() && Resting() && Now.Settled; }      // at a pole, handbrake or P
+	double Slope() const { return Climb; }
+	// The start that is judged in full, from standing at the pole.
+	void Formal() { Muted = false; Now.Formal = Now.Parked = Now.Settled = true; Now.Checked = false; Now.Open.clear(); Now.Side = false; Now.For = Why::None; }
+	// Something that was judged elsewhere: getting in, or not following the examiner.
+	int Note(const char* Key, double Value = 0, double Limit = 0) { return Book_(Key, Value, Limit); }
 
 private:
 	enum class Why { None, Go, Change, Turn };
@@ -160,8 +185,10 @@ private:
 	{
 		int J, From; double T, Odo, Room;                                    // when it came in; how far it had driven on that street
 		std::vector<Sample> Way;                                             // and how it came
-		double Turned = 0, Top = 0, TurnTop = 0, TurnT = 0, HalfT = 0, RearGap = 1e9, Inner = 0;
+		double Turned = 0, Top = 0, TurnTop = 0, TurnT = 0, HalfT = 0, RearGap = 1e9, Inner = 0, Cx = 0, Cy = 0;      // the corner on its left
 		bool Outside = false, Looked = false;
+		int Leg = 0;                                                         // the part of the test it belongs to, also when the next one has begun
+		int Kept = 0; double KeptT = 0, KeptOdo = 0, KeptEnd = 0; Why KeptFor = Why::None;      // the lamp was still on from the last turn: it may be meant for this one
 	};
 
 	struct State
@@ -170,7 +197,7 @@ private:
 		double X = 0, Y = 0, Moved = 0, Dt = 0;
 		sim::Gear Was = sim::Gear::P; bool Ran = true, Door = false;
 		// street
-		int On = -1, Way = 1; double S = 0, D = 0, H = 0, JoinS = 0, JoinT = 0;
+		int On = -1, Way = 1; double S = 0, D = 0, H = 0, JoinS = 0, JoinT = 0; bool Bent = false;      // still in the bend or turn that led to this street
 		std::deque<Sample> Past;
 		// blinker
 		std::deque<Blink> Blinks; int Lever = 0;
@@ -178,7 +205,8 @@ private:
 		// standing and starting
 		double Rest = 0, RestT = 0, GoT = -1e9, GoWay = 0, HandWay = 0; bool Parked = false, Hand = false, HillHand = false, Checked = false, Jumped = false;
 		bool Leaving = false; double LeaveD = 0, LeaveOdo = 0;                // away from the side of the street
-		bool Settled = false;                                                 // at this pole it has been measured
+		bool Settled = false, Formal = false;                                 // at this pole it has been measured; the next start is judged wherever it stands
+		int PullSide = 0, PullOn = -1; double PullOdo = -1e9;                              // the last change of lane that was judged
 		// kerbs and things
 		int Roll = -1; double On4[4] = {}, KerbT = -1e9; std::vector<Mark> Marks; int Hit = -1; double HitT = -1e9, Press = 0;
 		// narrow passage
@@ -207,12 +235,14 @@ private:
 	const Moment* M = nullptr;
 	State Now;
 	int Needed = 70;                                                          // points to pass
-	bool Checked = false, Stood = false;                                      // the mirrors, before the first start; at rest when this step began
+	bool Checked = false, Tried = false, Stood = false;                       // the mirrors, before the first start; it has driven to the start; at rest when this step began
+	double Climb = 0;                                                         // of the road, forwards
 	double Kmh = 0, Cos = 1, Sin = 0, Fx = 0, Fy = 0, Mx = 0, My = 0, Bx = 0, By = 0;      // bumper; middle between the axles; middle of the body
 
-	Where Here() const { return {T, Now.X, Now.Y, M ? M->C->Yaw : 0, Kmh, Place()}; }
+	Where Here() const { return {T, Now.X, Now.Y, M ? M->C->Yaw : 0, Kmh, Place(), Leg}; }
 	int Book_(const char* Key, double Value = 0, double Limit = 0)
 	{
+		if (Muted) return -1;
 		const int I = Paper.Add(Key, Here(), Value, Limit);
 		if (I >= 0) News.push_back(I);
 		return I;
@@ -231,7 +261,7 @@ private:
 	{
 		if (Now.On < 0) return false;
 		const double S = Now.Way > 0 ? Now.S : Map.Streets[(size_t)Now.On].L - Now.S;
-		for (const Block& B : Map.Blocks) if (B.On == Now.On && S > B.From - More && S < B.To + More) return true;
+		for (const Block& B : Map.Blocks) if (B.On == Now.On && B.Side == Now.Way && S > B.From - More && S < B.To + More) return true;
 		return false;
 	}
 	double LeftGap() const { return Map.Streets[(size_t)Now.On].Half - Now.D - Hull.Wide / 2; }
@@ -256,7 +286,8 @@ private:
 		if (On < 0) return;
 		const Street& R = Map.Streets[(size_t)On];
 		Now.S = R.Along(Fx, Fy, Way); Now.D = R.Left(Bx, By, Way); Now.H = Wrap(Yaw - R.Heading(Way));
-		if (New) { Now.JoinS = Now.S; Now.JoinT = T; Now.StraightD = Now.D; }
+		if (New) { Now.JoinT = T; Now.StraightD = Now.D; Now.Bent = true; }
+		if (Now.Bent) { Now.JoinS = Now.S; Now.Bent = std::abs(Now.H) > 0.06; }      // a lamp that was on before has sprung back only now
 		if (Now.Past.empty() || std::abs(Now.S - Now.Past.back().S) > 0.05) Now.Past.push_back({Now.S, Now.D, T});
 		if (Now.Past.size() > 3000) Now.Past.pop_front();
 	}
@@ -267,7 +298,7 @@ private:
 		const int Lever = M->D->Live() ? M->Blinker : 0;
 		if (Lever != Now.Lever)
 		{
-			if (Now.Lever) { Now.Blinks.back().T1 = T; if (Now.For != Why::None) Kept(true); }
+			if (Now.Lever) { Now.Blinks.back().T1 = T; if (Now.For != Why::None) Kept(true); for (Pass& P : Now.Passing) if (P.KeptEnd == 0) P.KeptEnd = T; }
 			if (Lever) Now.Blinks.push_back({Lever, T, 1e18, Odo});
 			if (Now.Blinks.size() > 60) Now.Blinks.pop_front();
 			Now.Lever = Lever;
@@ -281,9 +312,10 @@ private:
 		if (AtBerth() && Resting()) { Now.For = Why::None; return; }          // stopped at the side: that is what it was for
 		const double Late = T - Now.ForT;
 		if (!(Over ? Late > L.OffS : Odo - Now.ForOdo > L.OffM)) return;
-		Book_(Now.For == Why::Go ? "go_signal_kept" : Now.For == Why::Change ? "change_signal_kept" : "turn_signal_kept", Late, L.OffS);
+		Forgot(Now.For, Late);
 		Now.For = Why::None;
 	}
+	void Forgot(Why For, double Late) { Book_(For == Why::Go ? "go_signal_kept" : For == Why::Change ? "change_signal_kept" : "turn_signal_kept", Late, L.OffS); }
 	const Blink* Lit(int Side, double From, double To) const { const Blink* B = nullptr; for (const Blink& Q : Now.Blinks) if (Q.Side == Side && Q.T0 <= To && Q.T1 >= From) { if (!B) B = &Q; } return B; }
 	void Served(Why For, int Side) { if (Now.Lever == Side) { Now.For = For; Now.ForSide = Side; Now.ForT = T; Now.ForOdo = Odo; } else if (Now.Lever == 0) Now.For = Why::None; }
 
@@ -308,6 +340,8 @@ private:
 	}
 	void Start()
 	{
+		const auto Mirrors = [this](double Since) { return Sight.Seen(Eyes::Bit(See::Room), Since) && Sight.Seen(Eyes::Bit(See::LeftMirror), Since) && Sight.Seen(Eyes::Bit(See::RightMirror), Since); };
+		if (Muted) { if (!Tried) Checked = Mirrors(0); Tried = true; Now.Parked = false; return; }
 		if (M->D->Door) Book_("door");
 		if (!M->D->Belt) Book_("belt");
 		const bool WasParked = Now.Parked;
@@ -318,9 +352,10 @@ private:
 			if (!Sight.Seen(Eyes::Bits(See::BackRight), Now.GoT - L.Fresh, Now.GoT + 0.2)) Book_("hint_hill_look");
 			Now.HillStop = false;
 		}
-		const Berth* B = AtBerth();
-		if (!B || !WasParked || M->C->G != Gear::D || LeftGap() > 1.2) return;
-		if (!Checked && !(Sight.Seen(Eyes::Bit(See::Room), 0) && Sight.Seen(Eyes::Bit(See::LeftMirror), 0) && Sight.Seen(Eyes::Bit(See::RightMirror), 0))) Book_("mirrors");
+		if (!WasParked || M->C->G != Gear::D || (!Now.Formal && (!AtBerth() || LeftGap() > 1.2))) return;
+		if (Now.Formal && !M->Fits) Book_("seat");
+		Now.Formal = false;
+		if (!Checked && !Mirrors(Tried ? Now.RestT : 0)) Book_("mirrors");      // on the way to the start they were looked at for other reasons
 		Checked = true;
 		if (!Sight.Seen(Eyes::Bit(See::BackRight), Now.GoT - L.Fresh, Now.GoT + 0.2)) Book_("look_go", 0, L.Fresh);
 		else if (Sight.Last(Eyes::Bits(See::BackRight, See::BackLeft, See::LeftMirror, See::Room), Now.GoT + 0.2) != See::BackRight) Book_("hint_go_order");
@@ -350,7 +385,7 @@ private:
 			if (K && (K->Up || !Up)) continue;                                // the same place again
 			if (K) { K->Up = true; Raise(K->Case, "kerb_up"); }
 			else { Now.Marks.push_back({Axle, Wx, Wy, Book_(Up ? "kerb_up" : "kerb_touch"), Up, false}); K = &Now.Marks.back(); }
-			if (Up) Said.push_back("车轮压上去了，马上停车，退回原来的位置。");
+			if (Up) Said.push_back("kerb_back");
 		}
 		for (int I = 0; I < 4; ++I)                                           // from where it went up; the way back does not count
 		{
@@ -446,7 +481,7 @@ private:
 		else if (Now.EarlyBy > 0 && Kmh > 1 && (!Signal || Lit_ == Lamp::Green))
 		{
 			Book_("line_far", Now.EarlyBy, L.LineNear);
-			if (!Signal) Said.push_back("停得太早了，请再往前，在停止线前 2 米以内停一次。");
+			if (!Signal) Said.push_back("line_again");
 			Now.EarlyBy = 0;
 		}
 		// waiting at the red lamp the car must not creep on
@@ -456,7 +491,7 @@ private:
 			else if (!Now.Crept && Now.S - Now.WaitS > L.Creep) { Now.Crept = true; Book_("creep", Now.S - Now.WaitS, L.Creep); }
 		}
 	}
-	void Amber(const StopLine& Q) { Now.AmberBy = Q.S - Now.S; Now.AmberKmh = Kmh; Now.CanStop = Now.AmberBy > std::max(0.0, Kmh - L.AmberMinus); }
+	void Amber(const StopLine& Q) { Now.AmberBy = Q.S - Now.S; Now.AmberKmh = Kmh; const double V = Kmh / 3.6; Now.CanStop = Now.AmberBy > std::max({0.0, Kmh - L.AmberMinus, 0.4 * V + V * V / (2 * 0.9 * L.BrakeG * 9.81)}); }      // nor when only a hard brake would do
 	void Passed(const StopLine& Q)
 	{
 		if (Q.Is == StopLine::Kind::Signal)
@@ -489,6 +524,9 @@ private:
 				if (!K.Arms[A].Is || std::abs(Wrap(M->C->Yaw - (A + 2) * Quarter)) > 0.87 || Edge[A] > 0.8) continue;
 				const bool Same = K.Arms[A].On >= 0 && K.Arms[A].On == Now.On;
 				Now.Passing.push_back({(int)I, A, T, Odo, Same ? Now.S - Now.JoinS : 0, Same ? std::vector<Sample>(Now.Past.begin(), Now.Past.end()) : std::vector<Sample>()});
+				Pass& P = Now.Passing.back();
+				P.Leg = Leg;
+				if (Now.For != Why::None && Now.Lever == Now.ForSide) { P.Kept = Now.ForSide; P.KeptT = Now.ForT; P.KeptOdo = Now.ForOdo; P.KeptFor = Now.For; Now.For = Why::None; }
 				break;
 			}
 		}
@@ -500,12 +538,13 @@ private:
 		const Arm& A = K.Arms[P.From];
 		P.Turned = Wrap(M->C->Yaw - (P.From + 2) * 1.5707963267949);
 		const double Turn = std::abs(P.Turned);
+		if (P.TurnT == 0) { const int Q = (P.From + 3) % 4; P.Cx = P.From == 0 || Q == 0 ? K.X1 : K.X0; P.Cy = P.From == 1 || Q == 1 ? K.Y1 : K.Y0; }
 		if (A.On >= 0 && A.On == Now.On && !P.Way.empty() && Now.S > P.Way.back().S + 0.02) P.Way.push_back({Now.S, Now.D, T});
 		if (Turn > 0.09 && P.TurnT == 0) P.TurnT = T;
 		if (Turn > 0.79 && P.HalfT == 0) P.HalfT = T;
 		P.Top = std::max(P.Top, Kmh);
 		if (Turn > 0.09 && Turn < 1.3) P.TurnTop = std::max(P.TurnTop, Kmh);
-		if (P.Turned > 0.5 && P.Turned < 1.1) { double X, Y, W; M->C->WheelAt(2, 0, X, Y, W); P.RearGap = std::min(P.RearGap, KerbGap(X, Y)); }
+		if (P.Turned > 0.5 && P.Turned < 1.1) { double X, Y, W; M->C->WheelAt(2, 0, X, Y, W); P.RearGap = std::min(P.RearGap, KerbGap(X, Y)); if (KerbGap(P.Cx, P.Cy) > 1.5) P.RearGap = std::min(P.RearGap, std::hypot(X - P.Cx, Y - P.Cy) - Yard->Half); }      // only a painted line at this corner
 		if (!K.Tight)                                          // where the front wheels pass the middle of the crossing
 		{
 			double X, Y, W;
@@ -534,7 +573,12 @@ private:
 			const double Clear[4] = {Mx - K.X1, My - K.Y1, K.X0 - Mx, K.Y0 - My};
 			if (Way != 0 && Turn < 1.25 && Clear[Side] < 4) return false;       // still turning
 			if (Way == 0 && A.Blind && P.Top > L.Blind) Book_("slow_blind", P.Top, L.Blind);
+			const int Next = Leg;
+			Leg = P.Leg;
 			if (Way == 1 || Way == 3) Turned(P, K, A, K.Arms[Side], Way == 1 ? 1 : -1);
+			else if (P.Kept && P.KeptEnd == 0) { Now.For = P.KeptFor; Now.ForSide = P.Kept; Now.ForT = P.KeptT; Now.ForOdo = P.KeptOdo; }      // it was not
+			else if (P.Kept && P.KeptEnd - P.KeptT > L.OffS) Forgot(P.KeptFor, P.KeptEnd - P.KeptT);
+			Leg = Next;
 			return true;
 		}
 		return false;
@@ -622,7 +666,7 @@ private:
 			Left();
 			return;
 		}
-		if (NearBlock() || Lit(Q.Side, Q.T0 - 1, Q.T1)) { if (std::abs(Q.Way) >= L.Change) Changed(Q); return; }
+		if (NearBlock() || Lit(Q.Side, Q.T0 - 1, Q.T1) || (Led && Pulling(Q.Side))) { if (std::abs(Q.Way) >= L.Change) Changed(Q); return; }
 		// without a lamp and without a reason: there and back again is a wobble
 		for (size_t I = 0; I < Now.Open.size(); ++I)
 			if (Now.Open[I].Side != Q.Side)
@@ -634,8 +678,13 @@ private:
 			}
 		Now.Open.push_back(Q);
 	}
+	// To the pole at the end.
+	bool Pulling(int Side) const { return Side > 0 && Goal >= 0 && Map.Berths[(size_t)Goal].On == Now.On && Map.Berths[(size_t)Goal].Way == Now.Way && Map.Berths[(size_t)Goal].Pole - Now.S < 60 && Map.Berths[(size_t)Goal].Pole - Now.S > -L.BerthM; }
 	void Changed(const Move& Q)
 	{
+		const double Since = Odo - Now.PullOdo;
+		const int Back = Now.PullSide;
+		Now.PullSide = Q.Side; Now.PullOdo = Odo; Now.PullOn = Now.On;
 		const Blink* B = Lit(Q.Side, Q.T0 - 0.2, Q.T1);
 		if (!B) Book_("change_signal_none");
 		else
@@ -648,6 +697,8 @@ private:
 		}
 		const unsigned Mirrors = Eyes::Bits(See::Room, Q.Side > 0 ? See::LeftMirror : See::RightMirror), Direct = Q.Side > 0 ? Eyes::Bits(See::Left, See::BackLeft) : Eyes::Bits(See::Right, See::BackRight);
 		if (!Sight.Seen(Mirrors, Q.T0 - L.Mirror, Q.T0 + 0.3) || !Sight.Seen(Direct, Q.T0 - L.Fresh, Q.T0 + 0.3)) Book_("look_change", 0, L.Fresh);
+		// a reason: something in the way, the turn that comes, the pole, back to where it was before
+		if (Led && B && Q.Side != NextSide && !NearBlock(45) && !Pulling(Q.Side) && !(Back == -Q.Side && Since < 80) && Q.RoomS > 6) Book_("needless_change", std::abs(Q.Way));
 	}
 
 	// Bends, stretches with a speed, things beside the way, the car's own sideways push.
@@ -677,6 +728,7 @@ private:
 			const Stretch& Q = Map.Speeds[I];
 			const bool On = Q.On == Now.On && Q.Way == Now.Way && Now.S >= Q.From && Now.S <= Q.To;
 			double& Top = Now.Tops[I];
+			if (Led && Q.Told && (I >= Asked.size() || !Asked[I])) { Top = -1; continue; }
 			if (On && Top < 0) { if (Now.S - Q.From < 1.5) { Top = 0; Now.OverCase[I] = -1; } else continue; }
 			if (Top < 0) continue;
 			if (!On)
@@ -764,6 +816,13 @@ private:
 			for (int I = 0; I < 2; ++I) { const double A = I ? M->C->S.Front - M->C->S.WheelBase : M->C->S.Front; Gap[I] = R.Half - R.Left(Now.X + A * Cos - Hull.Wide / 2 * Sin, Now.Y + A * Sin + Hull.Wide / 2 * Cos, B->Way); }
 			if (std::abs(Gap[0] - Gap[1]) >= L.Askew) Book_("park_askew", std::abs(Gap[0] - Gap[1]), L.Askew);      // one of its ends is then too far away as well: the same mistake
 			else if (std::max(Gap[0], Gap[1]) >= L.SideM) Book_("park_far", std::max(Gap[0], Gap[1]), L.SideM);
+			if (Led && &Map.Berths[(size_t)std::max(Goal, 0)] == B && Goal >= 0 && !(Now.PullSide > 0 && Now.PullOn == Now.On && Odo - Now.PullOdo < 60))      // round the bend and to the side in one go: a change of lane as well
+			{
+				bool On = false;
+				for (const Blink& Q : Now.Blinks) On |= Q.Side == 1 && Odo - Q.Odo0 < 90 && Q.T1 > T - 12;
+				if (!On) Book_("change_signal_none");
+				if (!Sight.Seen(Eyes::Bits(See::Room, See::LeftMirror), Now.JoinT - 9) || !Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), Now.JoinT - 9)) Book_("look_change", 0, L.Fresh);
+			}
 		}
 	}
 
@@ -810,7 +869,8 @@ private:
 	{
 		if (M->D->Door == Now.Door) return;
 		if (!M->D->Door) { if (Out) { Done = true; if (!RoomSeen) Book_("look_mirror"); } return; }
-		if (!Resting() || Odo < 5) return;
+		if (!Resting() || Odo < 5 || Muted) return;
+		if (Goal >= 0 && !Now.Settled) { const Berth& B = Map.Berths[(size_t)Goal]; Book_("pole", B.On == Now.On && B.Way == Now.Way ? std::min(std::abs(B.Pole - Now.S), 99.0) : 99, L.Pole); }
 		if (!Sight.Seen(Eyes::Bit(See::BackRight), T - L.Fresh)) Book_("look_out");
 		if (!M->Hand) Book_("park_hand");
 		if (M->D->Runs()) Book_("park_engine");

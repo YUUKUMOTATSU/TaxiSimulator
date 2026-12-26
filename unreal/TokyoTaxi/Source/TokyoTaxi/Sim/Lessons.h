@@ -212,7 +212,7 @@ private:
 		if (M == "right_early") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 41.5, 6}, {32.5, 49.9, 6}, {60, 49.9, 0}};
 		if (M == "right_outside") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 51.4, 3.7}, {60, 51.4, 0}};
 		Plan P("", Way);
-		P.L.Clock = M == "amber" ? 10.2 : M == "stuck" || M == "dawdle" ? 30 : 23;
+		P.L.Clock = M == "amber" ? 11.8 : M == "stuck" || M == "dawdle" ? 30 : 23;
 		P.Go().Y(15.5).Blink(-1).Y(34).Look(See::RightMirror);
 		if (M == "creep") P.Y(37.9).Stop().Wait(1).Put(Do::Raw, 0, 0.02, 1.5).Put(Do::Raw, 0, 0.4, 0.6).Put(Do::Hold).Put(Do::Foot, 0.3).Put(Do::Green, 1).Go();
 		else if (M == "brake_wait") P.Y(38.7).Stop().Put(Do::Shift, (int)Gear::N).Put(Do::Foot, 0).Wait(2.5).Put(Do::Foot, 0.3).Wait(0.5).Put(Do::Shift, (int)Gear::D).Put(Do::Green, 1).Go();

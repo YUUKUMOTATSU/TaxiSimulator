@@ -21,6 +21,8 @@ public:
 	UPROPERTY(Config) double LookBack = 0.9;
 	UPROPERTY(Config) double LookQuick = 12;
 	UPROPERTY(Config) bool KeepGoing = false;
+	UPROPERTY(Config) FString Route = TEXT("route_1");
+	UPROPERTY(Config) int32 Subtitles = 2;
 	UPROPERTY(Config) double KeyThrottle = 0.35;
 	UPROPERTY(Config) double KeyBrake = 0.40;
 	UPROPERTY(Config) double KeyLightBrake = 0.03;

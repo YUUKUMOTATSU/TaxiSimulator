@@ -4,122 +4,13 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
-#include <iterator>
 #include <map>
 #include <set>
 #include <thread>
-#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Examiner.h"
-#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Lessons.h"
-#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Record.h"
-#include "../TokyoTaxi/Source/TokyoTaxi/Sim/School.h"
-using namespace sim;
+#include "world.h"
 
 static int Bad = 0;
 #define CHECK(C, ...) do { const bool Ok = (C); std::printf("%s ", Ok ? "ok  " : "FAIL"); std::printf(__VA_ARGS__); std::printf("\n"); if (!Ok) ++Bad; } while (0)
-
-static std::string Text(const char* Name)       // a file of Content/Exam
-{
-	std::string Path = __FILE__;
-	Path = Path.substr(0, Path.find_last_of("/\\") + 1) + "../TokyoTaxi/Content/Exam/" + Name;
-	std::ifstream File(Path, std::ios::binary);
-	return std::string((std::istreambuf_iterator<char>(File)), std::istreambuf_iterator<char>());
-}
-
-static CarSpec School;
-static Body Hull;
-static double TyreHalf = 0;
-static Course Yard_;
-static std::string JudgeText, PointsText, CourseText;
-
-static bool Load(std::string& Error)
-{
-	Json J;
-	if (!Json::Parse(Text("school_car.json"), J, Error)) return false;
-	const Json &S = J["size"], &D = J["drive"];
-	CarNumbers N;
-	N.WheelBase = S["wheelbase"].Num(); N.TrackFront = S["track_front"].Num(); N.TrackRear = S["track_rear"].Num(); N.Tyre = S["tyre_radius"].Num(); N.Mass = D["mass"].Num(); N.Nose = D["front_weight"].Num();
-	N.Turning = D["turning_radius"].Num(); N.Turns = D["steering_turns"].Num(); N.Power = D["power"].Num(); N.Traction = D["traction"].Num(); N.Creep = D["creep"].Num();
-	School = SpecOf(N);
-	Hull = {S["front_overhang"].Num(), S["length"].Num(), S["width"].Num()};
-	TyreHalf = S["tyre_width"].Num() / 2;
-	JudgeText = Text("judge.json"); PointsText = Text("points.csv"); CourseText = Text("course.json");
-	Yard_.Radius = School.Tyre; Yard_.Half = TyreHalf;
-	return Yard_.Read(CourseText, Error);
-}
-
-// One drive, as the game would run it.
-struct World
-{
-	Course Y = Yard_; Record Tape;
-	Car C; Gauges G; Dash D; Examiner Ex;
-	bool Hand = false;
-	int Blinker = 0; double Turned = 0;
-	const Lesson& L; Pupil P;
-	std::string Error, Story;
-	double Seconds = 0;
-
-	explicit World(const Lesson& From) : L(From), P(From, From.Ways.empty() ? 3.44 : School.WheelBase + Hull.Nose)
-	{
-		C.S = School; C.Manual = true; C.Road = &Y; C.G = L.Cold ? Gear::P : Gear::D;
-		if (L.Traction > 0) C.S.Traction = L.Traction;
-		P.Pose(C.S, C.X, C.Y, C.Yaw);
-		Hand = L.Cold;
-		D.Belt = !L.Cold; if (L.Cold) { D.Key = Dash::Power::Off; D.Rpm = 0; }
-		Y.Clock.T = L.Clock;
-		Ex.Hull = Hull;
-		Ex.Open(JudgeText, PointsText, CourseText, &Y, Error);
-		Ex.Exam = L.Exam;
-	}
-	bool Step(double Dt)                        // false: over
-	{
-		Orders O = P.Step(C, G, Y.Clock, Dt);
-		for (const Act& A : O.Touched)
-			switch (A.What)
-			{
-			case Act::Do::Blink: Blinker = (int)A.A; Turned = 0; break;
-			case Act::Do::Hand: Hand = A.A > 0; break;
-			case Act::Do::Shift: C.G = (Gear)(int)A.A; break;
-			case Act::Do::Door: D.Door = A.A > 0; break;
-			case Act::Do::Window: D.Window = A.A > 0; break;
-			case Act::Do::Belt: D.Belt = A.A > 0; break;
-			case Act::Do::Key: D.Key = A.A > 0 ? Dash::Power::Run : Dash::Power::Off; if (A.A > 0) D.Rpm = 1300; break;
-			default: break;
-			}
-		CarInput In = O.In;
-		In.HandBrake = Hand;
-		if (Ex.Helping) { In.Throttle = 0; In.Brake = 0.9; }
-		C.Engine = D.Runs();
-		const Car Was = C;
-		C.Step(In, Dt);
-		Moment M;
-		for (const Solid& S : Y.Solids)
-		{
-			const double B = Hull.Nose + School.Front - Hull.Long / 2;
-			if (std::abs(S.X - C.X) > 60 || std::abs(S.Y - C.Y) > 60 || S.Gap(C.X + B * std::cos(C.Yaw), C.Y + B * std::sin(C.Yaw), C.Yaw, Hull.Long / 2, Hull.Wide / 2) > 0) continue;
-			const double V = std::abs(C.U);
-			C = Was; C.U = -0.1 * Was.U; C.V = C.R = 0;
-			M.Hits.push_back({S.Id, V * 3.6});
-			break;
-		}
-		D.Step(C, In.Throttle, Dt); G.Step(C); Y.Clock.Step(Dt);
-		const double A = std::abs(C.Steer);
-		if (Blinker) { Turned = std::max(Turned, C.Steer * Blinker); if (!L.Sticky && Turned > 0.16 && A < 0.03) Blinker = 0; }
-		M.C = &C; M.G = &G; M.D = &D; M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = Hand; M.Alarm = L.Alarm; M.Blinker = Blinker; M.Look = O.Look; M.Nod = O.Nod;
-		Ex.Step(M, Dt); Tape.Step(M, Ex, Y.Clock);
-		Seconds += Dt;
-		for (const int I : Ex.News)
-		{
-			const Fault& F = Ex.Paper.List[(size_t)I];
-			char Q[300];
-			std::snprintf(Q, sizeof Q, "      %6.2f s  %s %-18s %s · %s  (%.1f, %.1f) %.1f km/h  value %.2f limit %.2f\n", F.At.T, F.At.Place.c_str(), F.R->Key.c_str(), F.R->Zh.c_str(), Ex.Paper.Says((size_t)I).c_str(), F.At.X, F.At.Y, F.At.Kmh, F.Value, F.Limit);
-			Story += Q;
-		}
-		if (Verbose && std::fmod(Seconds, 0.5) < Dt) { char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  (%.2f, %.2f) %.0f deg %.1f km/h  steer %.2f  thr %.2f brk %.2f  %s  look %s  lamp %d  off %.2f\n", Seconds, C.X, C.Y, C.Yaw * 57.3, C.Kmh(), C.Steer, In.Throttle, In.Brake, Ex.Place().c_str(), Eyes::Name(Ex.Sight.Now.At), Blinker, P.Eye.Off); Story += Q; }
-		return !O.Over && !Ex.Paper.Ended() && Seconds < 150;
-	}
-	void Run(double Dt) { while (Step(Dt)) {} for (double Q = 0; Q < 0.5 && !Ex.Paper.Ended(); Q += Dt) Step(Dt); }
-	static inline bool Verbose = false;
-};
 
 static std::string Join(std::vector<std::string> V) { std::sort(V.begin(), V.end()); std::string S; for (const std::string& Q : V) S += (S.empty() ? "" : " ") + Q; return S.empty() ? "nothing" : S; }
 
@@ -148,7 +39,7 @@ static void Papers(const Rules& Book)
 	CHECK(Of({"look_go", "look_change", "look_left"}).Passed() && !Of({"look_go", "look_change", "look_left", "pole"}).Passed(), "70 points pass, 65 do not");
 	CHECK(!Of({"red"}).Passed() && Of({"red"}).Score() == 100 && Of({"hint_middle", "hint_middle"}).Score() == 100, "a red light ends it whatever the points; advice costs nothing");
 	Sheet S = Of({"kerb_touch"}); const bool Up = S.Raise(0, "kerb_up"), Down = S.Raise(0, "kerb_touch"), Far = S.Raise(0, "kerb_far"); CHECK(Up && !Down && Far && S.List.size() == 1 && S.Ended(), "one event only ever gets worse and stays one line");
-	CHECK(Of({"seat"}).List.empty() && !Of({"nonsense"}).Missing().empty(), "what cannot be judged yet and what is not in the table is refused");
+	CHECK(Of({"horn"}).List.empty() && !Of({"nonsense"}).Missing().empty(), "what cannot be judged yet and what is not in the table is refused");
 	CHECK(Sheet::Fill("离标杆 {v.2} 米，标准 {l.1} 米以内 {", 0.424, 0.3) == "离标杆 0.42 米，标准 0.3 米以内 {", "numbers in the texts");
 	Rules R; std::string E; CHECK(R.Read("key,points,kind,group,short,zh,says\r\na,5,plain,g,s,\"x, \"\"y\"\"\",z\r\n", E) && R.All.size() == 1 && R.All[0].Zh == "x, \"y\"" && R.All[0].Says == "z", "a table saved by a spreadsheet is read");
 	CHECK(!R.Read("key,points,kind,group,short,zh,says\na,5,plan,g,s,x,z\n", E) && E.find("line 2") != std::string::npos, "and a wrong line is named:%s", E.c_str());
@@ -207,7 +98,7 @@ int main(int N, char** V)
 		const Result* Pole = nullptr; for (const Job& J : Jobs) if (J.L->Id == "清单：终点离标杆 0.4 米" && !Pole) Pole = &J.R;
 		CHECK(Pole && std::abs(Lines(Pole->Tape) - Pole->Seconds * 10 - 12) < 12 && Pole->Tape.find("-5\t终点没有对准标杆\t离标杆 0.4") != std::string::npos && Pole->Tape.find("停止位置不適［前・後］") != std::string::npos, "the record holds ten lines a second and the mistake with its article (%d lines)", Pole ? Lines(Pole->Tape) : 0);
 		std::string Left;
-		for (const Rule& R : Ex.Book.All) if (R.Is != Rule::Kind::Later && !Shown.count(R.Key)) Left += " " + R.Key;
+		for (const Rule& R : Ex.Book.All) if (R.Is != Rule::Kind::Later && !Shown.count(R.Key) && !OnlyInTour().count(R.Key)) Left += " " + R.Key;
 		CHECK(Left.empty(), "every rule that is judged was broken once on purpose%s", Left.empty() ? "" : (", but not:" + Left).c_str());
 	}
 	std::printf("%s\n", Bad ? "FAILED" : "all passed");

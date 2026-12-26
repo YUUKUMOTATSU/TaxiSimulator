@@ -375,8 +375,9 @@ void AExamPawn::Judge(const sim::CarInput& In, float Dt)
 	M.Look = LookYaw; M.Nod = LookPitch;
 	M.Hits = MoveTemp(Knocks);
 	Knocks.clear();
-	if (Yard) Desk.Step(M, Yard->Sim.Clock, Dt, GetWorld()->GetTimeSeconds());
-	for (const FString& S : Desk.Said) Note(TEXT("考官：") + S);
+	const sim::Guide::Driver Driver = Desk.Judge.Done ? sim::Guide::Driver::Gone : Dash.Runs() ? sim::Guide::Driver::Ready : sim::Guide::Driver::Seated;
+	if (Yard) Desk.Step(M, Driver, Yard->Sim.Clock, Dt, GetWorld()->GetTimeSeconds());
+	for (const FExamDesk::FLine& S : Desk.Said) Note(TEXT("考官：") + S.Zh);
 	if (!Desk.IsOver() || bWas) return;
 	bSheet = true;
 	Note(Desk.Judge.Paper.Ended() ? FString::Printf(TEXT("考官：考试中止。%s"), *FExamDesk::Say(Desk.Judge.Paper.Ended()->R->Zh)) : FString(TEXT("考官：辛苦了，考试结束")));

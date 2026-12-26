@@ -425,20 +425,19 @@ struct Pilot
 	const Route* R = nullptr;
 	double At = 0, Length = 0, Off = 0;         // metres along the way; its length; how far the rear axle is beside it now
 	size_t Leg = 1;
+	std::vector<double> Sum;                    // metres up to each point of the way
 
-	explicit Pilot(const Route* Way = nullptr) : R(Way) { if (R) for (size_t I = 1; I < R->Way.size(); ++I) Length += Span(I); }
+	explicit Pilot(const Route* Way = nullptr) : R(Way) { if (R) for (size_t I = 0; I < R->Way.size(); ++I) Sum.push_back(I ? Length += Span(I) : 0); }
 	double Span(size_t I) const { return std::hypot(R->Way[I].first - R->Way[I - 1].first, R->Way[I].second - R->Way[I - 1].second); }
 	bool Done(double Rest = 1.0) const { return At > Length - Rest; }
 	Point Place(double S) const
 	{
-		for (size_t I = 1; I < R->Way.size(); ++I)
-		{
-			const double L = Span(I);
-			if (S <= L || I + 1 == R->Way.size()) return {R->Way[I - 1].first + (R->Way[I].first - R->Way[I - 1].first) * S / L, R->Way[I - 1].second + (R->Way[I].second - R->Way[I - 1].second) * S / L};
-			S -= L;
-		}
-		return R->Way.back();
+		if (R->Way.size() < 2) return R->Way.back();
+		const size_t I = Piece(S);
+		const double T = (S - Sum[I - 1]) / (Sum[I] - Sum[I - 1]);           // runs on straight before the beginning and behind the end
+		return {R->Way[I - 1].first + (R->Way[I].first - R->Way[I - 1].first) * T, R->Way[I - 1].second + (R->Way[I].second - R->Way[I - 1].second) * T};
 	}
+	size_t Piece(double S) const { return (size_t)Clamp((double)(std::lower_bound(Sum.begin(), Sum.end(), S) - Sum.begin()), 1, (double)Sum.size() - 1); }      // the point behind S
 	double Heading(double S) const { const Point P = Place(S - 0.05), Q = Place(S + 0.05); return std::atan2(Q.second - P.second, Q.first - P.first); }
 	// The pose of a car standing at S.
 	void Pose(const CarSpec& Spec, double S, double& X, double& Y, double& Yaw) const { const Point P = Place(S); Yaw = Heading(S); const double B = Spec.WheelBase - Spec.Front; X = P.first + B * std::cos(Yaw); Y = P.second + B * std::sin(Yaw); }
@@ -446,17 +445,16 @@ struct Pilot
 	CarInput Step(const Car& C)
 	{
 		const double B = C.S.WheelBase - C.S.Front, X = C.X - B * std::cos(C.Yaw), Y = C.Y - B * std::sin(C.Yaw);
-		double Best = 1e9, Base = 0;
-		for (size_t I = 1; I < R->Way.size(); ++I)                           // the nearest point near where it was last
+		double Best = 1e9;
+		for (size_t I = Piece(At - 1); I < R->Way.size() && Sum[I - 1] < At + 4; ++I)      // the nearest point near where it was last
 		{
-			const double L = Span(I);
+			const double L = Span(I), Base = Sum[I - 1];
 			if (Base + L > At - 1 && Base < At + 4)
 			{
 				const Point &P = R->Way[I - 1], &Q = R->Way[I];
 				const double T = Clamp(((X - P.first) * (Q.first - P.first) + (Y - P.second) * (Q.second - P.second)) / (L * L), 0, 1), D = std::hypot(P.first + (Q.first - P.first) * T - X, P.second + (Q.second - P.second) * T - Y);
 				if (D < Best - 1e-9) { Best = D; Now = Base + L * T; }
 			}
-			Base += L;
 		}
 		At = Now; Off = Best;
 		const double V = std::abs(C.U), Look = Clamp(0.9 + 0.55 * V, 1.3, 7);

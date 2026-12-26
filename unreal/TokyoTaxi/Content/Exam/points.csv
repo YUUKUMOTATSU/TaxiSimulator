@@ -96,11 +96,11 @@ hint_go_order,0,hint,提醒,,起步前最后一眼要看右后方,
 hint_hill_look,0,hint,提醒,,坡上起步前看镜子和右后方,
 hint_hill_hand,0,hint,提醒,,坡上停车后拉手刹,
 hint_middle,0,hint,提醒,,车身压到中线,
-seat,5,later,運転姿勢不良,席,座椅位置不合适,第 3 步做上车和调座椅时一起做
+seat,5,plain,運転姿勢不良,席,座椅、靠背或方向盘没有调好就起步,
 hold_wheel,5,later,運転姿勢不良,保持,直行时单手握方向盘,手柄上判断不了
 foot_ready,5,later,制動操作不良,構,该准备刹车时脚没有放过去,手柄上判断不了
-needless_change,10,later,進路変更禁止違反,みだり,没有必要地变线,要先有考试路线
-order,0,later,指示違反,,不听考官的指示,要先有考试路线和口令
+needless_change,10,plain,進路変更禁止違反,みだり,没有必要地变线,横向移动了 {v.1} 米
+order,0,stop,指示違反,,不听考官的指示,同一个指示 {v.0} 次没有照做
 priority,10,later,優先判断不良,,让别的车减速或避让,要有其他车辆
 obstruct,0,later,進行妨害,,妨碍有优先权的车,要有其他车辆
 rear_obstruct,0,later,後車妨害,,妨碍后面的车,要有其他车辆

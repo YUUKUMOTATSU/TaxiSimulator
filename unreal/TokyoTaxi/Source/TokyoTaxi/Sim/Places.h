@@ -31,7 +31,7 @@ struct Junction                                 // sides and headings: 0 east, 1
 struct StopLine { enum class Kind { Sign, Signal, Rail } Is = Kind::Sign; int On = -1, Way = 1; double S = 0; std::string Phase, Place; };      // S: its near edge
 struct Box { std::string Id; double X0 = 0, Y0 = 0, X1 = 0, Y1 = 0; bool Inside(double X, double Y) const { return X > X0 && X < X1 && Y > Y0 && Y < Y1; } };
 struct Stretch { std::string Id; int On = -1, Way = 1; double From = 0, To = 0, Kmh = 0; bool Told = false; };      // Told: the examiner names the speed
-struct Block { std::string Id; int On = -1; double From = 0, To = 0, Gap = 0.5; std::vector<size_t> Things; };        // From, To: along the street in its own direction
+struct Block { std::string Id; int On = -1; double From = 0, To = 0, Gap = 0.5; std::vector<size_t> Things; int Side = 1; };        // From, To: along the street in its own direction; Side: 1 = in the way of those who drive in that direction, -1 = of the others
 struct Berth { std::string Id; int On = -1, Way = 1; double Pole = 0; };                                              // where to stop: the bumper level with the pole
 
 struct Places
@@ -138,6 +138,9 @@ struct Places
 				const double A = Streets[(size_t)B.On].Along(S.X, S.Y, 1), H = std::hypot(S.L, S.W) / 2;
 				B.From = std::min(B.From, A - H); B.To = std::max(B.To, A + H);
 			}
+			double Left = 0;
+			for (const size_t I : B.Things) Left += Streets[(size_t)B.On].Left(C.Solids[I].X, C.Solids[I].Y, 1);
+			B.Side = Left < 0 ? -1 : 1;
 			if (B.Things.empty()) Wrong += " nothing stands at " + B.Id + ";";
 			Blocks.push_back(B);
 		}
