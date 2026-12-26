@@ -37,6 +37,7 @@ public:
 
 	double Kmh() const { return Car.Kmh(); }
 	bool IsInside() const { return View == 0; }
+	static constexpr float Longest = 1.f / 15;                               // the most that one frame moves the car, in seconds: with fewer frames the game gets slower
 	void SetView(int32 V) { View = V % 3; LookYaw = LookPitch = 0; bSnap = true; }
 	void SetPilot(bool bOn) { bPilot = bOn; }
 	/** Velocity in Unreal axes, m/s. */

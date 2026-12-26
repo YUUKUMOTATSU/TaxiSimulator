@@ -107,6 +107,9 @@ def main():
     miss = [k for k in used if k not in table]
     if miss:
         raise SystemExit(f"undefined materials: {miss}")
+    mixed = [(m["mesh"], k) for m in man if m["kind"] in ("car", "props") and not m["glass"] for k in m["mats"] if table.get(k, {}).get("kind") in ("glass", "stain")]
+    if mixed:                                                            # build_level.py makes these for Nanite, which shows a rough stand-in as soon as one material lets light through
+        raise SystemExit(f"light goes through a part of a solid mesh: {mixed}")
     json.dump(dict(level="School", meshes=man, car=spec), open(os.path.join(a.out, "school.json"), "w", encoding="utf-8"), indent=1)
     json.dump({k: table[k] for k in used}, open(os.path.join(a.out, "materials.json"), "w"), indent=1)
     size = sum(os.path.getsize(os.path.join(folder, f)) for f in os.listdir(folder)) / 1e6

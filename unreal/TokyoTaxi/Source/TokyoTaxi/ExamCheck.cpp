@@ -9,6 +9,7 @@
 #include "GinzaUnits.h"
 #include "InputCoreTypes.h"
 #include "InputKeyEventArgs.h"
+#include "GameFramework/WorldSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/App.h"
@@ -921,7 +922,12 @@ void AExamCheck::Tick(float Dt)
 	{
 		Now = I; Clock = 0; Frames = 0; bShot = false;
 		Began = GetWorld()->GetRealTimeSeconds();
-		const auto Fast = [this](float By) { UGameplayStatics::SetGlobalTimeDilation(this, FApp::UseFixedTimeStep() ? 1.f : By); };      // a fixed step runs as fast as it can
+		const auto Fast = [this](float By)
+		{
+			if (FApp::UseFixedTimeStep()) By = 1;                            // runs as fast as it can anyway
+			UGameplayStatics::SetGlobalTimeDilation(this, By);
+			if (AWorldSettings* W = GetWorldSettings()) W->MaxUndilatedFrameTime = ATaxiPawn::Longest / By;      // on a busy computer the script must not be faster than the car, or its glances get too short
+		};
 		Fast(Now < Scenes.Num() ? Hurry : 1.f);
 		if (Now >= Scenes.Num())
 		{

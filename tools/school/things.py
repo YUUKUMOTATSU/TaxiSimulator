@@ -24,6 +24,7 @@ from kit import WORLD as X                                               # noqa:
 from kit import Frame, Mesh                                              # noqa: E402
 
 FRONT = Frame((0, 0, 0), (1, 0, 0))                                      # looks towards -y
+LENSES = ("amber_lens_l", "amber_lens_r")
 UNLIT = {"stop_lamp": "tail_off", "tail_lamp": "tail_off", "head_lamp": "panel_white", "back_lamp": "panel_white"}
 
 
@@ -212,7 +213,7 @@ def whole(M, put, glass, number):
     plates(body, number)
     put(body)
     put(M["interior"])
-    put(M["door"], X.at(*HINGE))
+    put(without(M["door"], *LENSES), X.at(*HINGE))                       # what light goes through must not be in the solid mesh: Nanite would give up the whole of it for a rough stand-in
     put(M["steer"], X.at(*WHEEL))
     for k in ("wipe_driver", "wipe_side"):
         put(M[k], X.at(*WIPERS[k][0]))
@@ -224,6 +225,7 @@ def whole(M, put, glass, number):
     glass.merge(M["body_glass"])
     glass.merge(M["interior_glass"])
     glass.merge(M["door_glass"], X.at(*pane_at()))
+    glass.merge(without(M["door"], *LENSES, only=True), X.at(*HINGE))    # the turn signal in its mirror
 
 
 def others(meshes):

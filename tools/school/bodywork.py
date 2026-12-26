@@ -404,11 +404,11 @@ def wheel(m, r, w):
     m.tube([[(R - .012) * math.cos(a), h - .012, (R - .012) * math.sin(a)], [(R - .028) * math.cos(a), h + .004, (R - .028) * math.sin(a)]], .0035, "rubber", 8)
 
 
-def without(m, mat):
-    """A copy of a mesh that lacks one material."""
+def without(m, *mats, only=False):
+    """A copy of a mesh that lacks some materials, or has nothing but them."""
     out = Mesh(m.name)
     v, n, u, t, s = m.arrays()
     for i, k in enumerate(m.mats):
-        if k != mat:
+        if (k in mats) == only:
             put(out, k, v, n, u, t[s == i])
     return out

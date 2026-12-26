@@ -136,7 +136,7 @@ void ATaxiPawn::Teleport(double X, double Y, double Yaw)
 void ATaxiPawn::Tick(float DtIn)
 {
 	Super::Tick(DtIn);
-	const float Dt = FMath::Min(DtIn, 1.f / 15);
+	const float Dt = FMath::Min(DtIn, Longest);
 	if (!City) City = ACityDirector::Get(GetWorld());
 	if (City) Meter.T = City->Tariff;
 	sim::CarInput In;
