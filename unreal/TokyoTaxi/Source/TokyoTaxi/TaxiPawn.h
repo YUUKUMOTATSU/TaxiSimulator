@@ -19,7 +19,7 @@ class UTaxiSynth;
 /** Sizes of the car on screen and of the box that carries its collision; the taxi's when nothing else is said. */
 struct FCarShape
 {
-	double HullZ = 1.05, Axle = 1.375, HalfTrack = 0.73, Tyre = 0.305, CgAhead = 0.095;                                 // metres; CgAhead: centre of gravity before the mesh origin
+	double HullZ = 1.05, Axle = 1.375, HalfTrack = 0.73, Tyre = 0.305, CgAhead = 0.095, HullAhead = 0;                  // metres; CgAhead: centre of gravity before the mesh origin; HullAhead: middle of the box before the centre of gravity
 	FVector Hull{215, 84, 70}, Eye{30, 36, 128.5}, Bonnet{152, 0, 122}, Beam{220, 62, 70};                              // centimetres; Beam: the right headlamp
 	double Fov = 76, Tilt = -3.5, Look = 0.45;                          // from the driver's seat: width of the picture, degrees downwards, how much the head follows the front wheels
 };
@@ -61,6 +61,7 @@ protected:                                                          // AExamPawn
 	virtual uint32 Read(sim::CarInput& In, float Dt);
 	virtual void Press(uint32 Edge);
 	virtual void Drive(const sim::CarInput& In, float Dt);
+	virtual void Struck(const UPrimitiveComponent* What, double Lost) {}        // the body ran into something and lost this much speed
 	void PollPad(const APlayerController* PC);
 	void Place(float Dt);
 	void Ground(float Dt, bool bSnapNow);
@@ -75,6 +76,7 @@ protected:                                                          // AExamPawn
 	sim::Meter Meter;
 	FDualSensePad Pad;
 	sim::Pad PadNow;
+	bool bNoPad = false;                                                       // leave a connected controller alone: the checks press the buttons themselves
 	bool bPad = false, bPilot = false, bDrivenByKeys = true;
 	uint32 Held = 0;
 

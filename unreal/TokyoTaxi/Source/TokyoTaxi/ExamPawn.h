@@ -34,6 +34,7 @@ public:
 	/** Parked: P, handbrake on, nothing remembered. */
 	void Park(double X, double Y, double Yaw);
 	void SelectGear(sim::Gear G);
+	void IgnorePad() { bNoPad = true; }
 	void SetHandBrake(bool bOn);
 	void SetBlinker(int32 Side);                                              // 1 left, -1 right, 0 off
 	void SetHazard(bool bOn) { bHazard = bOn; }
@@ -46,6 +47,10 @@ public:
 	/** Where a point of the course (Unreal, cm) is in one of the mirrors, for the check. */
 	bool InMirror(int32 Mirror, const FVector& Point, FVector2D& At) const;
 	void SetTopView(bool bOn) { bTop = bOn; bSnap = true; }
+	/** Looks from a place of the course to another (metres), or with an angle of 0 through the player's eyes again; for the check. */
+	void SetFreeView(const FVector& From, const FVector& To, float Angle) { FreeFrom = From; FreeTo = To; FreeAngle = Angle; bSnap = true; }
+	/** What the body ran into since the car was parked. */
+	const TArray<FString>& GetStruck() const { return Hits; }
 
 	/** Drives instead of the player while it is set (AExamCheck). */
 	TFunction<void(sim::CarInput&)> Script;
@@ -56,6 +61,7 @@ protected:
 	virtual uint32 Read(sim::CarInput& In, float Dt) override;
 	virtual void Press(uint32 Edge) override;
 	virtual void Drive(const sim::CarInput& In, float Dt) override;
+	virtual void Struck(const UPrimitiveComponent* What, double Lost) override;
 	virtual double GroundZ(double X, double Y, double From) const override;
 	virtual void Camera(float Dt) override;
 
@@ -69,6 +75,10 @@ private:
 	sim::SteeringWheel Hands;
 	sim::CarInput Pedals;                                                    // what the car got this frame, for the display
 	TArray<FNote> Notes;
+	TArray<FString> Hits;
+	double LastHit = -9;
+	FVector FreeFrom = FVector::ZeroVector, FreeTo = FVector::ZeroVector;
+	float FreeAngle = 0;
 	bool bHand = true, bTop = false, bBothFeet = false;
 	int32 Spot = 0;
 	double Driven = 0;                                                       // metres since the start; the help goes away by itself

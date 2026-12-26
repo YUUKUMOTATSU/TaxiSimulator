@@ -1,10 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Sim/Yard.h"
+#include "Sim/Course.h"
 #include "ExamYard.generated.h"
-
-class FJsonObject;
 
 /** Numbers that are tuned by driving: Config/DefaultExam.ini. */
 UCLASS(Config = Exam)
@@ -34,7 +32,7 @@ public:
 	UPROPERTY(Config) double MirrorBright = 0.85;
 };
 
-/** The course of the driving school, built when the game starts from Content/Exam/<name>.json: ground, kerbs, slopes, lines, posts, sky. */
+/** The course of the driving school, built when the game starts from Content/Exam/<name>.json (Sim/Course.h reads it): ground, kerbs, slopes, paint, posts, signs, signals, sky. */
 UCLASS()
 class AExamYard : public AActor
 {
@@ -42,20 +40,32 @@ class AExamYard : public AActor
 public:
 	AExamYard();
 	static AExamYard* Get(const UWorld* World);
-	/** Reads and builds. False, with a line in the log, when the file is missing or wrong. */
+	virtual void Tick(float Dt) override;
+	/** Reads and builds, in place of the course that was there. False, with a line in the log, when the file is missing or wrong. */
 	bool Open(const FString& Name);
 
 	struct FSpot { FString Id, Hint; double X = 0, Y = 0, Yaw = 0; };       // places to practise from
 	FString Title;
 	TArray<FSpot> Spots;
-	sim::Yard Sim;
+	sim::Course Sim;
 	FString KerbName(int32 Kerb) const;
+	/** What this is that the car ran into; empty when it does not belong to the course. */
+	FString SolidName(const UPrimitiveComponent* Hit) const;
+	/** The lamps that are lit, one letter for each head: G, Y, R, - for none. */
+	FString SignalsNow() const;
+	int32 MissingMeshes = 0;
 
 private:
-	void Read(const FJsonObject& Root);
-	void Build(const FJsonObject& Root);
+	void Build();
+	void Furnish();
 	void Sky();
-	UPROPERTY() TObjectPtr<class UStaticMesh> Mesh;
+	struct FHead { std::string Phase; bool bWalk = false; class UMaterialInstanceDynamic* Lamp[3] = {}; int32 Lit = -1; };       // green, yellow, red
+	void ShowSignals();
+	TArray<FHead> Heads;
+	TMap<const UPrimitiveComponent*, FString> Solids;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Things;               // everything that stands on the ground
+	UPROPERTY() TObjectPtr<class ADirectionalLight> Sun;
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Shape;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Meadow;
 	UPROPERTY() TObjectPtr<class UBoxComponent> Floor;
 };

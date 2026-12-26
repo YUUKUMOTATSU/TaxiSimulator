@@ -173,10 +173,17 @@ function Step-Tour {
 }
 
 function Step-ExamCheck {
+    # the long ways through the course need no picture: a second game without graphics drives them beside the first
+    $DriveLog = Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\ExamDrives.log'
+    if (Test-Path $DriveLog) { Remove-Item $DriveLog }
+    $Drives = Start-Process (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') -PassThru -WindowStyle Hidden -ArgumentList @("`"$Project`"", '/Engine/Maps/Entry?game=/Script/TokyoTaxi.ExamGameMode', '-game', '-nullrhi', '-nosound', '-unattended', '-UseFixedTimeStep', '-FPS=50', '-ExamCheck', '-ExamDrives', "-abslog=`"$DriveLog`"")
     Step-Play @('-ExamCheck', '-unattended')
-    $Lines = @(Select-String -Path (Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\TokyoTaxi.log') -Pattern 'exam check' | ForEach-Object Line)
-    $Lines | ForEach-Object { Write-Host "   $_" }
-    if (-not ($Lines -match 'passed') -or ($Lines -match 'FAIL')) { throw 'the exam mode did not pass its own check; see TokyoTaxi\Saved\Logs\TokyoTaxi.log' }
+    $Drives.WaitForExit()
+    foreach ($Log in (Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs\TokyoTaxi.log'), $DriveLog) {
+        $Lines = @(if (Test-Path $Log) { Select-String -Path $Log -Pattern 'exam check' | ForEach-Object Line })
+        $Lines | ForEach-Object { Write-Host "   $_" }
+        if (-not ($Lines -match 'passed') -or ($Lines -match 'FAIL')) { throw "the exam mode did not pass its own check; see $Log" }
+    }
     Say "pictures: $(Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Shots\Exam')" 'Green'
 }
 

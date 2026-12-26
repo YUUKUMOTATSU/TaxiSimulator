@@ -9,22 +9,25 @@
 
 namespace sim
 {
-// Outline with rounded corners: every point is x, y and the radius there (0: sharp).
+// Outline with rounded corners: every point is x, y and the radius there (0: sharp). Steps per corner; 0: as many as it takes to stay within 2 mm of the arc.
+// Only: this one corner, for lines that do not close.
 struct Corner { double X, Y, R; };
-inline std::vector<std::pair<double, double>> Rounded(const std::vector<Corner>& C, int Steps = 8)
+inline std::vector<std::pair<double, double>> Rounded(const std::vector<Corner>& C, int Steps = 8, int Only = -1)
 {
 	std::vector<std::pair<double, double>> O;
 	const size_t N = C.size();
 	for (size_t I = 0; I < N; ++I)
 	{
+		if (Only >= 0 && (int)I != Only) continue;
 		const Corner &P = C[(I + N - 1) % N], &Q = C[I], &S = C[(I + 1) % N];
 		const double La = std::hypot(P.X - Q.X, P.Y - Q.Y), Lb = std::hypot(S.X - Q.X, S.Y - Q.Y);
 		const double Ax = (P.X - Q.X) / La, Ay = (P.Y - Q.Y) / La, Bx = (S.X - Q.X) / Lb, By = (S.Y - Q.Y) / Lb;
 		const double Half = std::acos(Clamp(Ax * Bx + Ay * By, -1, 1)) / 2, Cut = Q.R / std::tan(Half);
-		if (Q.R <= 0 || Half > 1.55 || Cut > std::min(La, Lb)) { O.push_back({Q.X, Q.Y}); continue; }
+		if (Q.R <= 0 || Half > 1.55 || Cut > std::min(La, Lb) + 1e-6) { O.push_back({Q.X, Q.Y}); continue; }
 		const double Mx = Ax + Bx, My = Ay + By, M = std::hypot(Mx, My), Far = Q.R / std::sin(Half), Cx = Q.X + Mx / M * Far, Cy = Q.Y + My / M * Far;
 		const double A0 = std::atan2(Q.Y + Ay * Cut - Cy, Q.X + Ax * Cut - Cx), Turn = Wrap(std::atan2(Q.Y + By * Cut - Cy, Q.X + Bx * Cut - Cx) - A0);
-		for (int K = 0; K <= Steps; ++K) O.push_back({Cx + Q.R * std::cos(A0 + Turn * K / Steps), Cy + Q.R * std::sin(A0 + Turn * K / Steps)});
+		const int M1 = Steps > 0 ? Steps : std::max(2, (int)std::ceil(std::abs(Turn) / 2 / std::acos(1 - std::min(0.002 / Q.R, 0.3))));
+		for (int K = 0; K <= M1; ++K) O.push_back({Cx + Q.R * std::cos(A0 + Turn * K / M1), Cy + Q.R * std::sin(A0 + Turn * K / M1)});
 	}
 	return O;
 }
@@ -34,6 +37,8 @@ struct Island                                   // raised area with a kerb all r
 	std::string Id;
 	std::vector<std::pair<double, double>> Pts; // outline, either way round
 	double High = 0.10;
+	bool Around = false;                        // raised outside of the outline instead of inside: the ground around a course
+	std::string Top = "lawn";                  // what covers it
 	double X0 = 1e9, Y0 = 1e9, X1 = -1e9, Y1 = -1e9;
 
 	void Close() { for (const auto& P : Pts) { X0 = std::min(X0, P.first); Y0 = std::min(Y0, P.second); X1 = std::max(X1, P.first); Y1 = std::max(Y1, P.second); } }
@@ -42,7 +47,7 @@ struct Island                                   // raised area with a kerb all r
 		bool In = false;
 		for (size_t I = 0, J = Pts.size() - 1; I < Pts.size(); J = I++)
 			if ((Pts[I].second > Y) != (Pts[J].second > Y) && X < (Pts[J].first - Pts[I].first) * (Y - Pts[I].second) / (Pts[J].second - Pts[I].second) + Pts[I].first) In = !In;
-		return In;
+		return In != Around;
 	}
 	// Nearest point of the kerb.
 	double Edge(double X, double Y, double& Ex, double& Ey) const
@@ -94,7 +99,7 @@ struct Yard : Ground
 		for (size_t K = 0; K < Islands.size(); ++K)
 		{
 			const Island& I = Islands[K];
-			if (X < I.X0 - See || X > I.X1 + See || Y < I.Y0 - See || Y > I.Y1 + See) continue;
+			if (!I.Around && (X < I.X0 - See || X > I.X1 + See || Y < I.Y0 - See || Y > I.Y1 + See)) continue;
 			double Ex = 0, Ey = 0;
 			const double D = I.Edge(X, Y, Ex, Ey);
 			double Gap, Lift = 0;

@@ -73,7 +73,7 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area mihama
 
 ## 驾校考试模式
 
-开驾校的教习车练第一阶段的技能考试（修了検定）。车是单独做的，尺寸按丰田 2018 至 2025 年的教习车（卡罗拉 Axio 车身，自动挡）：方向盘、转向灯拨杆、挡杆、手刹、踏板、仪表指针、警告灯、启动键、安全带、教练席的面板和副刹车都会动，三面后视镜实时照出车后。目前的场地是验证用的，能试蠕行、坡道后溜和车轮压路缘。不需要先搭银座。
+开驾校的教习车练第一阶段的技能考试（修了検定）。车是单独做的，尺寸按丰田 2018 至 2025 年的教习车（卡罗拉 Axio 车身，自动挡）：方向盘、转向灯拨杆、挡杆、手刹、踏板、仪表指针、警告灯、启动键、安全带、教练席的面板和副刹车都会动，三面后视镜实时照出车后。场地是一整套教习所路线：外周路、干道、两条 S 路、两条直角弯、坡道、道口、带信号灯的十字路口，路缘高 10 厘米；宽度、半径、坡度按《道路交通法施行规则》别表第三。倒车入库、锐角弯、侧方停车也在场地里。不需要先搭银座。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
@@ -97,7 +97,7 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
 
 从 P 挂出要先踩住刹车；熄火要停稳挂到 P。转过弯转向灯会自己弹回，变道后要自己关。
 
-车的尺寸和性能在 `TokyoTaxi/Content/Exam/school_car.json`，场地尺寸在同一个目录的 `yard_*.json`，座椅高低、后视镜清晰度、手感数值在 `TokyoTaxi/Config/DefaultExam.ini`，改完重新启动就生效（只有车的尺寸要重做模型：`-Step assets`，再 `-Step level`）。
+车的尺寸和性能在 `TokyoTaxi/Content/Exam/school_car.json`，场地的位置和尺寸都在同一个目录的 `course.json`（`yard_step0.json` 是只用来检查车轮判断的小场地），座椅高低、后视镜清晰度、手感数值在 `TokyoTaxi/Config/DefaultExam.ini`，改完重新启动就生效（只有车的尺寸要重做模型：`-Step assets`，再 `-Step level`）。
 
 ## 目录
 

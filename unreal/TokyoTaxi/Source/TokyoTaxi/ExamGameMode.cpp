@@ -24,7 +24,8 @@ AExamGameMode::AExamGameMode()
 
 void AExamGameMode::StartPlay()
 {
-	FString Name = TEXT("yard_step0");
+	const bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("ExamCheck"));
+	FString Name = bCheck ? TEXT("yard_step0") : TEXT("course");               // the check begins in the small yard and opens the course itself
 	FParse::Value(FCommandLine::Get(), TEXT("ExamYard="), Name);
 	AExamYard* Yard = GetWorld()->SpawnActor<AExamYard>();
 	Yard->Open(Name);
@@ -34,7 +35,7 @@ void AExamGameMode::StartPlay()
 		PC->SetInputMode(FInputModeGameOnly());
 		PC->bShowMouseCursor = false;
 	}
-	if (FParse::Param(FCommandLine::Get(), TEXT("ExamCheck"))) GetWorld()->SpawnActor<AExamCheck>();
+	if (bCheck) GetWorld()->SpawnActor<AExamCheck>();
 }
 
 void AExamHud::Box(double X, double Y, double W, double H, const FLinearColor& Color)

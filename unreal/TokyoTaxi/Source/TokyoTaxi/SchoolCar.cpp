@@ -55,7 +55,7 @@ bool USchoolCar::Load(FCarShape& Shape, sim::CarSpec& S)
 	const UExamSettings* Set = GetDefault<UExamSettings>();
 	const TArray<TSharedPtr<FJsonValue>>& Half = Data->GetArrayField(TEXT("hull"));
 	Shape.Axle = S.WheelBase / 2; Shape.HalfTrack = S.Track / 2; Shape.Tyre = S.Tyre; Shape.CgAhead = S.WheelBase / 2 - S.Front;
-	Shape.HullZ = Data->GetNumberField(TEXT("hull_z"));
+	Shape.HullZ = Data->GetNumberField(TEXT("hull_z")); Shape.HullAhead = Data->GetNumberField(TEXT("hull_x")) - Shape.CgAhead;
 	Shape.Hull = FVector(At(Half, 0), At(Half, 1), At(Half, 2)) * 100;
 	Shape.Eye = Spot(Data->GetArrayField(TEXT("eye"))) + FVector(-Set->SeatBack, 0, Set->SeatUp);
 	Shape.Bonnet = Spot(Data->GetArrayField(TEXT("bonnet")));

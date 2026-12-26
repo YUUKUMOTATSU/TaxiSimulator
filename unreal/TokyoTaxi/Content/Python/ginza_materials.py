@@ -208,7 +208,9 @@ class Graph:
         self.link(a, m, "")
         return m
 
-    def done(self):
+    def done(self, *more):
+        for use in (unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, *more):      # a game started without the editor cannot add these itself: it shows grey squares
+            MEL.set_material_usage(self.m, use)
         MEL.recompile_material(self.m)
         EAL.save_loaded_asset(self.m)
         return self.m
@@ -235,7 +237,6 @@ MP = unreal.MaterialProperty
 
 def solid(name, photo=False, coat=False):
     g = Graph(name, shading_model=unreal.MaterialShadingModel.MSM_CLEAR_COAT if coat else unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
-    MEL.set_material_usage(g.m, unreal.MaterialUsage.MATUSAGE_NANITE)
     base, tex = g.color("Color"), g.node(unreal.MaterialExpressionConstant3Vector, constant=unreal.LinearColor(0, 0, 1, 0))
     rough, bump = g.scalar("Rough", .6), g.scalar("Bump", .3)
     if photo:
@@ -268,7 +269,6 @@ def solid(name, photo=False, coat=False):
 
 def light(name):
     g = Graph(name)
-    MEL.set_material_usage(g.m, unreal.MaterialUsage.MATUSAGE_NANITE)
     k = g.code(LAMP, Color=(g.color("Color"), ""), Body=(g.scalar("Base", .75), ""), Glow=(g.scalar("Glow", 1), ""))
     g.out(k, MP.MP_BASE_COLOR), g.out(g.scalar("Rough", .35), MP.MP_ROUGHNESS)
     g.out(g.code(GLOW, Color=(g.color("Color"), ""), Power=(g.scalar("Power", 500), ""), Glow=(g.scalar("Glow", 1), ""), Day=(g.scalar("Day", 1), ""), Night=(g.weather("Night"), "")), MP.MP_EMISSIVE_COLOR)
@@ -299,7 +299,6 @@ def glass(name):
 
 def leaf(name):
     g = Graph(name, shading_model=unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE, two_sided=True)
-    MEL.set_material_usage(g.m, unreal.MaterialUsage.MATUSAGE_NANITE)
     c = g.code(LEAF, A=(g.color("Color"), ""), B=(g.color("Color2"), ""), P=(g.position(), ""), Rnd=(g.node(unreal.MaterialExpressionPerInstanceRandom), ""), Wet=(g.weather("Wet"), ""))
     g.out(c, MP.MP_BASE_COLOR), g.out(c, MP.MP_SUBSURFACE_COLOR), g.out(g.scalar("Rough", .45), MP.MP_ROUGHNESS)
     g.out(g.code(WIND, P=(g.position(), ""), T=(g.time(), "")), MP.MP_WORLD_POSITION_OFFSET)

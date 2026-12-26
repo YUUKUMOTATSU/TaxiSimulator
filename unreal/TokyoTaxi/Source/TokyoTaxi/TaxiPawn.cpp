@@ -117,7 +117,7 @@ void ATaxiPawn::Teleport(double X, double Y, double Yaw)
 {
 	Car.X = X; Car.Y = Y; Car.Yaw = Yaw;
 	Car.U = Car.V = Car.R = Car.Steer = Car.Pitch = Car.Roll = Car.PitchV = Car.RollV = 0;
-	SetActorLocationAndRotation(Ginza::Pos(X, Y, Shape.HullZ), Ginza::Yaw(Yaw), false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorLocationAndRotation(Ginza::Pos(X + Shape.HullAhead * std::cos(Yaw), Y + Shape.HullAhead * std::sin(Yaw), Shape.HullZ), Ginza::Yaw(Yaw), false, nullptr, ETeleportType::TeleportPhysics);
 	Body = 0.15;
 	Ground(0, true);
 	bSnap = true;
@@ -154,7 +154,7 @@ void ATaxiPawn::Tick(float DtIn)
 
 void ATaxiPawn::PollPad(const APlayerController* PC)
 {
-	bPad = Pad.Poll(GetWorld()->GetRealTimeSeconds(), PadNow);
+	bPad = !bNoPad && Pad.Poll(GetWorld()->GetRealTimeSeconds(), PadNow);
 	if (bPad || !PC) return;
 	PadNow = sim::Pad();                                                 // any XInput pad
 	const auto Axis = [PC](FKey K) { const float V = PC->GetInputAnalogKeyState(K); return FMath::Abs(V) < 0.1f ? 0.f : V; };
@@ -263,9 +263,11 @@ void ATaxiPawn::Drive(const sim::CarInput& InWanted, float Dt)
 	const double X0 = Car.X, Y0 = Car.Y;
 	Car.Step(In, Dt);
 
-	// the box carries the collision: the centre of gravity is its origin
+	// the box carries the collision: its middle is that of the body, a little off the centre of gravity
+	const double Ax = Shape.HullAhead * std::cos(Car.Yaw), Ay = Shape.HullAhead * std::sin(Car.Yaw);
+	const auto Box = [this, Ax, Ay] { return Ginza::Pos(Car.X + Ax, Car.Y + Ay, Shape.HullZ + Body); };
 	FHitResult H;
-	SetActorLocationAndRotation(Ginza::Pos(Car.X, Car.Y, Shape.HullZ + Body), Ginza::Yaw(Car.Yaw), true, &H);
+	SetActorLocationAndRotation(Box(), Ginza::Yaw(Car.Yaw), true, &H);
 	for (int32 Try = 0; Try < 3 && H.bBlockingHit; ++Try)
 	{
 		FVector N = H.Normal;
@@ -274,15 +276,16 @@ void ATaxiPawn::Drive(const sim::CarInput& InWanted, float Dt)
 		double Vx = 0, Vy = 0;
 		if (City) City->TrafficVelocity(H.GetComponent(), Vx, Vy);
 		const double Lost = Car.Hit(N.X, -N.Y, Vx, Vy);
+		Struck(H.GetComponent(), Lost);
 		if (Lost > 0.4) Bump = FMath::Max(Bump, (float)FMath::Min(1.0, Lost / 5));
-		const FVector Want = Ginza::Pos(Car.X, Car.Y, Shape.HullZ + Body), Here = GetActorLocation();
+		const FVector Want = Box(), Here = GetActorLocation();
 		FVector Rest = H.bStartPenetrating ? N * (H.PenetrationDepth + 0.5) : FVector::VectorPlaneProject(Want - Here, N) + N * 0.1;
 		Rest.Z = 0;
 		const bool bPushedOut = H.bStartPenetrating;
 		H = FHitResult();
 		SetActorLocation(Here + Rest, !bPushedOut, &H, bPushedOut ? ETeleportType::TeleportPhysics : ETeleportType::None);
 		const FVector P = GetActorLocation();
-		Car.X = P.X / 100; Car.Y = -P.Y / 100;
+		Car.X = P.X / 100 - Ax; Car.Y = -P.Y / 100 - Ay;
 	}
 	if (Meter.Run(std::hypot(Car.X - X0, Car.Y - Y0), Dt, FMath::Abs(Car.Kmh()), City ? City->Hour() : 12.0)) ++Sound->Beeps;
 
@@ -327,7 +330,7 @@ void ATaxiPawn::Ground(float Dt, bool bSnapNow)
 void ATaxiPawn::Place(float Dt)
 {
 	const FVector P = GetActorLocation();
-	Axles->SetRelativeLocation(FVector(-Shape.CgAhead * 100, 0, -P.Z + Body * 100));
+	Axles->SetRelativeLocation(FVector(-(Shape.CgAhead + Shape.HullAhead) * 100, 0, -P.Z + Body * 100));
 	const double Buzz = std::sin(GetWorld()->GetTimeSeconds() * 31) * 0.0009 * FMath::Min(Car.Speed() / 12, 1.0);
 	Chassis->SetRelativeLocation(FVector(0, 0, Buzz * 100));
 	Chassis->SetRelativeRotation(FRotator(FMath::RadiansToDegrees(BodyPitch - Car.Pitch), 0, FMath::RadiansToDegrees(BodyRoll + Car.Roll)));

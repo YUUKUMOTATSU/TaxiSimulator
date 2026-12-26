@@ -1,4 +1,4 @@
-"""Writes the driving school's car for Unreal: <out>/meshes/*.glb, materials.json, and school.json with the place of every moving part.
+"""Writes the driving school's car and the things on its course for Unreal: <out>/meshes/*.glb, materials.json, and school.json with the place of every moving part.
 
     GINZA_FONTS=<folder of tools/ginza/fetch.py --fonts> python tools/school/export.py --out unreal/TokyoTaxi/Import/school
 
@@ -10,6 +10,7 @@ import os
 import time
 
 import car                                                               # first: it finds the folders of the other modules
+import things
 from gltf import probe, write
 from materials import MAT, L, S
 
@@ -34,7 +35,16 @@ TABLE = {
     **{f"mirror_{k}": dict(kind="mirror") for k in car.MIRRORS},          # shows what a camera behind the glass sees
 }
 
-COURSE = ("asphalt", "asphalt_new", "grass", "kerb", "paint_white", "panel_red", "panel_white")      # what the game builds the course from (ExamYard.cpp)
+# signs, obstacles and buildings of the course
+TABLE.update({
+    "lawn": S("#4a5f35", .95, tex="leafy_grass", scale=2.0, tint=.75, dirt=.3, bump=.9),
+    "paint_orange": S("#c4622a", .7, dirt=.35, bump=.5), "sign_paper": S("#eceeec", .42, dirt=.05, bump=0), "sign_scarlet": S("#c3141d", .4, dirt=.05, bump=0), "sign_navy": S("#0d4aa3", .4, dirt=.05, bump=0),
+    "sign_amber": S("#eeb20c", .42, dirt=.08, bump=0), "sign_ink": S("#131416", .5, dirt=.05, bump=0), "cone_red": S("#d8391c", .5, dirt=.12, bump=0), "tail_off": S("#4a0b0c", .25, dirt=.05, bump=0),
+    "fence_green": S("#2f6148", .5, .1, dirt=.15, bump=0), "pane_dark": S("#1b242c", .10, dirt=.05, bump=0), "wall_cream": S("#d9d2c0", .8, dirt=.35, bump=.1), "wall_blue": S("#2b5f98", .55, dirt=.15, bump=0),
+    "wall_white": S("#dcdcd8", .8, dirt=.35, bump=.1), "wall_grey": S("#a9aaa6", .8, dirt=.35, bump=.1), "wall_brick": S("#9a6f58", .8, dirt=.35, bump=.2), "roof_dark": S("#3b4046", .6, dirt=.3, bump=.2), "roof_brown": S("#6b4a3a", .65, dirt=.3, bump=.2),
+})
+
+COURSE = ("asphalt", "asphalt_new", "lawn", "kerb", "paint_white", "paint_yellow", "paint_orange", "panel_red", "panel_white", "paver_light")      # what the game builds the course from (ExamYard.cpp)
 
 
 def main():
@@ -46,8 +56,9 @@ def main():
     os.makedirs(folder, exist_ok=True)
     meshes, spec = car.build()
     man = []
-    for m in (*meshes, probe()):
-        man.append(dict(write(os.path.join(folder, m.name + ".glb"), m), kind="probe" if m.name == "probe" else "car" if m.name in ("body", "wheel", "interior", "steer") else "part", pivot=[0, 0, 0], glass=m.name.endswith("_glass")))
+    kinds = [(m, "car" if m.name in ("body", "wheel", "interior", "steer") else "part") for m in meshes]
+    for m, kind in (*kinds, *things.build(meshes), (probe(), "probe")):
+        man.append(dict(write(os.path.join(folder, m.name + ".glb"), m), kind=kind, pivot=[0, 0, 0], glass=m.name.endswith("_glass")))
     keep = {m["mesh"] + ".glb" for m in man}
     for f in os.listdir(folder):
         if f.endswith(".glb") and f not in keep:

@@ -23,12 +23,17 @@ A second mode with a driving school's car: practising the first-stage test (修�
 - The three mirrors are pictures taken from behind the glass (`USchoolCar::Mirrors`), one of them per frame, the one that is looked at most often. `-Step tour` puts a post behind the car and looks for it at the calculated spot in each. The instructor's mirrors are plain reflecting metal.
 - `ATaxiPawn` takes its sizes from `FCarShape`; `AExamPawn` fills that before the base class builds the car.
 
-- No level asset. `AExamGameMode` runs on the engine's empty map; `AExamYard` builds ground, kerbs, slopes, lines and sky from `Content/Exam/<name>.json` when the game starts (`-ExamYard=name`).
+- No level asset. `AExamGameMode` runs on the engine's empty map; `AExamYard` builds ground, kerbs, slopes, lines, signs, signals and sky from `Content/Exam/<name>.json` when the game starts (`course` by default, `-ExamYard=name` for another; `yard_step0` is the small yard of the wheel checks).
+- `Content/Exam/course.json` is the one place for positions and sizes of the course: origin at its south-west corner, metres, x east, y north, angles in degrees from east, kerb outlines with the radius of each corner as third number. `Sim/Course.h` reads it (`Course::Read`), for the game and for the tests alike. Narrow passages are cut out of a block by their middle line (`go`: metres, or `[left|right, degrees, radius]`), so their width is exact everywhere.
+- Sizes follow the law (道路交通法施行規則 別表第三: S 3.5 m wide with 7.5 m to the outer edge, crank 3.5 m and 12 m, slopes 6.5 to 9 % and 10 to 12.5 %); `tests/exam_test.cpp` measures them on the built outlines, within 5 cm. Change the course there first: `exam_test --plan plan.txt`, then `tools/school/plan.py` draws it, without Unreal.
+- `routes` are ways through the course for `sim::Pilot`, a plain test driver. The offline test and `-Step tour` both drive all of them: no wheel may touch a kerb, the body may touch nothing.
+- What stands on the course is modelled in `tools/school/things.py` (`props`, `rows`; `solid` gives a mesh the box that the car runs into, and its name for the message). Facing: a sign, signal or road marking is turned by the driver's direction minus 90 degrees.
+- Assumed, to be replaced by what the school says: where the stop signs, obstacles, start and goal are, and which way the hill is driven. The level crossing neither rings nor closes yet.
 - `Sim/Yard.h` is that course as the wheels feel it, `Sim/Gauges.h` what an examiner would read off the car (which wheel is on which kerb and for how far, rolling back, slope), `Sim/Controls.h` hands and feet. All free of engine types; `tests/exam_test.cpp` checks them. The wheels ask `Sim::Yard`, not the mesh.
 - `Car.Manual` is what separates the modes: the selector stays where it is put, and the engine creeps against a light brake. `Car.Road` adds the push of slopes and kerbs. Both are off in the taxi.
 - Kerb states: *touch* = the tyre is against the kerb (within `KerbTouch`), *up* = lifted by `KerbUp` of the kerb's height; it stays *up* until the tyre is back on the road.
 - Tuning numbers are in `Config/DefaultExam.ini`, sizes and places in the JSON; neither needs compiling.
-- Order of work: 0 values and wheels (done) → 1 course, school car (car, cabin and mirrors done; course open) → 2 scoring → 3 one whole test → 4 practice and replay → 5 variety. One step at a time, each with its own checks.
+- Order of work: 0 values and wheels (done) → 1 course and school car (done) → 2 scoring → 3 one whole test → 4 practice and replay → 5 variety. One step at a time, each with its own checks.
 - This repository is public: keep the real school's name, address and course photos out of it.
 
 ## Setting up the PC

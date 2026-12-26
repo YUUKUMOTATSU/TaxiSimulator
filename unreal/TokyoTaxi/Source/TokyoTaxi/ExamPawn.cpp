@@ -83,6 +83,7 @@ void AExamPawn::Park(double X, double Y, double Yaw)
 	Dash.Key = sim::Dash::Power::Run; Dash.Belt = true; Dash.Kmh = 0;
 	Gauges.Reset();
 	Notes.Reset();
+	Hits.Reset();
 }
 
 void AExamPawn::SelectGear(sim::Gear G)
@@ -255,6 +256,19 @@ void AExamPawn::Drive(const sim::CarInput& In, float Dt)
 	}
 }
 
+void AExamPawn::Struck(const UPrimitiveComponent* What, double Lost)
+{
+	const FString Name = Yard ? Yard->SolidName(What) : FString();
+	if (Name.IsEmpty()) return;
+	const double Clock = GetWorld()->GetTimeSeconds();
+	if (!Hits.Num() || Hits.Last() != Name || Clock - LastHit > 1.5)          // leaning against it is one touch, not one in every frame
+	{
+		Hits.Add(Name);
+		Note(FString::Printf(TEXT("车身碰到「%s」  %.1f km/h"), *Name, Lost * 3.6), 2);
+	}
+	LastHit = Clock;
+}
+
 double AExamPawn::GroundZ(double X, double Y, double From) const { return Yard ? Yard->Sim.Under(X, Y, Car.Yaw).Z : 0.0; }
 
 bool AExamPawn::InMirror(int32 Mirror, const FVector& Point, FVector2D& At) const
@@ -265,6 +279,14 @@ bool AExamPawn::InMirror(int32 Mirror, const FVector& Point, FVector2D& At) cons
 
 void AExamPawn::Camera(float Dt)
 {
+	if (FreeAngle > 0)
+	{
+		const FVector From = Ginza::Pos(FreeFrom.X, FreeFrom.Y, FreeFrom.Z);
+		Eye->SetWorldLocationAndRotation(From, (Ginza::Pos(FreeTo.X, FreeTo.Y, FreeTo.Z) - From).Rotation());
+		Eye->SetFieldOfView(FreeAngle);
+		bSnap = false;
+		return;
+	}
 	if (!bTop)
 	{
 		ATaxiPawn::Camera(Dt);

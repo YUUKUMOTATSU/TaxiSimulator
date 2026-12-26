@@ -1,12 +1,15 @@
 #include "ExamCheck.h"
 #include "Engine/World.h"
 #include "ExamPawn.h"
+#include "ExamYard.h"
 #include "GameFramework/PlayerController.h"
 #include "GinzaUnits.h"
 #include "InputCoreTypes.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "SchoolCar.h"
 #include "UnrealClient.h"
@@ -70,7 +73,7 @@ void Go(AExamPawn& Me, sim::Gear G = sim::Gear::D) { Me.SelectGear(G); Me.SetHan
 }
 
 // The car is calculated in steps of 4 ms whatever the clock does, so the scenes may run fast.
-static constexpr float Hurry = 3.f;
+static constexpr float Hurry = 3.f, Rush = 6.f;                              // Rush: on the long ways
 
 AExamCheck::AExamCheck()
 {
@@ -81,7 +84,11 @@ AExamCheck::AExamCheck()
 void AExamCheck::BeginPlay()
 {
 	Super::BeginPlay();
+	bDrives = FParse::Param(FCommandLine::Get(), TEXT("ExamDrives"));
+	if (bDrives) { AddDrives(); return; }
 	Add();
+	Course = Scenes.Num();
+	AddCourse();
 }
 
 void AExamCheck::Add()
@@ -169,6 +176,86 @@ void AExamCheck::Add()
 	Scenes.Add({TEXT("rear_left_up_behind"), 1, Stay, 0, 0, 1, Cut, [](double T, const AExamPawn&) { return T > 1; }, Rear});
 }
 
+void AExamCheck::Follow(AExamPawn& Me, sim::CarInput& In)
+{
+	Go(Me);
+	In = Pilot.Step(Me.GetCar());
+	for (int32 I = 0; I < 4; ++I)
+	{
+		const sim::WheelState& W = Me.GetGauges().Wheel[I];
+		Nearest = FMath::Min(Nearest, W.Under.Gap);
+		if (W.Is != sim::Contact::Clear && Trouble.IsEmpty()) Trouble = FString::Printf(TEXT("%s at %.1f %.1f"), *Wheels(Me), Me.GetCar().X, Me.GetCar().Y);
+	}
+	if (Me.GetStruck().Num() && Trouble.IsEmpty()) Trouble = FString::Printf(TEXT("ran into %s at %.1f %.1f"), *Me.GetStruck()[0], Me.GetCar().X, Me.GetCar().Y);
+}
+
+void AExamCheck::AddCourse()
+{
+	// pictures; what they show is for the eye
+	const auto Look = [this](const TCHAR* Name, const FVector& From, const FVector& To, float Angle, int32 Spot = 0)
+	{
+		FScene S{Name, Spot, 36, 113.35, 0, 1, [](double, AExamPawn&, sim::CarInput& In) { In.Brake = 0.5; }, [](double T, const AExamPawn&) { return T > 2.4; }, [](const AExamPawn&, FString& F) { F = TEXT("for the eye"); return true; }};
+		S.From = From; S.To = To; S.Angle = Angle;
+		Scenes.Add(S);
+	};
+	{
+		FScene S{TEXT("course_built"), 0, 36, 113.35, 0, 1, [](double, AExamPawn&, sim::CarInput& In) { In.Brake = 0.5; }, [](double T, const AExamPawn&) { return T > 6; },
+			[](const AExamPawn& Me, FString& F) { const AExamYard& Y = *Me.GetYard(); F = FString::Printf(TEXT("%d kerbs, %d things, %d boxes to run into, %d meshes missing, signals %s"), (int32)Y.Sim.Islands.size(), (int32)Y.Sim.Props.size(), (int32)Y.Sim.Solids.size(), Y.MissingMeshes, *Y.SignalsNow()); return Y.MissingMeshes == 0 && Y.Sim.Routes.size() > 10; }};
+		S.From = FVector(44, 57, 150); S.To = FVector(44, 57.1, 0); S.Angle = 60;
+		Scenes.Add(S);
+	}
+	Look(TEXT("view_south"), FVector(-14, -26, 34), FVector(44, 50, 0), 70);
+	Look(TEXT("view_east"), FVector(118, 50, 26), FVector(50, 58, 0), 70);
+	Look(TEXT("view_s"), FVector(30, 70, 13), FVector(15, 80, 0), 70);
+	Look(TEXT("view_crank"), FVector(50, 15, 12), FVector(37, 30, 0), 70);
+	Look(TEXT("view_hill"), FVector(76, 10, 4), FVector(85, 36, 1), 65);
+	Look(TEXT("view_rail"), FVector(51, 36.6, 2.2), FVector(62, 36.4, 1.2), 75);
+	Look(TEXT("view_signal"), FVector(25.75, 33, 1.4), FVector(26.5, 50, 2.6), 70);
+	Look(TEXT("view_start"), FVector(28, 107, 2.2), FVector(38, 114, 1.5), 75);
+
+	// half way round the bends, from the driver's seat and from above; one that names the same way as the scene before goes on from there
+	static const struct { const TCHAR* Name; const char* Way; int32 Spot; double At; int32 View; } Stops[] =
+	{
+		{TEXT("seat_s1"), "S 路 1", 1, 24, 0}, {TEXT("top_s1"), "S 路 1", 1, 31, 3}, {TEXT("seat_crank1"), "直角弯 1", 3, 19, 0}, {TEXT("top_crank1"), "直角弯 1", 3, 22, 3}, {TEXT("seat_hill"), "坡道从南", 5, 46, 0}, {TEXT("seat_rail"), "道口向东", 7, 21, 0}, {TEXT("seat_signal"), "干道向北", 8, 19, 0}, {TEXT("seat_loop"), "外周路顺时针", 9, 22, 0},
+	};
+	for (const auto& W : Stops)
+	{
+		const double At = W.At;
+		FScene S{W.Name, W.Spot, 0, 0, 0, W.View, nullptr, [this, At](double T, const AExamPawn&) { return T > 60 || Pilot.At > At || !Trouble.IsEmpty(); },
+			[this](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("%.1f m, %.1f km/h, nearest kerb %.2f m%s"), Pilot.At, Me.GetCar().Kmh(), Nearest, *Trouble); return Trouble.IsEmpty(); }};
+		S.Route = W.Way;
+		Scenes.Add(S);
+	}
+	// too late into the bend of the crank, and too far back in it: the bumper meets the bar, the car stops there and says what it hit
+	const auto Stopped = [](double T, const AExamPawn& Me) { return T > 12 || (Me.GetStruck().Num() && T > 5); };
+	const auto Bar = [](const AExamPawn& Me, double Bumper, double Want, FString& F)
+	{
+		F = FString::Printf(TEXT("%d touches, first %s, bumper at x = %.2f, the bar at %.2f, %.2f km/h"), Me.GetStruck().Num(), Me.GetStruck().Num() ? *Me.GetStruck()[0] : TEXT("nothing"), Bumper, Want, Me.GetCar().Kmh());
+		return Me.GetStruck().Num() && Me.GetStruck()[0] == TEXT("标杆") && FMath::Abs(Bumper - Want) < 0.05;
+	};
+	Scenes.Add({TEXT("crank_bar_hit"), 3, 42.5, 41, 180, 3, [](double, AExamPawn& Me, sim::CarInput& In) { Go(Me); In.Throttle = Me.GetCar().Kmh() < 5 ? 0.1 : 0; }, Stopped,
+		[Bar](const AExamPawn& Me, FString& F) { return Bar(Me, Me.GetCar().X - Me.GetCar().S.Front - 0.84, 36.5, F); }});
+	Scenes.Add({TEXT("crank_bar_rear"), 3, 37, 28.8, 180, 3, [](double, AExamPawn& Me, sim::CarInput& In) { Go(Me, sim::Gear::R); In.Throttle = FMath::Abs(Me.GetCar().Kmh()) < 5 ? 0.1 : 0; }, Stopped,
+		[Bar](const AExamPawn& Me, FString& F) { const sim::CarSpec& S = Me.GetCar().S; return Bar(Me, Me.GetCar().X + S.WheelBase - S.Front + 0.96, 40.5, F); }});
+}
+
+void AExamCheck::AddDrives()
+{
+	// every way through the course, driven by the same simple driver as in unreal/tests: no wheel touches a kerb, the body touches nothing
+	static const struct { const TCHAR* Name; const char* Way; int32 Spot; } Ways[] =
+	{
+		{TEXT("drive_loop"), "外周路顺时针", 9}, {TEXT("drive_loop_back"), "外周路逆时针", 9}, {TEXT("drive_s1"), "S 路 1", 1}, {TEXT("drive_s2"), "S 路 2", 2}, {TEXT("drive_crank1"), "直角弯 1", 3}, {TEXT("drive_crank2"), "直角弯 2", 4},
+		{TEXT("drive_hill_south"), "坡道从南", 5}, {TEXT("drive_hill_north"), "坡道从北", 6}, {TEXT("drive_rail_east"), "道口向东", 7}, {TEXT("drive_rail_west"), "道口向西", 7}, {TEXT("drive_trunk_east"), "干道向东", 8}, {TEXT("drive_trunk_north"), "干道向北", 8},
+	};
+	for (const auto& W : Ways)
+	{
+		FScene S{W.Name, W.Spot, 0, 0, 0, 0, nullptr, [this](double T, const AExamPawn&) { return T > 150 || Pilot.Done() || !Trouble.IsEmpty(); },
+			[this](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("%.0f of %.0f m in %.0f s, nearest kerb %.2f m%s%s"), Pilot.At, Pilot.Length, Clock, Nearest, Trouble.IsEmpty() ? TEXT("") : TEXT(", "), *Trouble); return Me.GetYard()->Sim.Routes.size() == UE_ARRAY_COUNT(Ways) && Pilot.Done() && Trouble.IsEmpty(); }};
+		S.Route = W.Way;
+		Scenes.Add(S);
+	}
+}
+
 void AExamCheck::Tick(float Dt)
 {
 	Super::Tick(Dt);
@@ -182,22 +269,38 @@ void AExamCheck::Tick(float Dt)
 	{
 		Now = I; Clock = 0; Frames = 0; bShot = false;
 		Began = GetWorld()->GetRealTimeSeconds();
-		UGameplayStatics::SetGlobalTimeDilation(this, Now < Scenes.Num() ? Hurry : 1.f);
+		const auto Fast = [this](float By) { UGameplayStatics::SetGlobalTimeDilation(this, FApp::UseFixedTimeStep() ? 1.f : By); };      // a fixed step runs as fast as it can
+		Fast(Now < Scenes.Num() ? Hurry : 1.f);
 		if (Now >= Scenes.Num())
 		{
 			UE_LOG(LogGinza, Display, TEXT("exam check: %d of %d passed"), Scenes.Num() - Failed, Scenes.Num());
 			return;
 		}
 		const FScene& S = Scenes[Now];
+		if (Now == Course) AExamYard::Get(GetWorld())->Open(TEXT("course"));
+		Nearest = 9; Trouble.Reset();
+		Me->SetFreeView(S.From, S.To, S.Angle);
 		Me->SetTopView(S.View == 3);
 		if (S.View < 3) Me->SetView(S.View);
 		Me->NameSpot(S.Spot);
 		Me->bShowHelp = false;
-		if (S.X != Stay) Me->Park(S.X, S.Y, FMath::DegreesToRadians(S.Yaw));
+		if (S.Route && I && Scenes[I - 1].Route && !FCStringAnsi::Strcmp(S.Route, Scenes[I - 1].Route)) Fast(Rush);
+		else if (S.Route)
+		{
+			const sim::Route* R = Me->GetYard()->Sim.Way(S.Route);
+			if (!R) { UE_LOG(LogGinza, Error, TEXT("exam check: no way %s"), S.Name); Trouble = TEXT("no such way"); }
+			Pilot = sim::Pilot(R);
+			double X = 0, Y = 0, Yaw = 0;
+			if (R) Pilot.Pose(Me->GetCar().S, 0.1, X, Y, Yaw);
+			Me->Park(X, Y, Yaw);
+			Fast(Rush);
+		}
+		else if (S.X != Stay) Me->Park(S.X, S.Y, FMath::DegreesToRadians(S.Yaw));
 		if (S.bByHand) Me->Script = nullptr;
+		else if (S.Route) Me->Script = [this, Me](sim::CarInput& In) { if (Pilot.R) Follow(*Me, In); };
 		else Me->Script = [this, Me, I](sim::CarInput& In) { Scenes[I].Drive(Clock, *Me, In); };
 	};
-	if (Now < 0) { if (Clock > 6) Start(0); return; }                       // give the shaders and Lumen time
+	if (Now < 0) { Me->IgnorePad(); if (Clock > (bDrives ? 0.5 : 6)) Start(0); return; }      // give the shaders and Lumen time
 	if (bShot) { if (!FScreenshotRequest::IsScreenshotRequested()) Start(Now + 1); return; }
 	const FScene& S = Scenes[Now];
 	if (S.bByHand) { sim::CarInput Unused; S.Drive(Clock, *Me, Unused); }
@@ -205,7 +308,9 @@ void AExamCheck::Tick(float Dt)
 	FString Found;
 	const bool bOk = S.Judge(*Me, Found);
 	Failed += !bOk;
-	UE_LOG(LogGinza, Display, TEXT("exam check %s %s: %s, %.0f fps"), bOk ? TEXT("ok  ") : TEXT("FAIL"), S.Name, *Found, Frames / FMath::Max(0.001, GetWorld()->GetRealTimeSeconds() - Began));
+	const FString Speed = FApp::UseFixedTimeStep() ? FString() : FString::Printf(TEXT(", %.0f fps"), Frames / FMath::Max(0.001, GetWorld()->GetRealTimeSeconds() - Began));
+	UE_LOG(LogGinza, Display, TEXT("exam check %s %s: %s%s"), bOk ? TEXT("ok  ") : TEXT("FAIL"), S.Name, *Found, *Speed);
+	if (bDrives) { Start(Now + 1); return; }
 	FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Shots") / TEXT("Exam") / (FString(S.Name) + TEXT(".png")), true, false);
 	bShot = true;
 }

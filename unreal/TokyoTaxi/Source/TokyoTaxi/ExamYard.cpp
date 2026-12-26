@@ -1,51 +1,40 @@
 #include "ExamYard.h"
 #include "Components/BoxComponent.h"
 #include "Components/DirectionalLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
-#include "Dom/JsonObject.h"
 #include "Engine/DirectionalLight.h"
-#include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GinzaUnits.h"
-#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
-#include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 #include "StaticMeshAttributes.h"
 
 namespace
 {
-using FPoint = std::pair<double, double>;
-using FOutline = std::vector<FPoint>;
+using sim::Outline;
+using sim::Point;
 constexpr double Thin = 0.006;                                              // paint above the asphalt
+constexpr double Far = 3000;                                                // where the meadow ends, lost in the haze
 
-double At(const TArray<TSharedPtr<FJsonValue>>& A, int32 I) { return A.IsValidIndex(I) ? A[I]->AsNumber() : 0.0; }
-std::string Str(const FString& S) { return std::string(TCHAR_TO_UTF8(*S)); }
-
-double Area(const FOutline& P)
-{
-	double A = 0;
-	for (size_t I = 0, J = P.size() - 1; I < P.size(); J = I++) A += P[J].first * P[I].second - P[I].first * P[J].second;
-	return A / 2;
-}
+FString Say(const std::string& S) { return UTF8_TO_TCHAR(S.c_str()); }
 
 // Outline moved inwards by D (counter-clockwise outlines).
-FOutline Inset(const FOutline& P, double D)
+Outline Inset(const Outline& P, double D)
 {
-	FOutline O;
+	Outline O;
 	const size_t N = P.size();
 	for (size_t I = 0; I < N; ++I)
 	{
-		const FPoint &A = P[(I + N - 1) % N], &B = P[I], &C = P[(I + 1) % N];
+		const Point &A = P[(I + N - 1) % N], &B = P[I], &C = P[(I + 1) % N];
 		const double La = std::hypot(B.first - A.first, B.second - A.second), Lb = std::hypot(C.first - B.first, C.second - B.second);
 		const double Nx = -(B.second - A.second) / La, Ny = (B.first - A.first) / La, Mx = -(C.second - B.second) / Lb, My = (C.first - B.first) / Lb;
 		const double K = D / FMath::Max(0.2, 1 + Nx * Mx + Ny * My);
@@ -89,7 +78,7 @@ struct FBuilder
 		}
 		D.CreatePolygon(*G, Loop);
 	}
-	void Flat(const TCHAR* Material, const FOutline& P, double Z) { TArray<FVector> Q; for (const FPoint& V : P) Q.Add(FVector(V.first, V.second, Z)); Face(Material, Q, false); }
+	void Flat(const TCHAR* Material, const Outline& P, double Z) { TArray<FVector> Q; for (const Point& V : P) Q.Add(FVector(V.first, V.second, Z)); Face(Material, Q, false); }
 	void Strip(const TCHAR* Material, double X0, double Y0, double X1, double Y1, double Width, double Z)
 	{
 		const double L = FMath::Max(std::hypot(X1 - X0, Y1 - Y0), 1e-6), Nx = -(Y1 - Y0) / L * Width / 2, Ny = (X1 - X0) / L * Width / 2;
@@ -100,10 +89,16 @@ struct FBuilder
 
 AExamYard::AExamYard()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	Shape = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Shape"));
 	Shape->SetMobility(EComponentMobility::Movable);
 	Shape->SetCollisionEnabled(ECollisionEnabled::NoCollision);              // the wheels ask Sim, not the mesh
 	RootComponent = Shape;
+	Meadow = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Meadow"));
+	Meadow->SetupAttachment(Shape);
+	Meadow->SetMobility(EComponentMobility::Movable);
+	Meadow->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Meadow->SetCastShadow(false);
 	Floor = CreateDefaultSubobject<UBoxComponent>(TEXT("Floor"));
 	Floor->SetupAttachment(Shape);
 	Floor->SetMobility(EComponentMobility::Movable);
@@ -124,94 +119,74 @@ FString AExamYard::KerbName(int32 Kerb) const
 	return Kerb >= 0 && Kerb < (int32)Sim.Islands.size() ? FString(UTF8_TO_TCHAR(Sim.Islands[Kerb].Id.c_str())) : FString();
 }
 
+FString AExamYard::SolidName(const UPrimitiveComponent* Hit) const
+{
+	const FString* Name = Solids.Find(Hit);
+	return Name ? *Name : FString();
+}
+
 bool AExamYard::Open(const FString& Name)
 {
 	const FString Path = FPaths::ProjectContentDir() / TEXT("Exam") / (Name + TEXT(".json"));
-	FString Text;
-	TSharedPtr<FJsonObject> Root;
-	if (!FFileHelper::LoadFileToString(Text, *Path)) { UE_LOG(LogGinza, Error, TEXT("exam: cannot read %s"), *Path); return false; }
-	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
-	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid()) { UE_LOG(LogGinza, Error, TEXT("exam: %s: %s"), *Path, *Reader->GetErrorMessage()); return false; }
-	Read(*Root);
-	Build(*Root);
+	TArray<uint8> Bytes;
+	std::string Error;
+	if (!FFileHelper::LoadFileToArray(Bytes, *Path)) { UE_LOG(LogGinza, Error, TEXT("exam: cannot read %s"), *Path); return false; }
+	const bool bRead = Sim.Read(std::string((const char*)Bytes.GetData(), Bytes.Num()), Error);
+	if (!bRead) UE_LOG(LogGinza, Error, TEXT("exam: %s: %s"), *Path, *Say(Error));
+	Title = Say(Sim.Title);
+	Spots.Reset();
+	for (const sim::Spot& S : Sim.Spots) Spots.Add({Say(S.Id), Say(S.Hint), S.X, S.Y, S.Yaw});
+	Build();
+	Furnish();
 	Sky();
-	UE_LOG(LogGinza, Display, TEXT("exam: %s, %d kerbs, %d slopes, %d spots"), *Name, (int32)Sim.Islands.size(), (int32)Sim.Ramps.size(), Spots.Num());
-	return Spots.Num() > 0;
+	UE_LOG(LogGinza, Display, TEXT("exam: %s, %d kerbs, %d slopes, %d spots, %d things, %d signal heads"), *Name, (int32)Sim.Islands.size(), (int32)Sim.Ramps.size(), Spots.Num(), (int32)Sim.Props.size(), Heads.Num());
+	return bRead;
 }
 
-void AExamYard::Read(const FJsonObject& Root)
+void AExamYard::Build()
 {
-	Title = Root.GetStringField(TEXT("title"));
-	const double High = Root.GetNumberField(TEXT("kerb"));
-	for (const TSharedPtr<FJsonValue>& V : Root.GetArrayField(TEXT("islands")))
+	FBuilder B, Field;                                                        // Field: the meadow, kilometres wide; it casts no shadow, or the shadow maps would have to cover all of it
+	if (Sim.Outer)
 	{
-		const TSharedPtr<FJsonObject>& O = V->AsObject();
-		std::vector<sim::Corner> C;
-		for (const TSharedPtr<FJsonValue>& P : O->GetArrayField(TEXT("pts"))) C.push_back({At(P->AsArray(), 0), At(P->AsArray(), 1), At(P->AsArray(), 2)});
-		sim::Island I;
-		I.Id = Str(O->GetStringField(TEXT("id")));
-		I.High = High;
-		I.Pts = sim::Rounded(C);
-		if (Area(I.Pts) < 0) std::reverse(I.Pts.begin(), I.Pts.end());
-		Sim.Islands.push_back(I);
+		// the ground around the course lies as high as its kerb: seen from the middle every piece of the edge has its own strip of meadow behind it
+		const sim::Island& I = Sim.Islands[0];
+		const Outline Out = Inset(I.Pts, -0.15);
+		double Mx = 0, My = 0;
+		for (const Point& P : I.Pts) { Mx += P.first / I.Pts.size(); My += P.second / I.Pts.size(); }
+		const auto Away = [Mx, My](const Point& P) { const double L = std::hypot(P.first - Mx, P.second - My); return FVector(Mx + (P.first - Mx) / L * Far, My + (P.second - My) / L * Far, 0); };
+		B.Flat(TEXT("asphalt"), I.Pts, 0);
+		for (size_t K = 0, J = I.Pts.size() - 1; K < I.Pts.size(); J = K++)
+		{
+			const Point &P = I.Pts[J], &Q = I.Pts[K], &R = Out[K], &S = Out[J];
+			const FVector Up(0, 0, I.High);
+			B.Face(TEXT("kerb"), {FVector(Q.first, Q.second, 0), FVector(P.first, P.second, 0), FVector(P.first, P.second, I.High), FVector(Q.first, Q.second, I.High)}, true);
+			B.Face(TEXT("kerb"), {FVector(Q.first, Q.second, I.High), FVector(P.first, P.second, I.High), FVector(S.first, S.second, I.High), FVector(R.first, R.second, I.High)}, false);
+			Field.Face(TEXT("lawn"), {FVector(R.first, R.second, I.High), FVector(S.first, S.second, I.High), Away(S) + Up, Away(R) + Up}, false);
+		}
 	}
-	for (const TSharedPtr<FJsonValue>& V : Root.GetArrayField(TEXT("ramps")))
+	else
 	{
-		const TSharedPtr<FJsonObject>& O = V->AsObject();
-		const TArray<TSharedPtr<FJsonValue>> &A = O->GetArrayField(TEXT("from")), &B = O->GetArrayField(TEXT("to"));
-		sim::Ramp R;
-		R.Id = Str(O->GetStringField(TEXT("id")));
-		R.X0 = At(A, 0); R.Y0 = At(A, 1); R.X1 = At(B, 0); R.Y1 = At(B, 1);
-		R.Width = O->GetNumberField(TEXT("width"));
-		for (const TSharedPtr<FJsonValue>& P : O->GetArrayField(TEXT("profile"))) R.Profile.push_back({At(P->AsArray(), 0), At(P->AsArray(), 1)});
-		Sim.Ramps.push_back(R);
-		// a kerb along both sides, one piece per slope so that its top stays flat across
-		const double Wide = O->GetNumberField(TEXT("kerb")), L = std::hypot(R.X1 - R.X0, R.Y1 - R.Y0), Cx = (R.X1 - R.X0) / L, Cy = (R.Y1 - R.Y0) / L;
-		for (size_t K = 1; K < R.Profile.size(); ++K)
-			for (const double Side : {1.0, -1.0})
-			{
-				sim::Island I;
-				I.Id = R.Id + Str(Side > 0 ? TEXT("左侧") : TEXT("右侧"));
-				I.High = High;
-				const double S0 = R.Profile[K - 1].first, S1 = R.Profile[K].first, D0 = Side * (R.Width / 2 - Wide), D1 = Side * R.Width / 2;
-				for (const FPoint& P : FOutline{{S0, D0}, {S1, D0}, {S1, D1}, {S0, D1}}) I.Pts.push_back({R.X0 + P.first * Cx - P.second * Cy, R.Y0 + P.first * Cy + P.second * Cx});
-				if (Area(I.Pts) < 0) std::reverse(I.Pts.begin(), I.Pts.end());
-				Sim.Islands.push_back(I);
-			}
+		Field.Flat(TEXT("lawn"), {{-280, -280}, {280, -280}, {280, 280}, {-280, 280}}, -0.03);
+		B.Flat(TEXT("asphalt"), {{Sim.Ground[0], Sim.Ground[1]}, {Sim.Ground[2], Sim.Ground[1]}, {Sim.Ground[2], Sim.Ground[3]}, {Sim.Ground[0], Sim.Ground[3]}}, 0);
 	}
-	for (sim::Island& I : Sim.Islands) I.Close();
-	for (const TSharedPtr<FJsonValue>& V : Root.GetArrayField(TEXT("spots")))
-	{
-		const TSharedPtr<FJsonObject>& O = V->AsObject();
-		const TArray<TSharedPtr<FJsonValue>>& P = O->GetArrayField(TEXT("at"));
-		Spots.Add({O->GetStringField(TEXT("id")), O->GetStringField(TEXT("hint")), At(P, 0), At(P, 1), FMath::DegreesToRadians(At(P, 2))});
-	}
-}
-
-void AExamYard::Build(const FJsonObject& Root)
-{
-	FBuilder B;
-	const TArray<TSharedPtr<FJsonValue>>& G = Root.GetArrayField(TEXT("ground"));
-	const double X0 = At(G, 0), Y0 = At(G, 1), X1 = At(G, 2), Y1 = At(G, 3);
-	B.Flat(TEXT("grass"), {{-280, -280}, {280, -280}, {280, 280}, {-280, 280}}, -0.03);
-	B.Flat(TEXT("asphalt"), {{X0, Y0}, {X1, Y0}, {X1, Y1}, {X0, Y1}}, 0);
 	for (const sim::Island& I : Sim.Islands)
 	{
+		if (I.Around) continue;
 		// the base of an island on a slope follows it: every outline point asks for its own height
 		const auto Base = [this](double X, double Y, double Mx, double My) { return Sim.Height(X + (Mx - X) * 1e-3, Y + (My - Y) * 1e-3); };
 		double Mx = 0, My = 0;
-		for (const FPoint& P : I.Pts) { Mx += P.first / I.Pts.size(); My += P.second / I.Pts.size(); }
-		const FOutline In = Inset(I.Pts, 0.15);
+		for (const Point& P : I.Pts) { Mx += P.first / I.Pts.size(); My += P.second / I.Pts.size(); }
+		const Outline In = Inset(I.Pts, 0.15);
 		TArray<FVector> Top;
 		for (size_t K = 0, J = I.Pts.size() - 1; K < I.Pts.size(); J = K++)
 		{
-			const FPoint &P = I.Pts[J], &Q = I.Pts[K];
+			const Point &P = I.Pts[J], &Q = I.Pts[K];
 			const double Zp = Base(P.first, P.second, Mx, My), Zq = Base(Q.first, Q.second, Mx, My);
 			B.Face(TEXT("kerb"), {FVector(P.first, P.second, 0), FVector(Q.first, Q.second, 0), FVector(Q.first, Q.second, Zq + I.High), FVector(P.first, P.second, Zp + I.High)}, true);
 			B.Face(TEXT("kerb"), {FVector(P.first, P.second, Zp + I.High), FVector(Q.first, Q.second, Zq + I.High), FVector(In[K].first, In[K].second, Zq + I.High), FVector(In[J].first, In[J].second, Zp + I.High)}, false);
 			Top.Add(FVector(In[K].first, In[K].second, Zq + I.High));
 		}
-		B.Face(I.Pts.size() > 4 ? TEXT("grass") : TEXT("kerb"), Top, false);
+		B.Face(*Say(I.Top), Top, false);
 	}
 	for (const sim::Ramp& R : Sim.Ramps)
 	{
@@ -219,61 +194,167 @@ void AExamYard::Build(const FJsonObject& Root)
 		const auto At3 = [&](double S, double D, double Z) { return FVector(R.X0 + S * Cx - D * Cy, R.Y0 + S * Cy + D * Cx, Z); };
 		for (size_t K = 1; K < R.Profile.size(); ++K)
 		{
-			const FPoint &P = R.Profile[K - 1], &Q = R.Profile[K];
+			const Point &P = R.Profile[K - 1], &Q = R.Profile[K];
 			B.Face(TEXT("asphalt_new"), {At3(P.first, -W, P.second), At3(Q.first, -W, Q.second), At3(Q.first, W, Q.second), At3(P.first, W, P.second)}, false);
 		}
 	}
-	for (const TSharedPtr<FJsonValue>& V : Root.GetArrayField(TEXT("lines")))
+	for (const sim::Paint& P : Sim.Paints)
 	{
-		const TSharedPtr<FJsonObject>& O = V->AsObject();
-		const TArray<TSharedPtr<FJsonValue>> &P = O->GetArrayField(TEXT("from")), &Q = O->GetArrayField(TEXT("to"));
-		B.Strip(TEXT("paint_white"), At(P, 0), At(P, 1), At(Q, 0), At(Q, 1), O->GetNumberField(TEXT("width")), Thin);
+		TArray<FVector> Q;
+		for (const Point& V : P.Pts) Q.Add(FVector(V.first, V.second, Sim.Height(V.first, V.second) + P.Lift + Thin * (P.Layer ? 1.0 : 0.5)));
+		B.Face(P.Lift > 0 ? *Say(P.Color) : *(TEXT("paint_") + Say(P.Color)), Q, false);
 	}
-	for (const TSharedPtr<FJsonValue>& V : Root.GetArrayField(TEXT("posts")))
+	for (const sim::Post& P : Sim.Posts)
 	{
-		const double X = At(V->AsArray(), 0), Y = At(V->AsArray(), 1), R = 0.03;
-		FOutline Ring;
-		for (int32 K = 0; K < 12; ++K) Ring.push_back({X + R * std::cos(K * UE_DOUBLE_PI / 6), Y + R * std::sin(K * UE_DOUBLE_PI / 6)});
+		const double R = 0.03;
+		Outline Ring;
+		for (int32 K = 0; K < 12; ++K) Ring.push_back({P.X + R * std::cos(K * UE_DOUBLE_PI / 6), P.Y + R * std::sin(K * UE_DOUBLE_PI / 6)});
 		for (int32 Part = 0; Part < 4; ++Part)                                // red and white, 1.6 m
 			for (size_t K = 0, J = Ring.size() - 1; K < Ring.size(); J = K++)
-				B.Face(Part % 2 ? TEXT("panel_white") : TEXT("panel_red"), {FVector(Ring[J].first, Ring[J].second, Part * 0.4), FVector(Ring[K].first, Ring[K].second, Part * 0.4), FVector(Ring[K].first, Ring[K].second, Part * 0.4 + 0.4), FVector(Ring[J].first, Ring[J].second, Part * 0.4 + 0.4)}, true);
+			{
+				const double Z0 = P.Z + Part * 0.4, Z1 = Z0 + 0.4;
+				B.Face(Part % 2 ? TEXT("panel_white") : TEXT("panel_red"), {FVector(Ring[J].first, Ring[J].second, Z0), FVector(Ring[K].first, Ring[K].second, Z0), FVector(Ring[K].first, Ring[K].second, Z1), FVector(Ring[J].first, Ring[J].second, Z1)}, true);
+			}
+	}
+	for (const sim::Bar& P : Sim.Bars)                                        // hangs between two posts, a metre up
+	{
+		const FVector A(P.X0, P.Y0, P.Z + 1.0), Way = FVector(P.X1, P.Y1, P.Z + 1.0) - A, Side = FVector(-Way.Y, Way.X, 0).GetSafeNormal() * 0.018, Up(0, 0, 0.018);
+		const int32 N = FMath::Max(2, FMath::RoundToInt32(Way.Size() / 0.5));
+		const FVector Edge[4] = {Side - Up, Side + Up, -Side + Up, -Side - Up};
+		for (int32 K = 0; K < N; ++K)
+			for (int32 E = 0; E < 4; ++E)
+			{
+				const FVector P0 = A + Way * K / N, P1 = A + Way * (K + 1) / N, &U = Edge[E], &V = Edge[(E + 1) % 4];
+				B.Face(K % 2 ? TEXT("panel_white") : TEXT("panel_red"), {P0 + U, P0 + V, P1 + V, P1 + U}, true);
+			}
 	}
 
-	Mesh = NewObject<UStaticMesh>(this);
-	for (const TPair<FName, FPolygonGroupID>& P : B.Groups)
+	const auto Show = [this](FBuilder& From, UStaticMeshComponent* In)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Ginza/Materials/MI_%s.MI_%s"), *P.Key.ToString(), *P.Key.ToString());
-		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (!M) UE_LOG(LogGinza, Warning, TEXT("missing material %s - run unreal/build.ps1"), *Path);
-		Mesh->GetStaticMaterials().Add(FStaticMaterial(M, P.Key, P.Key));
-	}
-	UStaticMesh::FBuildMeshDescriptionsParams Params;
-	Params.bFastBuild = true;
-	Params.bMarkPackageDirty = false;
-	Params.bCommitMeshDescription = false;
-	Mesh->BuildFromMeshDescriptions({&B.D}, Params);
-	Shape->SetStaticMesh(Mesh);
+		UStaticMesh* Mesh = NewObject<UStaticMesh>(this);
+		for (const TPair<FName, FPolygonGroupID>& P : From.Groups)
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Ginza/Materials/MI_%s.MI_%s"), *P.Key.ToString(), *P.Key.ToString());
+			UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!M) UE_LOG(LogGinza, Warning, TEXT("missing material %s - run unreal/build.ps1"), *Path);
+			Mesh->GetStaticMaterials().Add(FStaticMaterial(M, P.Key, P.Key));
+		}
+		UStaticMesh::FBuildMeshDescriptionsParams Params;
+		Params.bFastBuild = true;
+		Params.bMarkPackageDirty = false;
+		Params.bCommitMeshDescription = false;
+		Mesh->BuildFromMeshDescriptions({&From.D}, Params);
+		In->SetStaticMesh(Mesh);
+	};
+	Show(B, Shape);
+	Show(Field, Meadow);
 }
 
-/** A clear day; the same light as the street at 14:00. */
+/** What stands on the ground: one instanced component for each mesh, a box for whatever the car can hit, the heads of the signals on their own. */
+void AExamYard::Furnish()
+{
+	for (UPrimitiveComponent* C : Things) if (C) C->DestroyComponent();
+	Things.Reset(); Solids.Reset(); Heads.Reset();
+	MissingMeshes = 0;
+	TMap<FString, UInstancedStaticMeshComponent*> Kinds;
+	for (const sim::Prop& P : Sim.Props)
+	{
+		const FString Name = Say(P.Mesh);
+		UInstancedStaticMeshComponent** Known = Kinds.Find(Name);
+		if (!Known)
+		{
+			UInstancedStaticMeshComponent* C = nullptr;
+			if (UStaticMesh* M = Ginza::LoadMesh(this, TEXT("School/") + Name))
+			{
+				C = NewObject<UInstancedStaticMeshComponent>(this);
+				C->SetMobility(EComponentMobility::Movable);
+				C->SetStaticMesh(M);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				C->SetupAttachment(Shape);
+				if (Name.EndsWith(TEXT("_glass"))) C->SetCastShadow(false);
+				C->RegisterComponent();
+				Things.Add(C);
+			}
+			else ++MissingMeshes;
+			Known = &Kinds.Add(Name, C);
+		}
+		if (*Known) (*Known)->AddInstance(FTransform(Ginza::Yaw(P.Yaw) + FRotator(FMath::RadiansToDegrees(P.Pitch), 0, 0), Ginza::Pos(P.X, P.Y, P.Z)));
+	}
+	for (const sim::Solid& S : Sim.Solids)
+	{
+		UBoxComponent* C = NewObject<UBoxComponent>(this);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetBoxExtent(FVector(S.L, S.W, S.H) * 50);
+		C->SetCollisionProfileName(TEXT("BlockAll"));
+		C->SetupAttachment(Shape);
+		C->SetRelativeLocationAndRotation(Ginza::Pos(S.X, S.Y, S.Z + S.H / 2), Ginza::Yaw(S.Yaw));
+		C->RegisterComponent();
+		Things.Add(C);
+		Solids.Add(C, Say(S.Id));
+	}
+	for (const sim::Head& H : Sim.Heads)
+	{
+		UStaticMeshComponent* C = Ginza::AddMesh(this, Shape, TEXT("School/") + Say(H.Mesh), Ginza::Pos(H.X, H.Y, H.Z), Ginza::Yaw(H.Yaw));
+		if (!C) { ++MissingMeshes; continue; }
+		Things.Add(C);
+		FHead& N = Heads.AddDefaulted_GetRef();
+		N.Phase = H.Phase;
+		N.bWalk = C->GetMaterialIndex(TEXT("sig_ped_green")) != INDEX_NONE;
+		N.Lamp[0] = Ginza::Lamp(C, N.bWalk ? TEXT("sig_ped_green") : TEXT("sig_green"));
+		N.Lamp[1] = N.bWalk ? nullptr : Ginza::Lamp(C, TEXT("sig_yellow"));
+		N.Lamp[2] = Ginza::Lamp(C, N.bWalk ? TEXT("sig_ped_red") : TEXT("sig_red"));
+	}
+	ShowSignals();
+}
+
+void AExamYard::ShowSignals()
+{
+	for (FHead& H : Heads)
+	{
+		int32 On = (int32)Sim.Clock.Car(H.Phase);
+		if (H.bWalk)
+		{
+			const int32 W = Sim.Clock.Walk(H.Phase);                          // -1: about to end, blinking
+			On = W == 0 ? 2 : W > 0 || std::fmod(Sim.Clock.T, 0.8) < 0.4 ? 0 : 3;
+		}
+		if (On == H.Lit) continue;
+		H.Lit = On;
+		for (int32 I = 0; I < 3; ++I) Ginza::Glow(H.Lamp[I], I == On ? 1.f : 0.f);
+	}
+}
+
+FString AExamYard::SignalsNow() const
+{
+	FString S;
+	for (const FHead& H : Heads) S += H.Lit == 0 ? TEXT("G") : H.Lit == 1 ? TEXT("Y") : H.Lit == 2 ? TEXT("R") : TEXT("-");
+	return S;
+}
+
+void AExamYard::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	Sim.Clock.Step(Dt);
+	ShowSignals();
+}
+
+/** A clear day; the light is the same as in the street at 14:00, from where the file says. */
 void AExamYard::Sky()
 {
+	const FRotator Way(-Sim.SunHeight, 180 - Sim.SunFrom, 0);
+	if (Sun) { Sun->SetActorRotation(Way); return; }
 	UWorld* World = GetWorld();
-	ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>();
+	Sun = World->SpawnActor<ADirectionalLight>();
 	UDirectionalLightComponent* L = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
 	L->SetMobility(EComponentMobility::Movable);
 	L->SetIntensity(78000);
 	L->SetLightSourceAngle(0.53f);
 	L->SetAtmosphereSunLight(true);
-	Sun->SetActorRotation(FRotator(-36, 152, 0));
+	Sun->SetActorRotation(Way);
 	World->SpawnActor<ASkyAtmosphere>();
 	World->SpawnActor<AVolumetricCloud>();
 	ASkyLight* Dome = World->SpawnActor<ASkyLight>();
 	Dome->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 	Dome->GetLightComponent()->SetRealTimeCaptureEnabled(true);
-	AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>();
-	Fog->GetComponent()->SetFogDensity(0.006f);
-	Fog->GetComponent()->SetFogHeightFalloff(0.05f);
 	APostProcessVolume* Look = World->SpawnActor<APostProcessVolume>();
 	Look->bUnbound = true;
 	FPostProcessSettings& S = Look->Settings;
