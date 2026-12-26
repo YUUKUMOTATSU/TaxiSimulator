@@ -259,7 +259,7 @@ private:
 	std::vector<Bother> Bothers;
 	Learner Me;
 	double Lit_[2] = {0, 0};
-	struct { int On = -1, Way = 1; double S = 0, D = 0, H = 0, Rest = 0; int In = -1, From = -1; } My;      // where the learner is; the crossing it is in, and the side it came from
+	struct { int On = -1, Way = 1; double S = 0, D = 0, H = 0, Rest = 0; int In = -1, From = -1; double Slant = 0; } My;      // where the learner is; the crossing it is in, and the side it came from
 
 	double Chance_() { Seed = Seed * 1103515245u + 12345u; return ((Seed >> 16) & 0x7fff) / 32768.0; }
 	double Toward(const Walker_& P, const Track::Cross& Z) const { const Solid& Q = Map->Zebras[(size_t)Z.Zebra]; return ((P.X - Q.X) * std::cos(Q.Yaw) + (P.Y - Q.Y) * std::sin(Q.Yaw) - Z.At) * (P.Forth ? 1 : -1); }      // metres it has gone past that place on the zebra
@@ -552,12 +552,18 @@ private:
 	static double Takes(double Far, double V, double Top) { const double A = 1.1, S = (Top * Top - V * V) / (2 * A); if (Far <= 0) return 0; if (V >= Top) return Far / Top; return Far < S ? (-V + std::sqrt(V * V + 2 * A * Far)) / A : (Top - V) / A + (Far - S) / Top; }
 
 	// The turns the learner may be about to take from side A of crossing J.
+	// How far the learner has turned in the crossing it is in. What it still brings along from the turn before, where two crossings are close together, is none.
+	double Veers(int From) const
+	{
+		const double Turn = Wrap(Me.Yaw - (From + 2) * 1.5707963267949);
+		return Turn * My.Slant > 0 && std::abs(Turn) < std::abs(My.Slant) + 0.05 ? 0 : Turn;
+	}
 	std::vector<int> Turns(int J, int A) const
 	{
 		std::vector<int> O;
 		const Junction& K = Map->Junctions[(size_t)J];
 		const int Told = Me.Lamp ? Me.Lamp : 0;
-		if (My.In == J) if (const double Turn = Wrap(Me.Yaw - (A + 2) * 1.5707963267949); std::abs(Turn) > 0.3) { O.push_back((A + (Turn > 0 ? 3 : 1)) % 4); return O; }
+		if (My.In == J) if (const double Turn = Veers(A); std::abs(Turn) > 0.3) { O.push_back((A + (Turn > 0 ? 3 : 1)) % 4); return O; }
 		if (Told) { const int B = (A + (Told > 0 ? 3 : 1)) % 4; if (K.Arms[B].Is) O.push_back(B); }                                  // or straight on: the lamp may be for the next one
 		if (K.Arms[(A + 2) % 4].Is) O.push_back((A + 2) % 4);
 		else if (O.empty()) for (const int B : {(A + 1) % 4, (A + 3) % 4}) if (K.Arms[B].Is) O.push_back(B);
@@ -587,6 +593,7 @@ private:
 				const Junction& K = Map->Junctions[J];
 				if (!K.Inside(Fx, Fy) && !K.Inside(Me.X, Me.Y)) continue;
 				My.In = (int)J; My.From = (int)std::lround(Me.Yaw / 1.5707963267949 + 6) % 4;
+				My.Slant = Wrap(Me.Yaw - (My.From + 2) * 1.5707963267949);
 				break;
 			}
 	}
@@ -912,8 +919,7 @@ private:
 	{
 		if (G.J >= (int)Crossings()) return true;
 		if (My.From < 0 || My.In != G.J) return false;
-		const Arm& Q = Map->Junctions[(size_t)G.J].Arms[My.From];
-		const double Off_ = Wrap(Me.Yaw - Map->Streets[(size_t)Q.On].Heading(Q.Way));
+		const double Off_ = Veers(My.From);
 		for (int To = 0; To < 4; ++To)
 		{
 			if (To == My.From || !Map->Junctions[(size_t)G.J].Arms[To].Is) continue;
