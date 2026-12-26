@@ -273,12 +273,15 @@ def yard_lamp():
 def hedge():
     """2 m of clipped hedge along x, high enough to hide a car behind the corner."""
     rng = street.rng_of("school hedge")
-    P, n, L, W, H = Part("hedge"), 5200, 2.0, .7, 1.25
+    P, n, L, W, H = Part("hedge"), 6100, 2.0, .7, 1.25
     P.b(X, -L / 2, L / 2, -W / 2 + .1, W / 2 - .1, 0, H - .1, "hedge_core", .05)
     side = rng.random(n)
     u, v = rng.uniform(-1, 1, n), rng.uniform(0, 1, n)
     c = np.where((side < .38)[:, None], np.c_[u * L / 2, np.full(n, -W / 2 + .05), v * (H - .05)], np.where((side < .76)[:, None], np.c_[u * L / 2, np.full(n, W / 2 - .05), v * (H - .05)], np.c_[u * L / 2, (v - .5) * (W - .08), np.full(n, H - .05)]))
     out = np.where((side < .38)[:, None], [[0, -1.0, .2]], np.where((side < .76)[:, None], [[0, 1.0, .2]], [[0, 0, 1.0]]))
+    k, s = np.arange(n) >= 5200, np.where(np.arange(n) % 2, 1.0, -1.0)    # the two ends: a row of hedges begins and stops somewhere
+    c[k] = np.c_[s * (L / 2 + .02), u * (W / 2 - .05), v * (H - .05)][k]
+    out = np.where(k[:, None], np.c_[s, np.zeros(n), np.full(n, .2)], out)
     c = c + rng.normal(0, .03, (n, 3))
     nrm = out + rng.normal(0, .55, (n, 3))
     nrm /= np.linalg.norm(nrm, axis=1)[:, None]

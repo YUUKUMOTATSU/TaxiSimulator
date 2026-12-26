@@ -332,6 +332,7 @@ def fittings(M, b):
         f = Frame(on(b, SIDE, [.33], [.665])[0] * [1, s, 1] + [0, s * .0012, 0], (-s, 0, 0), (0, s, 0))
         put_text(to, f, "自動車教習所", SANS, .082, "car_blue", depth=.0008)
         put_text(to, f.at(0, 0, -.074), "DRIVING SCHOOL", LATIN_SANS, .040, "car_blue", depth=.0008)
+    m = M["body_glass"]                                                  # the wires go with the glass: the mirrors' cameras look past both, or wires thinner than a pixel become dashes there
     w = np.linspace(-1, 1, 25)
     for z in np.linspace(1.105, 1.335, 11):                              # inside of the rear window
         h = np.interp(z, [1.086, 1.365], [.625, .510])

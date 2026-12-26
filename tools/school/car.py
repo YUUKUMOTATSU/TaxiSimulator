@@ -297,9 +297,14 @@ def lining(m, b):
             s = w + np.roll(w, 1, 0)
             s /= np.maximum(np.linalg.norm(s, axis=1), 1e-9)[:, None]
             nn = np.stack((s, np.roll(s, -1, 0), np.roll(s, -1, 0), s), 1)
-            m.quads(q, mat, None, nn if (q[0, 0] == A[0]).all() else nn[:, ::-1])
+            nn = nn if (q[0, 0] == A[0]).all() else nn[:, ::-1]
+            foot = (q[:, :, 2].mean(1) < 1.055) & (far > 1) & (far < 2)     # at the foot of the windscreen the dark plastic of the dashboard goes on up to the glass
+            for k, use in ((foot, "dash_soft"), (~foot, mat)):
+                if k.any():
+                    m.quads(q[k], use, None, nn[k])
     v, n, t, _ = clip(v, n, t, v[:, 0] - (b.dash_x - .03))               # open towards the engine: the dashboard stands there
     line_ = np.maximum(.965 + .075 * np.clip((v[:, 0] - .68) / .2, 0, 1), np.where((np.abs(v[:, 1]) > .5) & (v[:, 0] > b.cabin_r), 1.004, 0))
+    line_ = np.where(v[:, 0] > .84, np.maximum(line_, 1.055), line_)
     v, n, low, high = clip(v, n, t, v[:, 2] - line_)
     for q, mat in ((low, "door_card"), (high, "lining_light")):
         u, i = np.unique(q, return_inverse=True)
@@ -396,6 +401,18 @@ def dash_shape(b):
     return f, top
 
 
+def on_top(m, f, x, y, turn, long, wide):
+    """A slot in the curved top of the dashboard: a strip that follows it."""
+    a = math.radians(turn)
+    t, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
+    s = np.linspace(-long, long, 7)[:, None]
+    A, B = np.array([x, y]) + t * s - n * wide, np.array([x, y]) + t * s + n * wide
+    lift = lambda p: np.c_[p, root(f, lambda z: np.array([p[:, 0], p[:, 1], z]), np.full(len(p), 1.03), np.full(len(p), .87)) + .0013]
+    A, B = lift(A), lift(B)
+    q = np.stack((A[:-1], A[1:], B[1:], B[:-1]), 1)
+    m.quads(q, "slot", None, np.tile([0, 0, 1.0], (len(q), 4, 1)))
+
+
 def interior(M, b):
     m = M["interior"]
     f, top = dash_shape(b)
@@ -404,14 +421,13 @@ def interior(M, b):
     # seam and bright strip on the passenger's side
     m.box(facing(.722, .43, .772), -.285, .285, -.006, .004, -.004, .003, "trim_silver", .002)
     m.box(facing(.690, .43, .846), -.275, .275, -.012, .006, -.050, .046, "dash_panel", .012)
-    # defroster slots
+    # defroster: slots in front of the side windows, and a long grille at the foot of the windscreen
     for y0 in (-.60, .60):
         for i in range(7):
-            y, a = y0 + (i - 3) * .022, math.radians(28)
-            t = np.array([math.cos(a), math.sin(a), 0])
-            e = t * .012                                                 # flush with the curved top: level across, sloping along
-            t[2] = (float(top(.86 + e[0], y + e[1])) - float(top(.86 - e[0], y - e[1]))) / .024
-            m.box(Frame((.86, y, float(top(.86, y)) - .0008), t, (0, 0, 1)), -.018, .018, -.003, .0014, -.0035, .0035, "slot", .0007)
+            on_top(m, f, .86, y0 + (i - 3) * .022, 28, .018, .0033)
+    for y0 in (-.36, 0, .36):
+        for i in range(22):
+            on_top(m, f, .985, y0 + (i - 10.5) * .0145, 0, .0085, .0030)
     round_vent(m, facing(.690, -.665, .845))
     round_vent(m, facing(.690, .665, .845))
     cluster(M)
@@ -757,7 +773,7 @@ def seats(M, b):
         cabin.seams(m, f, y, .135, hx - .50, hx + .30, .36, 1.14, .456)
         solid(m, "seat_dark", lambda X, Y, Z: head(X, Y - y, Z), (hx - .52, y - .16, 1.0), (hx - .22, y + .16, 1.25), .011)
         for k in (-.05, .05):
-            m.tube([[hx - .325, y + k, 1.03], [hx - .355, y + k, 1.10]], .006, "steel", 10)
+            m.tube([[hx - .351, y + k, .979], [hx - .390, y + k, 1.082]], .006, "steel", 10)         # out of the back into the head rest, along the lean
         m.box(Frame((hx + .10, y, .335), (0, -1, 0)), -.19, .19, -.22, .24, -.055, .035, "car_trim", .01)
         # buckle on the inner side
         k = 1 if y < 0 else -1
@@ -779,15 +795,18 @@ def seats(M, b):
 
 
 def strap(m, pts, normal, width=.047):
-    """Webbing through points; `normal` says which way its face looks."""
+    """Webbing through points; `normal` says which way its face looks, everywhere or at each of the points."""
     p = np.asarray(pts, float)
-    k = np.linspace(0, len(p) - 1, 28)
+    turns = np.ndim(normal) == 2
+    k = np.linspace(0, len(p) - 1, 84 if turns else 28)                  # finer where it is twisted, or its two faces would cut each other
     q = np.stack([np.interp(k, np.arange(len(p)), p[:, i]) for i in range(3)], 1)
-    for _ in range(6):
+    for _ in range(54 if turns else 6):
         q[1:-1] = (q[:-2] + 2 * q[1:-1] + q[2:]) / 4
     d = np.gradient(q, axis=0)
     d /= np.linalg.norm(d, axis=1)[:, None]
     n = np.asarray(normal, float)
+    if turns:
+        n = np.stack([np.interp(k, np.arange(len(p)), n[:, i]) for i in range(3)], 1)
     s = np.cross(d, n)
     s /= np.linalg.norm(s, axis=1)[:, None]
     n = np.cross(s, d)
@@ -804,17 +823,20 @@ def belts(M, hx):
     """Hanging on the pillar; the driver's one a second time, fastened."""
     for y, on, off in ((-.36, "belt_on", "belt_off"), (.36, None, "interior")):
         k = -1 if y < 0 else 1                                           # outwards
-        top, low = np.array([-.245, y + k * .315, 1.15]), np.array([-.20, y + k * .300, .36])
+        top, low = np.array([-.233, y + k * .322, 1.15]), np.array([-.20, y + k * .300, .36])
         tongue = np.array([hx - .02, y - k * .262, .590])
         m = M[on] if on else Mesh()
-        strap(m, [top, [-.12, y + k * .17, 1.06], [.045, y + k * .06, .88], [.10, y - k * .09, .70], tongue], (.8, 0, .55))
+        strap(m, [top, [-.12, y + k * .17, 1.06], [.045, y + k * .06, .88], [.10, y - k * .09, .70], tongue], [(0, -k, 0), (.1, -k * .6, .7), (.8, 0, .55), (.8, 0, .55), (.8, 0, .55)])      # it leaves the pillar with its face inwards and turns onto the chest
         strap(m, [tongue, [.10, y - k * .12, .60], [.12, y + k * .10, .585], [-.05, y + k * .275, .50], low], (.55, 0, .8))
         m.box(Frame(tongue, (1, 0, 0), (0, 1, 0)), -.011, .011, -.003, .003, -.02, .014, "steel", .001)
         m = M[off]
         strap(m, [top, [-.250, y + k * .325, .90], [-.245, y + k * .335, .62], low], (0, -k, 0))
         m.box(Frame((-.248, y + k * .322, .80), (1, 0, 0), (0, 1, 0)), -.028, .028, -.004, .004, -.012, .012, "car_trim", .002)
         m.box(Frame((-.248, y + k * .322, .775), (1, 0, 0), (0, 1, 0)), -.011, .011, -.002, .002, -.02, .0, "steel", .001)
-        M["interior"].box(Frame(top + [0, k * .015, .01], (1, 0, 0), (0, 1, 0)), -.022, .022, -.012, .012, -.03, .03, "lining_light", .008)
+        M["interior"].box(Frame(top + [0, k * .008, 0], (1, 0, 0), (0, 1, 0)), -.031, .031, -.012, .012, -.036, .036, "lining_light", .008)
+        ring_ = Frame(top + [0, -k * .0045, 0], (.62, 0, .78), (0, 1, 0), (-.78, 0, .62)) if on else Frame(top + [0, -k * .0045, 0], (1, 0, 0), (0, 1, 0))      # the ring turns the way the belt pulls it
+        M["interior"].box(ring_, -.030, .030, -.0022, .0022, -.009, .009, "car_trim", .002)
+        M["interior"].box(ring_, -.0255, .0255, -.0027, .0027, -.0035, .0035, "slot", .0005)
 
 
 def doors(M, b):

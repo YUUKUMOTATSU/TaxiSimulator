@@ -28,6 +28,13 @@
 namespace
 {
 void Tune(const TCHAR* Name, int32 Value) { if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByCode); }
+// All light in every frame instead of a share of it: the whole sky, every surface, every probe.
+void Anew(bool bOn)
+{
+	Tune(TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"), bOn ? 0 : 1);
+	Tune(TEXT("r.LumenScene.Lighting.ForceLightingUpdate"), bOn ? 1 : 0);
+	Tune(TEXT("r.Lumen.RadianceCache.ForceFullUpdate"), bOn ? 1 : 0);
+}
 
 using sim::Outline;
 using sim::Point;
@@ -348,8 +355,8 @@ void AExamYard::Tick(float Dt)
 	{
 		const double Was = Fresh;
 		Fresh -= FMath::Min(Dt, 0.05f);                                      // a long frame, as when the game has just begun, is one frame all the same
-		if (Was > 3.5 && Fresh <= 3.5) Tune(TEXT("r.LumenScene.SurfaceCache.Reset"), 1);      // the sky's light comes some frames after the sun's
-		if (Fresh <= 0) Tune(TEXT("r.Lumen.RadianceCache.ForceFullUpdate"), 0);
+		if (Was > 1.5 && Fresh <= 1.5) Tune(TEXT("r.LumenScene.SurfaceCache.Reset"), 1);      // the sky's light comes some frames after the sun's
+		if (Fresh <= 0) Anew(false);
 	}
 	Others->bHeld = bHeld;
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -399,7 +406,9 @@ void AExamYard::SetWeather(bool bNight, bool bRain, bool bAtOnce)
 	// a dry day is what it always was: sun, blue sky, no haze. In the rain the clouds are closed: hardly any sun, and the light comes from everywhere.
 	ULightComponent* L = Sun->GetLightComponent();
 	L->SetVisibility(!bNight);
-	L->SetIntensity(bRain ? 9000 : 78000);
+	const double Dim = bRain ? 9 : 1;
+	L->SetIntensity(bRain ? 1000 : 78000);                                     // it casts no shadow then and would shine through the roof onto the instruments: nearly all of it comes from the sky
+	Air_->GetComponent()->SetSkyLuminanceFactor(FLinearColor::White * Dim);
 	L->SetCastShadows(!bRain);
 	Clouds->GetRootComponent()->SetVisibility(!bNight && !bRain, true);
 	Air_->GetComponent()->SetMieScatteringScale(bRain ? 0.12f : 0.003996f);
@@ -411,7 +420,7 @@ void AExamYard::SetWeather(bool bNight, bool bRain, bool bAtOnce)
 	FPostProcessSettings& S = Grade->Settings;
 	S.AutoExposureMinBrightness = bNight ? 2.2f : bRain ? 9.f : 11.5f;
 	S.AutoExposureMaxBrightness = bNight ? 5.f : bRain ? 13.f : 15.f;
-	S.AutoExposureBias = bNight ? 0.4f : 0.5f;
+	S.AutoExposureBias = bNight ? 0.4f : bRain ? 0.8f : 0.5f;
 	// the light that surfaces and probes have kept from before would go on shining for many seconds
-	if (bAtOnce) { Tune(TEXT("r.LumenScene.SurfaceCache.Reset"), 1); Tune(TEXT("r.Lumen.RadianceCache.ForceFullUpdate"), 1); Fresh = 4; }
+	if (bAtOnce) { Tune(TEXT("r.LumenScene.SurfaceCache.Reset"), 1); Anew(true); Fresh = 2; }
 }

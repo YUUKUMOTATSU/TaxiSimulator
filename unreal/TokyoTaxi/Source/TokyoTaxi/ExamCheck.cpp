@@ -106,6 +106,7 @@ void AExamCheck::BeginPlay()
 	else { UE_LOG(LogGinza, Error, TEXT("exam check: no lessons: %s"), UTF8_TO_TCHAR(Error.c_str())); }
 	if (Parts) { if (Lessons) AddLessons(); return; }
 	if (bDrives) { AddDrives(); return; }
+	if (FString File; FParse::Value(FCommandLine::Get(), TEXT("ExamPlaces="), File)) { AddPlaces(File); return; }
 	Add();
 	Course = Scenes.Num();
 	AddCourse();
@@ -268,6 +269,26 @@ void AExamCheck::AddCourse()
 		[Bar](const AExamPawn& Me, FString& F) { return Bar(Me, Me.GetCar().X - Me.GetCar().S.Front - 0.84, 36.5, F); }});
 	Scenes.Add({TEXT("crank_bar_rear"), 3, 37, 28.8, 180, 3, [](double, AExamPawn& Me, sim::CarInput& In) { Go(Me, sim::Gear::R); In.Throttle = FMath::Abs(Me.GetCar().Kmh()) < 5 ? 0.1 : 0; }, Stopped,
 		[Bar](const AExamPawn& Me, FString& F) { const sim::CarSpec& S = Me.GetCar().S; return Bar(Me, Me.GetCar().X + S.WheelBase - S.Front + 0.96, 40.5, F); }});
+}
+
+void AExamCheck::AddPlaces(const FString& File)
+{
+	TArray<FString> Lines;
+	FFileHelper::LoadFileToStringArray(Lines, *File);
+	Labels.Reserve(Lines.Num());
+	Course = 0;
+	for (const FString& Line : Lines)
+	{
+		TArray<FString> P;
+		Line.ParseIntoArrayWS(P);
+		const bool bNight = P.Remove(TEXT("night")) > 0, bRain = P.Remove(TEXT("rain")) > 0;
+		if (P.Num() < 4) continue;
+		Labels.Add(P[0]);
+		const double Turn = P.Num() > 4 ? FCString::Atod(*P[4]) : 0, Nod = P.Num() > 5 ? FCString::Atod(*P[5]) : 0;
+		Scenes.Add({*Labels.Last(), 0, FCString::Atod(*P[1]), FCString::Atod(*P[2]), FCString::Atod(*P[3]), 0, [Turn, Nod](double, AExamPawn& Me, sim::CarInput& In) { In.Brake = 0.5; Me.Look(Turn, Nod); },
+			[bNight, bRain](double T, const AExamPawn&) { return T > (bRain ? 3.6 : bNight ? 2.6 : 1.6); }, [](const AExamPawn&, FString& F) { F = TEXT("for the eye"); return true; }});
+		Scenes.Last().bNight = bNight; Scenes.Last().bRain = bRain;
+	}
 }
 
 void AExamCheck::Learn(AExamPawn& Me, sim::CarInput& In)

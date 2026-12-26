@@ -14,6 +14,7 @@ class AExamPawn;
  * -ExamCheck -ExamOnly=board+rail: only the scenes whose names begin like this.
  * -ExamCheck -ExamDrives: every way through the course from end to end instead. Needs no picture; build.ps1 runs it beside the other with -nullrhi and a fixed time step.
  * -ExamCheck -ExamTests=1/5: the first fifth of the whole tests of Sim/Trips.h, as unreal/tests/tour_test.cpp drives them, and one that is begun, sat in, got out of and ended with nothing but the buttons of a pad.
+ * -ExamCheck -ExamPlaces=<file>: what the driver sees at the places of that file, one in a line: name x y direction, where the head turns (degrees, right and up), and the words night and rain.
  * -ExamCheck -ExamLessons=1/3: the first third of the lessons of Sim/Lessons.h, each with one mistake or none, as unreal/tests/score_test.cpp drives them, but in the game. The other thirds run beside it.
  */
 UCLASS()
@@ -51,6 +52,8 @@ private:
 	};
 	static constexpr double Stay = 1e9;
 	void Add();                                                               // scenes in the small yard
+	void AddPlaces(const FString& File);
+	TArray<FString> Labels;                                                   // of those
 	void AddCourse();                                                         // and on the whole course
 	void AddDrives();
 	void AddDesk();                                                           // the examiner in the game: looks, window, door, mock test, sheet, record
