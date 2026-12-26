@@ -340,7 +340,8 @@ private:
 		// the car in front has long gone
 		if (!Resting()) Now.Queue = false;
 		else if (O.Ahead < 7) { Now.Queue = true; Now.FreeT = -1; }
-		else if (Now.Queue && O.Ahead > L.QueueM && !O.Wait && Now.On >= 0 && !Now.In)
+		else if (O.Wait) Now.FreeT = -1;                                        // it has to wait again: the time runs anew
+		else if (Now.Queue && O.Ahead > L.QueueM && Now.On >= 0 && !Now.In)
 		{
 			const bool Line_ = Now.Line >= 0 && Map.Lines[(size_t)Now.Line].S - Now.S < L.LineEarly + 2;
 			if (Now.FreeT < 0) Now.FreeT = T;

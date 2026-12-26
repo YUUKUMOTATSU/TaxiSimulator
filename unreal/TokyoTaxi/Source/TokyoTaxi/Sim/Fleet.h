@@ -60,7 +60,7 @@ struct Fleet
 		bool Full = false;                                                    // waits for room behind the crossing
 		int Lamp = 0; double Stops = 1e9;                                     // metres to the place where it will have to stand
 		double Most = 0, After = 0; bool Holds = false;                                  // for an exercise: no faster than this, m/s; stands and stays
-		bool Dodges = false; double From = 0, To = 0, Shift = 0, Think = 0;   // round something that stands in its lane
+		bool Dodges = false, Lets = false; double From = 0, To = 0, Shift = 0, Think = 0;   // round something that stands in its lane; and that drives off just then
 		double Known = 1e9, Pushed = 0; Bother::Why Why = Bother::Why::Crossing; bool Ahead = false;      // the learner in front of it: since when
 		bool Backs = false;                                                   // to get room for going round
 		std::string Cause;                                                    // what holds it up, for the checks
@@ -591,7 +591,7 @@ private:
 	}
 
 	// May the driver of this way (Who; -1: the learner) go through this gate now? Spare: seconds to be on the safe side.
-	Block_ May(const Track::Gate& G, const Track& W, const Car_* C, double B, double V, const Signals& Clock, int Who, bool Judged, double Spare, bool* Mine_ = nullptr, bool Chain = true) const
+	Block_ May(const Track::Gate& G, const Track& W, const Car_* C, double B, double V, const Signals& Clock, int Who, bool Judged, double Spare, bool* Mine_ = nullptr, bool Chain = true, double Space = 0) const      // Space: so much more room behind it is asked for
 	{
 		if (Mine_) *Mine_ = false;
 		const bool Real = G.J < (int)Crossings();
@@ -664,11 +664,11 @@ private:
 			double Last_ = G.Out;
 			for (const Track::Cross& Z : G.Zebras) Last_ = std::max(Last_, Z.S + 1.6);
 			if (Judged) for (const Car_& Y : Cars)                             // the learner sees that the car in front will have to stop there
-				if (const double Stops = std::min(Y.Stops, Y.Line); (Y.V > 1.6 || Stops > 1) && Stops < 20) { const Point P = Spot(Y, Y.B + Stops - Long + 0.3); for (double S = G.In + 0.5; S < Last_ + Long + 2.2 && S < W.End(); S += 1) if (std::hypot(P.first - W.At(S).first, P.second - W.At(S).second) < Wide / 2 + 0.4) return Block_::Room; }
+				if (const double Stops = std::min(Y.Stops, Y.Line); (Y.V > 1.6 || Stops > 1) && Stops < 20) { const Point P = Spot(Y, Y.B + Stops - Long + 0.3); for (double S = G.In + 0.5; S < Last_ + Long + 2.2 + Space && S < W.End(); S += 1) if (std::hypot(P.first - W.At(S).first, P.second - W.At(S).second) < Wide / 2 + 0.4) return Block_::Room; }
 			for (const Mover& M : Bodies(Who, C == nullptr))
 			{
 				if (M.Walks || M.V > 1.6 || std::hypot(M.X - W.At(Last_).first, M.Y - W.At(Last_).second) > 16) continue;
-				for (double S = G.In + 0.5; S < Last_ + Long + 1.6 && S < W.End(); S += 1) { const Point P = C ? Spot(*C, S) : W.At(S); if (Off(M, P.first, P.second) < Wide / 2 + 0.2) return M.Id == -1 && !M.Walks && Mine_ ? (*Mine_ = true, Block_::Room) : Block_::Room; }
+				for (double S = G.In + 0.5; S < Last_ + Long + 1.6 + Space && S < W.End(); S += 1) { const Point P = C ? Spot(*C, S) : W.At(S); if (Off(M, P.first, P.second) < Wide / 2 + 0.2) return M.Id == -1 && !M.Walks && Mine_ ? (*Mine_ = true, Block_::Room) : Block_::Room; }
 			}
 		}
 		// people on the zebras under its way
@@ -777,10 +777,15 @@ private:
 					// the usual way from the bumper on: straight to the crossing and through it
 					const Point P = On({My.On, My.Way}, My.S, Lane(R.Half));
 					Outline All_ = {P}; if (Q.Edge - My.S > 1.6) All_.insert(All_.end(), O.begin(), O.end()); else All_ = O;
-					const Point E = All_.back(), D = All_[All_.size() - 2]; const double L = std::hypot(E.first - D.first, E.second - D.second);
-					All_.push_back({E.first + (E.first - D.first) / L * 14, E.second + (E.second - D.second) / L * 14});
+					const Arm& Z = Map->Junctions[J].Arms[B];
+					if (Z.On >= 0)                                                     // and on along its lane
+					{
+						const Node N = {Z.On, -Z.Way}; const Street& V = Map->Streets[(size_t)Z.On]; const double L = V.Along(All_.back().first, All_.back().second, N.Way);
+						for (const double S : {6.0, 17.0}) All_.push_back(On(N, L + S, Lane(V.Half)));
+					}
+					else { const Point E = All_.back(), D = All_[All_.size() - 2]; const double L = std::hypot(E.first - D.first, E.second - D.second); All_.push_back({E.first + (E.first - D.first) / L * 17, E.second + (E.second - D.second) / L * 17}); }
 					Escort K; K.Take(*this, All_);
-					for (Track::Gate& G : K.T.Gates) if (G.J == (int)J) { const Block_ S = May(G, K.T, nullptr, 0, std::abs(Me.V), Clock, -1, true, std::abs(Me.V) < 0.3 ? 4.6 : 2.5); if (S != Block_::None) return true; }
+					for (Track::Gate& G : K.T.Gates) if (G.J == (int)J) { const Block_ S = May(G, K.T, nullptr, 0, std::abs(Me.V), Clock, -1, true, std::abs(Me.V) < 0.3 ? 5.2 : 2.5, nullptr, true, 3); if (S != Block_::None) return true; }      // in doubt it is right to wait
 				}
 			}
 		for (size_t I = 0; I < Map->Blocks.size(); ++I)                       // something in its way, and somebody comes from the other side
@@ -813,6 +818,7 @@ private:
 		if (C.Dodges && C.Most <= 0 && C.B > C.From - 6 && C.B < C.To) Top = std::min(Top, 3.4);
 		double A = 1.3 * (1 - std::pow(C.V / Top, 4));
 		A = std::max(A, -2.4);
+		if (C.Lets) A = std::min(A, -2.4);
 		// whoever is in front
 		Front_ F = Ahead(C.T, &C, C.B, C.V * C.V / 2.6 + 13, (int)I);
 		const auto Follow = [&](double Gap, double V, double Stand, double Time) { const double S = Stand + std::max(0.0, C.V * Time + C.V * (C.V - V) / 3.06), Q = S / std::max(Gap, 0.05); return 1.3 * (1 - std::pow(C.V / Top, 4) - Q * Q); };
@@ -867,6 +873,7 @@ private:
 			break;
 		}
 		Dodge(C, I, F, Dt);
+		if (C.V < 0.3 && Crosses(C)) A = std::min(A, -1.0);                   // it stands, and the learner is just driving across: after that
 		// and off
 		A = std::clamp(A, -7.0, 1.3);
 		const double Jerk = (A < C.A ? 9 : 4) * Dt;
@@ -958,7 +965,26 @@ private:
 		if (!Me.Is || My.Rest < 1.5 || My.On < 0 || (My.In >= 0 && !Map->Junctions[(size_t)My.In].Tight)) return false;
 		for (const StopLine& L : Map->Lines) if (L.On == My.On && L.Way == My.Way && L.S > My.S - 1 && L.S - My.S < 14) return false;
 		if (My.Rest < 60) for (const Junction& K : Map->Junctions) if (!K.Tight) for (const Arm& Q : K.Arms) if (Q.Is && Q.On == My.On && Q.Way == My.Way && Q.Edge > My.S - 1 && Q.Edge - My.S < 14) return false;      // it waits at the crossing
+		if (My.Rest < 60) for (size_t I = 0; I < Cars.size(); ++I)             // or in the queue behind somebody
+		{
+			const Mover M = Body(I); const double Dx = M.X - Me.X, Dy = M.Y - Me.Y, A = Dx * std::cos(Me.Yaw) + Dy * std::sin(Me.Yaw);
+			if (A > 0 && A < Long + 11 && std::abs(Dy * std::cos(Me.Yaw) - Dx * std::sin(Me.Yaw)) < 1.6) return false;
+		}
 		return true;
+	}
+	// Does the learner, as it is steering now, drive over the next metres of this car's way?
+	bool Crosses(const Car_& C) const
+	{
+		if (!Me.Is || Me.V < 0.4) return false;
+		Mover M = Mine();
+		const Point P = Spot(C, C.B);
+		if (std::hypot(M.X - P.first, M.Y - P.second) > 14 || std::cos(M.Yaw - C.T.Heading(C.B)) > 0.7) return false;      // one behind the other
+		for (double Time = 0; Time < 2.2; Time += 0.2)
+		{
+			for (double S = C.B + 0.3; S < C.B + 5; S += 0.6) { const Point Q = Spot(C, S); if (Off(M, Q.first, Q.second) < Wide / 2 + 0.3) return true; }
+			M.Yaw += Me.V * std::tan(Me.Steer) / 2.64 * 0.2; M.X += Me.V * std::cos(M.Yaw) * 0.2; M.Y += Me.V * std::sin(M.Yaw) * 0.2;
+		}
+		return false;
 	}
 	// Round the learner's car when it stands there for long, or stands at the side.
 	void Dodge(Car_& C, size_t I, const Front_& F, double Dt)
@@ -967,6 +993,12 @@ private:
 		{
 			if (C.B - Long > C.To) C.Dodges = false;
 			else if (std::abs(Me.V) > 0.3 && C.B < C.From - 1) C.Dodges = false;      // it drives off, and nothing has been begun
+			else
+			{
+				const Point P = Spot(C, C.B); const double H = C.T.Heading(C.B), Way_ = (Me.X - P.first) * std::cos(H) + (Me.Y - P.second) * std::sin(H);      // its middle, ahead of the bumper
+				if (C.Lets && (My.Rest > 2 || Way_ > Long / 2 + 3)) { if (My.Rest <= 2) C.To = std::min(C.To, C.B + 7.5); C.Lets = false; }      // in again behind it
+				else if (Me.V > 0.6 && std::cos(H - Me.Yaw) > 0.7 && Way_ > -Long / 2 + 0.5 && Way_ < Long * 1.5 && C.To - C.B > 9) C.Lets = true;      // beside it: lets it go first
+			}
 			return;
 		}
 		if ((C.Think += Dt) < 0.4) return;
@@ -984,7 +1016,7 @@ private:
 		if (!AtSide && (!Broken() || C.Rest < 6)) return;
 		if (F.Gap < 1e8 && F.Who != -1 && F.Who < 1000) return;                // one after the other
 		Car_ Q = C;
-		Q.Dodges = true; Q.From = A - 9.5; Q.To = Z + Reach + Long + 5; Q.Shift = Need;
+		Q.Dodges = true; Q.Lets = false; Q.From = A - 9.5; Q.To = Z + Reach + Long + 5; Q.Shift = Need;
 		if (Q.From < C.B - Reach - 0.5) { if (C.V > 0.3) return; Q.From = C.B - Reach - 0.2; if (A - C.B < 4.5) Q.From -= 1.5; }
 		const double Long_ = Takes(Q.To - C.B + Long, C.V, 3.4) + 2.5;
 		for (size_t J = 0; J < Cars.size(); ++J)
