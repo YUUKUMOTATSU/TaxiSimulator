@@ -10,6 +10,8 @@ static int Bad = 0;
 #define CHECK(C, ...) do { const bool Ok = (C); std::printf("%s ", Ok ? "ok  " : "FAIL"); std::printf(__VA_ARGS__); std::printf("\n"); if (!Ok) ++Bad; } while (0)
 
 static Places Map_;
+static Roads Net;
+static Words Speech;
 static Rules Book;
 
 // Presses and turns at random, each thing for a while. Wild: the switches as well.
@@ -48,7 +50,12 @@ struct Monkey
 int main(int N, char** V)
 {
 	std::string Error;
-	const bool Read = Load(Error) && Map_.Read(CourseText, Yard_, Error) && Book.Read(PointsText, Error);
+	Json J;
+	bool Read = Load(Error) && Json::Parse(CourseText, J, Error) && Map_.Read(CourseText, Yard_, Error) && Book.Read(PointsText, Error) && Speech.Read(Text("words.csv"), Error);
+	Net.Hills = Yard_.Ramps;
+	Read = Read && Net.Read(J["judge"]["links"], Map_, Error);
+	std::vector<Tour> Ways(4);
+	for (int I = 0; I < 4; ++I) Read = Read && Ways[(size_t)I].Read(Text(("routes/route_" + std::to_string(I + 1) + ".json").c_str()), Map_, Net, Speech, Error);
 	CHECK(Read, "car, course and points are read %s", Error.c_str());
 	if (!Read) return 1;
 	const int Only = N > 1 ? std::atoi(V[1]) : -1, Many = N > 2 ? std::atoi(V[2]) : 160;
@@ -59,26 +66,34 @@ int main(int N, char** V)
 	std::map<std::string, std::pair<int, std::string>> Twice;
 	std::string Broken, Unread, Unknown, Wordless;
 	double Metres = 0, Seconds = 0;
-	int Lines = 0, Most = 0, MostAt = 0;
+	int Lines = 0, Most = 0, MostAt = 0, Led = 0, Again = 0, Words_ = 0;
+	std::string Silent;
 	std::vector<std::thread> Crew;
 	for (unsigned T = 0; T < (Only >= 0 ? 1u : std::max(1u, std::thread::hardware_concurrency() - 1)); ++T) Crew.emplace_back([&]
 	{
 		for (int K; (K = Next++) < (Only >= 0 ? Only + 1 : Many);)
 		{
-			Lesson L = Drives.All[(size_t)K * 7 % Drives.All.size()];
+			const bool Leads = K % 3 == 2;                                    // a whole test: they go where they like, and it is taken up again whenever it was stopped
+			const Tour& Way_ = Ways[(size_t)K / 3 % 4];
+			const Chauffeur Hand{Yard_, Map_, Net, Way_, Hull.Wide};
+			Lesson L = Leads ? Hand.Whole("anything", {}) : Drives.All[(size_t)K * 7 % Drives.All.size()];
 			L.Exam = K % 4 == 0;
 			World W(L);
 			W.Verbose = Only >= 0;
+			if (Leads) { W.Speech = &Speech; W.Lead.Begin(Way_, Net, Map_); }
 			if (K % 3) W.Join(3 + K % 3, 2, (unsigned)K + 1);
 			Monkey Hands((unsigned)K * 7919 + 13, K % 2 ? 1 : 0.1);
-			W.Meddle = [&](Orders& O, double Dt) { Hands(O, Dt); };
+			const double From = Leads ? 60 + K % 7 * 60 : 0;                  // they first follow the way for a while, properly
+			W.Meddle = [&](Orders& O, double Dt) { if (W.Seconds >= From) Hands(O, Dt); };
+			int Times = 0;
 			const double Dt = K % 5 == 1 ? 1 / 144. : K % 5 == 2 ? 1 / 24. : 1 / 60.;
 			std::string Odd;
 			double Way = 0;
-			while (W.Seconds < 100 && Odd.empty())
+			while (W.Seconds < From + 100 && Odd.empty())
 			{
 				const double X = W.C.X, Y = W.C.Y;
 				W.Step(Dt);
+				if (Leads && W.Ex.Paper.Ended() && Times < 4 && W.Again(L)) { ++Times; if (!std::isfinite(W.C.X + W.C.Y) || W.Ex.Paper.Ended()) Odd = "taken up again, but it is still over"; continue; }
 				const double Gone = std::hypot(W.C.X - X, W.C.Y - Y);
 				Way += Gone;
 				if (!std::isfinite(W.C.X + W.C.Y + W.C.Yaw + W.C.U + W.C.V + W.C.R + W.C.Steer)) Odd = "not a number";
@@ -92,6 +107,7 @@ int main(int N, char** V)
 			else if (R.Score != S.Score() || R.Misses.size() != S.List.size()) Wrong = "score or number of lines differ";
 			else for (const Miss& M : R.Misses) { const double From = R.From(M), To = R.To(M); const Sample P = R.At(M.T); if (!std::isfinite(P.X + P.Y + From + To) || To < From) Wrong = "seconds of " + M.Key; }
 			std::lock_guard<std::mutex> G(Lock);
+			if (Leads) { ++Led; Again += Times; Words_ += (int)W.Heard.size(); for (const std::string& Q : W.Heard) if (Q[0] == '?') Silent += " " + Q; }
 			Metres += Way; Seconds += W.Seconds; Lines += (int)S.List.size();
 			if ((int)S.List.size() > Most) { Most = (int)S.List.size(); MostAt = K; }
 			if (!Odd.empty()) Broken += "\n      drive " + std::to_string(K) + " after " + std::to_string(W.Seconds) + " s: " + Odd;
@@ -110,6 +126,7 @@ int main(int N, char** V)
 	for (std::thread& T : Crew) T.join();
 	std::string Double; for (const auto& [K, Q] : Twice) Double += "\n      " + K + " " + std::to_string(Q.first) + " times:" + Q.second;
 	CHECK(Broken.empty(), "%d drives of a learner who does anything, %.0f km in %.1f hours: the car stays a car%s", Many, Metres / 1000, Seconds / 3600, Broken.c_str());
+	CHECK(Silent.empty() && Again > 0, "%d of them were led: taken up again %d times, %d sentences, for each there are words%s", Led, Again, Words_, Silent.c_str());
 	CHECK(Unknown.empty(), "every key that is booked is in the table%s", Unknown.c_str());
 	CHECK(Wordless.empty(), "%d lines, each with its words and numbers%s", Lines, Wordless.c_str());
 	CHECK(Unread.empty(), "all of them can be read back from their records%s", Unread.c_str());

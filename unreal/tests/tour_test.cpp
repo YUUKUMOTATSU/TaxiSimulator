@@ -91,13 +91,40 @@ static void InTime(int Number)
 	CHECK(Late.empty() && Turns > 10, "way %d: %d turns asked for, %d of them together with the one before, at the latest %.1f s before the lamp is due%s", Number, Turns, Pairs, Least, Late.c_str());
 }
 
+// Whoever does everything right with a person's unsteady hands, among cars and people, passes: a few centimetres and a late lamp may cost points, but nothing ends it.
+static void ByHand(int Number)
+{
+	const int Many = 8;
+	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
+	std::vector<std::pair<int, std::string>> Got((size_t)Many);
+	std::atomic<int> Turn{0};
+	std::vector<std::thread> Crew;
+	for (unsigned I = 0; I < std::max(1u, std::thread::hardware_concurrency()); ++I) Crew.emplace_back([&] { for (int K; (K = Turn++) < Many;)
+	{
+		Person Who((unsigned)(Number * 100 + K) * 7919 + 13, 0.6);
+		Lesson L = Hand.Whole("", {});
+		Who.Script(L); L.Clock = K * 6;
+		World W(L);
+		W.Longest = 2600; W.Speech = &Speech; W.Who = &Who; W.Lead.Begin(Way, Net, Map_);
+		if (K % 2) W.Join(4, 2, (unsigned)K + 1);
+		W.Run(0.02);
+		std::string Text_; for (const Fault& F : W.Ex.Paper.List) Text_ += " " + F.R->Key;
+		if (!W.Ex.Done) Text_ += " (not finished)";
+		Got[(size_t)K] = {W.Ex.Paper.Passed() && W.Ex.Done ? W.Ex.Paper.Score() : 0, Text_};
+	} });
+	for (std::thread& T : Crew) T.join();
+	int Passed = 0, Least = 100; std::string All;
+	for (const auto& [S, T] : Got) { Passed += S >= 80; Least = std::min(Least, S); if (!T.empty()) All += "\n      " + std::to_string(S) + ":" + T; }
+	CHECK(Passed >= Many - 1, "way %d by unsteady hands: %d of %d pass with 80 or more, the worst has %d%s", Number, Passed, Many, Least, All.c_str());
+}
+
 static void Route_(int Number, const std::string& Page, size_t Only, std::set<std::string>& Kinds)
 {
 	std::string Error;
 	const bool Laid = Way.Read(Page, Map_, Net, Speech, Error);
 	CHECK(Laid, "%s: %d parts, %.0f m %s", Way.Title.c_str(), (int)Way.Legs.size(), Way.Length(), Error.c_str());
 	if (!Laid) return;
-	if (!Only) InTime(Number);
+	if (!Only) { InTime(Number); ByHand(Number); }
 	{
 		// what the plan asks of a way
 		int Bends = 0, Signs = 0, Lefts = 0, Rights = 0, WideL = 0, WideR = 0, Signals = 0, Rails = 0, S = 0, Cranks = 0, Hills = 0, Halts = 0, Things = 0, Told = 0, Zebras = 0;
@@ -192,6 +219,9 @@ int main(int N, char** V)
 	const bool Spoken = Speech.Read(Text("words.csv"), Error);
 	CHECK(Spoken, "the examiner knows %d sentences %s", (int)Speech.All.size(), Error.c_str());
 	if (!Read || !Linked || !Spoken) return 1;
+	std::string Mute;
+	for (const Rule& R : Book.All) if (R.Is == Rule::Kind::Stop && !Speech.Find("stop_" + R.Key)) Mute += " " + R.Key;
+	CHECK(Mute.empty(), "the examiner says why, whatever ends the test%s", Mute.c_str());
 	const int OnlyWay = N > 1 ? std::atoi(V[1]) : 0;
 	const size_t Only = N > 2 ? (size_t)std::atoi(V[2]) : 0;
 	World::Verbose = N > 3;
