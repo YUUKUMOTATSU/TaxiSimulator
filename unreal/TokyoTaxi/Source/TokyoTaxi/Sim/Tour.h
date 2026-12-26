@@ -86,7 +86,7 @@ struct Roads
 
 	const Move* Find(const std::string& Id, const Node& From, int Side) const { for (const Move& M : All) if (M.Id == Id && M.From == From && (M.Bend || M.Side == Side)) return &M; return nullptr; }
 
-	// The shortest way from a place to one of the others, without turning round; the first crossing at least Room metres ahead.
+	// The shortest way from a place to one of the others, without turning round; the first crossing at least Room metres ahead, and rather a longer way than turns in quick succession.
 	struct Place { Node N; double S = 0; };     // for a goal: not further along than S
 	bool Way(const Place& From, const std::vector<Place>& Goals, double Room, std::vector<Move>& Out, size_t& Which) const
 	{
@@ -100,7 +100,8 @@ struct Roads
 			{
 				const Move& M = All[I];
 				if (!(M.From == N) || M.To.On == N.On || M.S < S + (M.Bend && !M.Slow ? std::min(Least, 0.0) - 3 : Least)) continue;      // a bend needs no preparing
-				const double C = Cost + M.S - S + 15 + (M.Narrow ? 2000 : M.Slow ? 250 : 0);
+				const bool Hasty = Before >= 0 && !M.Bend && M.Side && !All[(size_t)At[(size_t)Before].Move].Bend && All[(size_t)At[(size_t)Before].Move].Side && M.S - S < 48;
+				const double C = Cost + M.S - S + 15 + (M.Narrow ? 2000 : M.Slow ? 250 : 0) + (Hasty ? 60 : 0);
 				bool Known = false;
 				for (Stop& Q : At) if (Q.Move == (int)I) { Known = true; if (C < Q.Cost - 1e-9 && !Q.Done) { Q.Cost = C; Q.Before = Before; } }
 				if (!Known) At.push_back({C, (int)I, Before, false});
@@ -343,23 +344,7 @@ private:
 		if (Talking) return;
 		if (Lost)
 		{
-			double Far = H == M.From ? M.S - C.S : M.S;
-			int Before = 0;
-			for (size_t I = 0; I < Back.size() && Far < 70; ++I)
-			{
-				Before += Crossings(Back[I], H == M.From && I == 0 ? C.S : I ? Back[I - 1].ToS : 0);
-				if (!SaidBack[I]) { const std::string K = Auto(Back[I], Before); if (K == "-") break; SaidBack[I] = true; if (!K.empty()) { Tell(K); return; } }
-				if (I + 1 >= Back.size() || (!Back[I].Bend && I > 0)) break;
-				const double On = 16 + Back[I + 1].S - Back[I].ToS;
-				if (!Back[I].Bend && Back[I].Side)                            // two turns close together
-				{
-					const std::string K = Back[I + 1].Bend || SaidBack[I + 1] || On > Ex.L.Pair || (C.In && Since < 12) ? "-" : Auto(Back[I + 1], Crossings(Back[I + 1], Back[I].ToS));
-					if (K != "-" && !K.empty() && Back[I + 1].From.On < (int)Map->Streets.size()) { SaidBack[I + 1] = true; Tell(Back[I].Side > 0 ? "after_left" : "after_right"); Tell(K); }
-					return;
-				}
-				if (!Back[I].Bend) break;
-				Far += On;
-			}
+			Lead(Ex, C, H);
 			return;
 		}
 		double Far = (H == M.From && !C.In ? M.S - C.S : M.S - L->Begin);
@@ -380,11 +365,34 @@ private:
 				if (K == "-") break;
 				Said = I + 1;
 				if (Q.Speed >= 0 && (size_t)Q.Speed < Ex.Asked.size()) Ex.Asked[(size_t)Q.Speed] = true;
-				if (!K.empty()) { if (Side) Tell(Side > 0 ? "after_left" : "after_right"); Tell(K); return; }
+				if (!K.empty()) { if (Side) Tell(Side > 0 ? "after_left" : "after_right"); Tell(K); if (Q.Is == Leg_::Go::Move && Q.M.Side) Ex.Hear(Q.M.Id, Q.M.Side); return; }
 			}
 			if (Q.M.Bend || (Q.Is == Leg_::Go::Move && Q.M.Side == 0)) continue;
 			if (Side || Q.Is != Leg_::Go::Move) break;                        // never more than two
 			Side = Q.M.Side; Turned = Far; Before = -1;
+		}
+	}
+	// The next turn on the way back, when it is time for it.
+	void Lead(Examiner& Ex, const Stand_& C, const Node& H)
+	{
+		if (Back.empty()) return;
+		const Move& M = Back.front();
+		double Far = H == M.From ? M.S - C.S : M.S;
+		int Before = 0;
+		for (size_t I = 0; I < Back.size() && Far < 70; ++I)
+		{
+			Before += Crossings(Back[I], H == M.From && I == 0 ? C.S : I ? Back[I - 1].ToS : 0);
+			if (!SaidBack[I]) { const std::string K = Auto(Back[I], Before); if (K == "-") break; SaidBack[I] = true; if (!K.empty()) { Tell(K); Ex.Hear(Back[I].Id, Back[I].Side); return; } }
+			if (I + 1 >= Back.size() || (!Back[I].Bend && I > 0)) break;
+			const double On = 16 + Back[I + 1].S - Back[I].ToS;
+			if (!Back[I].Bend && Back[I].Side)                            // two turns close together
+			{
+				const std::string K = Back[I + 1].Bend || SaidBack[I + 1] || On > Ex.L.Pair || (C.In && Since < 12) ? "-" : Auto(Back[I + 1], Crossings(Back[I + 1], Back[I].ToS));
+				if (K != "-" && !K.empty() && Back[I + 1].From.On < (int)Map->Streets.size()) { SaidBack[I + 1] = true; Tell(Back[I].Side > 0 ? "after_left" : "after_right"); Tell(K); Ex.Hear(Back[I + 1].Id, Back[I + 1].Side); }
+				return;
+			}
+			if (!Back[I].Bend) break;
+			Far += On;
 		}
 	}
 	// How many crossings where one could turn off lie between here and there.
@@ -424,10 +432,13 @@ private:
 		const bool In = L->M.From.On >= (int)Map->Streets.size();
 		size_t Which = 0;
 		std::vector<Move> Way;
-		if (!Net->Way({H, C.S}, Goals, 14, Way, Which) && !Net->Way({H, C.S}, Goals, 0, Way, Which)) { WrongFrom = -1; return; }
+		bool Found = false;
+		for (const double Room : {56.0, 40.0, 14.0, 0.0}) if (!Found) Found = Net->Way({H, C.S}, Goals, Room, Way, Which);      // enough to say it and to signal
+		if (!Found) { WrongFrom = -1; return; }
 		Back = Way; SaidBack.assign(Back.size(), false);
 		if ((In || Which == 1) && At + 1 < Legs().size()) { const int Keep = Missed; Next(Ex); Missed = Keep; }
 		Lost = !Back.empty(); Said = At; Since = 0; WrongFrom = -1; Stood = false;
+		if (Lost) Lead(Ex, C, H);                                             // where to go first: that cannot wait
 		if (!Again) Tell("lost");
 		if (Is == Stage::Drive) Mark(Ex);
 	}

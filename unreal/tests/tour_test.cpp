@@ -50,6 +50,43 @@ static Outcome Drive(const Trip& Q, unsigned Seed = 0)
 
 // One way: what the plan asks of it, and all the tests along it.
 // The words for a turn end while there is still time to signal 30 m before it, also for somebody who does not know the way.
+// After a wrong turn the next one can be so near that nobody could tell it in time: who then signals soon after the words is not late, who does not is.
+static void ToldLate(int Number)
+{
+	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
+	int Found = 0, Late = 0; std::string Unfair;
+	for (int Leg = 1; Leg < (int)Way.Legs.size() && Found < 2; ++Leg)
+	{
+		const Leg_& Q = Way.Legs[(size_t)Leg - 1];
+		if (Q.Is != Leg_::Go::Move || Q.M.Bend) continue;
+		const Lesson L = Hand.Whole("lost", {}, Leg, 1);
+		if (L.Ways.empty()) continue;
+		for (const double Wait : {3.5, 9.0})
+		{
+			World W(L);
+			W.Longest = 2600; W.Speech = &Speech; W.Lead.Begin(Way, Net, Map_);
+			double Told = -1; int Side = 0; size_t Left = 0, Lines = 0; bool Near = false;
+			W.Meddle = [&](Orders&, double) { if (Told >= 0) W.Blinker = W.Seconds > Told + Wait ? Side : 0; };
+			while (W.Step(0.02))
+			{
+				if (Told < 0 && W.Lead.Lost)
+				{
+					const Stand_ C = W.Ex.At(); const Move& M = W.Lead.Back.front();
+					Near = !M.Bend && M.Side && !M.Narrow && C.On == M.From.On && M.S - C.S < 34;
+					if (!Near) break;
+					Told = W.Seconds; Side = M.Side; Left = W.Lead.Back.size(); Lines = W.Ex.Paper.List.size();
+				}
+				if (Told >= 0 && (W.Lead.Back.size() != Left || W.Seconds > Told + 60)) { W.Meddle = nullptr; W.Blinker = 0; for (int I = 0; I < 100; ++I) W.Step(0.02); break; }
+			}
+			if (!Near) break;
+			std::string Got;                                                      // the lamp of the turn before is put out here: not its business
+			for (size_t I = Lines; I < W.Ex.Paper.List.size(); ++I) { const std::string& K = W.Ex.Paper.List[I].R->Key; if ((K.rfind("turn_signal", 0) == 0 && K != "turn_signal_kept") || K.rfind("cross_", 0) == 0 || K == "left_open") Got += " " + K; }
+			if (Wait < 5) { ++Found; if (!Got.empty()) Unfair += "\n      after part " + std::to_string(Leg) + ":" + Got; }
+			else Late += Got.find("turn_signal_late") != std::string::npos || Got.find("turn_signal_none") != std::string::npos;
+		}
+	}
+	CHECK(Found >= 1 && Unfair.empty() && Late >= 1, "way %d: a turn told late is not judged as late, %d of them, and a lamp that comes much later is, %d%s", Number, Found, Late, Unfair.c_str());
+}
 static void InTime(int Number)
 {
 	const Chauffeur Hand{Yard_, Map_, Net, Way, Hull.Wide};
@@ -124,7 +161,7 @@ static void Route_(int Number, const std::string& Page, size_t Only, std::set<st
 	const bool Laid = Way.Read(Page, Map_, Net, Speech, Error);
 	CHECK(Laid, "%s: %d parts, %.0f m %s", Way.Title.c_str(), (int)Way.Legs.size(), Way.Length(), Error.c_str());
 	if (!Laid) return;
-	if (!Only) { InTime(Number); ByHand(Number); }
+	if (!Only) { InTime(Number); ToldLate(Number); ByHand(Number); }
 	{
 		// what the plan asks of a way
 		int Bends = 0, Signs = 0, Lefts = 0, Rights = 0, WideL = 0, WideR = 0, Signals = 0, Rails = 0, S = 0, Cranks = 0, Hills = 0, Halts = 0, Things = 0, Told = 0, Zebras = 0;

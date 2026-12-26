@@ -20,14 +20,14 @@ struct Limits                                   // "limits" in Content/Exam/judg
 	double BendKmh = 0, BendS = 0, BendFoot = 0, StartG = 0, Rev = 0, BrakeG = 0, SharpKmh = 0, PumpKmh = 0, TurnSignal = 0, Short = 0, ChangeSignal = 0, OffS = 0, OffM = 0, NearLeft = 0, NearRight = 0, Swing = 0;
 	double Wide = 0, WideTight = 0, Early = 0, Change = 0, Weave = 0, WeaveS = 0, RightSide = 0, Pole = 0, SideM = 0, Askew = 0, BerthM = 0, Under = 0, Over = 0, Help = 0;
 	double MadeSlow = 0, MadeStop = 0, MadeBehind = 0, FollowMinus = 0, FollowS = 0, StandGap = 0, Beside = 0, PersonM = 0, PersonKmh = 0, BoxS = 0, QueueM = 0;
-	double BeforeTurnM = 0, StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0, Once = 0, Pair = 0;
+	double BeforeTurnM = 0, StreetKmh = 0, NarrowKmh = 0, FastMore = 0, CrossKmh = 0, RushKmh = 0, CoastKmh = 0, CoastM = 0, IdleS = 0, StuckS = 0, SoonM = 0, SoonS = 0, HornM = 0, Once = 0, Pair = 0, Told = 0;
 
 	bool Read(const Json& J, std::string& Error)
 	{
 		const struct { const char* Name; double* To; } All[] =
 		{
 			{"glance_s", &Glance}, {"fresh_s", &Fresh}, {"mirror_s", &Mirror}, {"before_turn_s", &BeforeTurn}, {"away_s", &Away}, {"away_kmh", &AwayKmh}, {"still_s", &Still}, {"line_near_m", &LineNear}, {"line_early_m", &LineEarly},
-			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"once_s", &Once}, {"pair_m", &Pair}, {"hit_hard_kmh", &HitHard},
+			{"amber_minus", &AmberMinus}, {"dawdle_s", &Dawdle}, {"creep_m", &Creep}, {"roll_1_m", &Roll1}, {"roll_2_m", &Roll2}, {"roll_3_m", &Roll3}, {"kerb_far_m", &KerbFar}, {"same_place_m", &SamePlace}, {"once_s", &Once}, {"pair_m", &Pair}, {"told_s", &Told}, {"hit_hard_kmh", &HitHard},
 			{"hit_press_s", &HitPress}, {"switch_free", &SwitchFree}, {"switch_max", &SwitchMax}, {"switch_m", &SwitchM}, {"turn_left_kmh", &TurnLeft}, {"turn_right_kmh", &TurnRight}, {"blind_kmh", &Blind}, {"hill_kmh", &Hill}, {"steep", &Steep},
 			{"side_1_g", &Side1}, {"side_2_g", &Side2}, {"bend_brake_kmh", &BendKmh}, {"bend_brake_s", &BendS}, {"bend_brake_pedal", &BendFoot}, {"start_g", &StartG}, {"rev_rpm", &Rev}, {"brake_g", &BrakeG}, {"brake_sharp_kmh", &SharpKmh}, {"pump_kmh", &PumpKmh},
 			{"turn_signal_m", &TurnSignal}, {"short_m", &Short}, {"change_signal_s", &ChangeSignal}, {"signal_off_s", &OffS}, {"signal_off_m", &OffM}, {"near_left_m", &NearLeft}, {"near_right_m", &NearRight}, {"swing_m", &Swing}, {"wide_m", &Wide},
@@ -120,6 +120,7 @@ struct Examiner
 		if (AtStart) Formal();
 	}
 	bool Starting() const { return Now.Formal; }
+	void Hear(const std::string& Place, int Side) { if (Now.Asks.size() > 8) Now.Asks.pop_front(); Now.Asks.push_back({Place, Side, T}); }      // this turn has just been asked for
 
 	void Step(const Moment& Seen, double Dt)
 	{
@@ -215,6 +216,8 @@ private:
 		int On = -1, Way = 1; double S = 0, D = 0, H = 0, JoinS = 0, JoinT = 0; bool Bent = false;      // still in the bend or turn that led to this street
 		std::deque<Sample> Past;
 		// blinker
+		struct Ask { std::string Place; int Side; double T; };
+		std::deque<Ask> Asks;                                                // turns the examiner asked for
 		std::deque<Blink> Blinks; int Lever = 0;
 		Why For = Why::None; double ForT = 0, ForOdo = 0; int ForSide = 0;    // what the lamp that is on was good for, and when that was over
 		// standing and starting
@@ -401,6 +404,7 @@ private:
 		Now.For = Why::None;
 	}
 	void Forgot(Why For, double Late) { if (!Now.Blinks.empty()) Now.Blinks.back().Told = true; Want(Book_(For == Why::Go ? "go_signal_kept" : For == Why::Change ? "change_signal_kept" : "turn_signal_kept", Late, L.OffS), {{T - Late, T, 0, 2}}); }
+	double AskedT(const std::string& Place, int Side) const { double At = -1e9; if (Led) for (const auto& Q : Now.Asks) if (Q.Place == Place && Q.Side == Side) At = Q.T; return At; }
 	const Blink* Lit(int Side, double From, double To) const { const Blink* B = nullptr; for (const Blink& Q : Now.Blinks) if (Q.Side == Side && Q.T0 <= To && Q.T1 >= From) { if (!B) B = &Q; } return B; }
 	void Served(Why For, int Side) { if (Now.Lever == Side) { Now.Blinks.back().Used = true; Now.For = For; Now.ForSide = Side; Now.ForT = T; Now.ForOdo = Odo; } else if (Now.Lever == 0) Now.For = Why::None; }
 
@@ -685,8 +689,12 @@ private:
 		const Blink* B = Lit(Side, P.T, Begun + 0.3);
 		double From = P.T - 3;                                                // the lamp belongs on from 30 m before the crossing
 		if (A.On >= 0) for (const Sample& Q : P.Way) if (Q.S >= A.Edge - L.TurnSignal) { From = Q.T; break; }
-		const Due On{From, P.HalfT > 0 ? P.HalfT : T, 0, Side};
-		if (!B) Want(Book_(Lit(Side, Begun, T) ? "turn_signal_late" : Lit(Side, P.T - 4, P.T) ? "turn_signal_early" : "turn_signal_none"), {On});
+		const double Heard = AskedT(K.Id, Side) + L.Told;        // before this nobody could have begun
+		const bool Hurry = Heard > From;                                      // it was asked for too late to do everything in time
+		const Due On{std::max(From, std::min(Heard, P.T)), P.HalfT > 0 ? P.HalfT : T, 0, Side};
+		const Blink* Yet = B ? B : Hurry ? Lit(Side, Begun, T) : nullptr;
+		if (Hurry && Yet && Yet->T0 <= Heard) { if (Yet->T1 < P.HalfT) Want(Book_("turn_signal_early"), {On}); }
+		else if (!B) Want(Book_(Lit(Side, Begun, T) ? "turn_signal_late" : Lit(Side, P.T - 4, P.T) ? "turn_signal_early" : "turn_signal_none"), {On});
 		else
 		{
 			const double Before = P.Odo - B->Odo0;
@@ -720,6 +728,7 @@ private:
 			for (const Sample& Q : P.Way) if (Q.S > A.Edge - 10 && Q.S < A.Edge + 3 && Q.T <= Begun + 0.2) Swing = std::max(Swing, (Base - Q.D) * Side);
 			const bool None = (End - Far) * Side < 0.15;
 			if (Swing > L.Swing) Book_(ToLeft ? (To.Narrow ? "narrow_swing" : "cross_left_swing") : "cross_right_swing", Swing);
+			else if (Hurry) {}                                                 // no time to move over
 			else if (Gap(End) > Want) Book_(!ToLeft ? (None ? "cross_right_none" : "cross_right_open") : To.Narrow ? (None ? "narrow_none" : "narrow_open") : None ? "cross_left_none" : "left_open", Gap(End), Want);
 			else if (Room > L.Short + 10 && Gap(Early) > Want + 0.15) Book_(!ToLeft ? "cross_right_late" : To.Narrow ? "narrow_late" : "cross_left_late", Gap(Early), Want);
 		}
