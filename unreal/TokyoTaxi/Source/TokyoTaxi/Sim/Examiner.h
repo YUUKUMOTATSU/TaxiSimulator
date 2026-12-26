@@ -845,7 +845,7 @@ private:
 			if (Top < 0) continue;
 			if (!On)
 			{
-				if (Q.On == Now.On && Q.Way == Now.Way && Now.S > Q.To && Top < Q.Kmh - L.Under) Book_(Q.Told ? "task_speed" : "flow_speed", Top, Q.Kmh);
+				if (Q.On == Now.On && Q.Way == Now.Way && Now.S > Q.To && Top < Q.Kmh - L.Under && (Q.Told || !M->Blinker)) Book_(Q.Told ? "task_speed" : "flow_speed", Top, Q.Kmh);
 				Top = -1;
 				continue;
 			}

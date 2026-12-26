@@ -348,6 +348,7 @@ private:
 			}
 		// lines
 		bool Stopped = false;
+		double Rail = -1e9;                                                   // where it stops for the railway
 		for (const StopLine& K : Map.Lines)
 		{
 			if (K.On != N.On || K.Way != N.Way || K.S < B || K.S > E + 1) continue;
@@ -361,10 +362,11 @@ private:
 			if (K.Is == StopLine::Kind::Rail)
 			{
 				Cap_(Along(K.S) - 6, Along(K.S) + 12, 11);
+				if (K.S - B < 14 && !Has(Q, "rail_no_stop")) Cap_(Along(K.S) - 5, Along(K.S) - 0.3, 5);      // right behind a turn: it rolls up to the line
 				Group& U = Group_(K.S - 5);
 				if (!Has(Q, "look_rail")) Put(U, Do::Window, 1);
 				if (Has(Q, "rail_no_stop")) { Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); }
-				else { Group& V = Group_(K.S - 0.5); V.List.push_back({Do::Stop, 0, 0, 0, 0}); if (!Has(Q, "rail_alarm")) Put(V, Do::Quiet); Put(V, Do::Wait, 0.5); Look(V, See::Left, 0.6); Look(V, See::Right, 0.6); Put(V, Do::Wait, 1.3); Put(V, Do::Go); }
+				else { Rail = K.S - (K.S - B < 14 ? 1 : 0.5); Group& V = Group_(Rail); V.List.push_back({Do::Stop, 0, 0, 0, 0}); if (!Has(Q, "rail_alarm")) Put(V, Do::Quiet); Put(V, Do::Wait, 0.5); Look(V, See::Left, 0.6); Look(V, See::Right, 0.6); Put(V, Do::Wait, 1.3); Put(V, Do::Go); }
 				Put(Group_(K.S + 9), Do::Window, 0);
 				continue;
 			}
@@ -434,10 +436,19 @@ private:
 		}
 		// in the order they come along the street
 		std::stable_sort(Q.Todo.begin(), Q.Todo.end(), [](const Group& U, const Group& V) { return U.S < V.S; });
+		// first things first: right in front of the railway it stops, and only then thinks of the turn that comes after it
+		for (Group& V : Q.Todo) if (V.S == Rail && V.List[0].What == Do::Stop) for (Group& U : Q.Todo)
+		{
+			if (U.S >= Rail || U.S < Rail - 9 || !std::all_of(U.List.begin(), U.List.end(), [](const Act& K) { return K.What == Do::Look || K.What == Do::Blink; })) continue;
+			for (const Act& K : U.List) { V.List.insert(V.List.end() - 1, K); V.List[V.List.size() - 2].At = -1; }
+			U.List.clear();
+		}
 		for (Group& U : Q.Todo)
 		{
 			double At = Find(P, Q, U.S, std::max(S0 - 8, 0.0));
 			if (U.S < B) At = S0 + U.S - B;
+			if (U.S == Rail && !U.List.empty() && U.List[0].What == Do::Stop)  // the lamp of the turn just before it goes off when it stands
+				for (; !P.L.Acts.empty() && P.L.Acts.back().What == Do::Blink && P.L.Acts.back().At > At - 4; P.L.Acts.pop_back()) { U.List.insert(U.List.begin() + 1, P.L.Acts.back()); U.List[1].At = -1; }
 			for (size_t I = 0; I < U.List.size(); ++I) { Act K = U.List[I]; if (I == 0 || K.At == 0) K.At = At; P.L.Acts.push_back(K); }
 		}
 		return S0;
