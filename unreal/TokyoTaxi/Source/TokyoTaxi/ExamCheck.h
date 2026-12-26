@@ -46,6 +46,7 @@ private:
 		const char* Item = nullptr;                                           // the lesson is driven as practice of this item
 		bool bKeepHands = false;                                              // the learner of the scene before drives on
 		bool bTips = false;                                                   // the whole test is driven as the route with cards
+		bool bNight = false, bRain = false;                                   // with the headlamps on
 		int32 Among = 0;                                                      // so many other cars and people about, by this seed
 	};
 	static constexpr double Stay = 1e9;
@@ -56,6 +57,8 @@ private:
 	void AddPractice();                                                       // menus, items, the route with cards
 	void AddFilm();                                                           // looking at a drive again, the book of mistakes, the questions
 	void AddOthers();
+	void AddWeather();
+	void AddCar();
 	void AddLessons();
 	void AddTests(AExamPawn& Me);
 	bool MakeTrips(AExamPawn& Me, int32 Way);                                 // the list of whole tests along this route

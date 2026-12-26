@@ -1,26 +1,34 @@
 #include "ExamYard.h"
 #include "Components/BoxComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "ExamOthers.h"
+#include "GameFramework/PlayerController.h"
 #include "GinzaUnits.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "StaticMeshAttributes.h"
+#include "TaxiPawn.h"
 
 namespace
 {
+void Tune(const TCHAR* Name, int32 Value) { if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByCode); }
+
 using sim::Outline;
 using sim::Point;
 constexpr double Thin = 0.006;                                              // paint above the asphalt
@@ -260,6 +268,8 @@ void AExamYard::Build()
 void AExamYard::Furnish()
 {
 	for (UPrimitiveComponent* C : Things) if (C) C->DestroyComponent();
+	for (USpotLightComponent* L : Lamps) if (L) L->DestroyComponent();
+	Lamps.Reset();
 	Things.Reset(); Solids.Reset(); Heads.Reset(); Arms.Reset();
 	RailLamp[0] = RailLamp[1] = nullptr; RailLit = -1;
 	MissingMeshes = 0;
@@ -286,6 +296,24 @@ void AExamYard::Furnish()
 			Known = &Kinds.Add(Name, C);
 		}
 		if (*Known) (*Known)->AddInstance(FTransform(Ginza::Yaw(P.Yaw) + FRotator(FMath::RadiansToDegrees(P.Pitch), 0, 0), Ginza::Pos(P.X, P.Y, P.Z)));
+	}
+	for (const sim::Prop& P : Sim.Props)
+	{
+		if (P.Mesh != "yard_lamp") continue;                                  // it hangs 1.2 m out and shines down, a little further out
+		USpotLightComponent* L = NewObject<USpotLightComponent>(this);
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetupAttachment(Shape);
+		L->SetRelativeLocationAndRotation(Ginza::Pos(P.X + 1.22 * std::cos(P.Yaw), P.Y + 1.22 * std::sin(P.Yaw), P.Z + 8.1), FRotator(-72, Ginza::Yaw(P.Yaw).Yaw, 0));
+		L->SetIntensityUnits(ELightUnits::Lumens);
+		L->SetIntensity(10000);
+		L->SetLightColor(FLinearColor(1.f, 0.86f, 0.68f));
+		L->SetAttenuationRadius(3200);
+		L->SetOuterConeAngle(74);
+		L->SetInnerConeAngle(30);
+		L->SetSourceRadius(12);
+		L->SetVisibility(bDark);
+		L->RegisterComponent();
+		Lamps.Add(L);
 	}
 	for (const sim::Prop& P : Sim.Props)
 	{
@@ -355,7 +383,11 @@ void AExamYard::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (!bHeld) { Sim.Clock.Step(Dt); Rail.Step(Dt, bNear); }
+	if (Fresh > 0 && (Fresh -= Dt) <= 0) Tune(TEXT("r.Lumen.RadianceCache.ForceFullUpdate"), 0);
 	Others->bHeld = bHeld;
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const ATaxiPawn* Me = PC ? Cast<ATaxiPawn>(PC->GetPawn()) : nullptr;
+	Air.Step(bWet, bDark ? 1.f : 0.f, Me && !bHeld ? Me->GetDrive() * 0.7 : FVector::ZeroVector, Me && Me->IsInside() ? 260.f : 60.f, Dt);
 	ShowSignals();
 }
 
@@ -363,7 +395,7 @@ void AExamYard::Tick(float Dt)
 void AExamYard::Sky()
 {
 	const FRotator Way(-Sim.SunHeight, 180 - Sim.SunFrom, 0);
-	if (Sun) { Sun->SetActorRotation(Way); return; }
+	if (Sun) { Sun->SetActorRotation(Way); SetWeather(bDark, bWet); return; }
 	UWorld* World = GetWorld();
 	Sun = World->SpawnActor<ADirectionalLight>();
 	UDirectionalLightComponent* L = Cast<UDirectionalLightComponent>(Sun->GetLightComponent());
@@ -372,15 +404,47 @@ void AExamYard::Sky()
 	L->SetLightSourceAngle(0.53f);
 	L->SetAtmosphereSunLight(true);
 	Sun->SetActorRotation(Way);
-	World->SpawnActor<ASkyAtmosphere>();
-	World->SpawnActor<AVolumetricCloud>();
+	Air_ = World->SpawnActor<ASkyAtmosphere>();
+	Clouds = World->SpawnActor<AVolumetricCloud>();
+	Haze = World->SpawnActor<AExponentialHeightFog>();
 	ASkyLight* Dome = World->SpawnActor<ASkyLight>();
 	Dome->GetLightComponent()->SetMobility(EComponentMobility::Movable);
 	Dome->GetLightComponent()->SetRealTimeCaptureEnabled(true);
-	APostProcessVolume* Look = World->SpawnActor<APostProcessVolume>();
+	APostProcessVolume* Look = Grade = World->SpawnActor<APostProcessVolume>();
 	Look->bUnbound = true;
 	FPostProcessSettings& S = Look->Settings;
 	S.bOverride_AutoExposureMinBrightness = S.bOverride_AutoExposureMaxBrightness = S.bOverride_AutoExposureBias = true;
 	S.AutoExposureMinBrightness = 11.5f; S.AutoExposureMaxBrightness = 15.f; S.AutoExposureBias = 0.5f;
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0;             // slow driving: every edge has to stay sharp
+	Air.Open(this, TEXT("School/rain"));
+	Tune(TEXT("r.Lumen.Reflections.ScreenTraces"), 0);                         // they showed the instruments in the windscreen, through the hood; the rays know better
+	Tune(TEXT("r.Lumen.Reflections.SampleSceneColorAtHit"), 0);
+	SetWeather(bDark, bWet);
+}
+
+void AExamYard::SetWeather(bool bNight, bool bRain, bool bAtOnce)
+{
+	bDark = bNight; bWet = bRain;
+	if (bAtOnce) Air.Rain = Air.Wet = bRain ? 1.f : 0.f;
+	if (Others) Others->bNight = bNight;
+	for (USpotLightComponent* L : Lamps) if (L) L->SetVisibility(bNight);
+	if (!Sun || !Grade || !Haze) return;
+	// a dry day is what it always was: sun, blue sky, no haze. In the rain the clouds are closed: hardly any sun, and the light comes from everywhere.
+	ULightComponent* L = Sun->GetLightComponent();
+	L->SetVisibility(!bNight);
+	L->SetIntensity(bRain ? 9000 : 78000);
+	L->SetCastShadows(!bRain);
+	Clouds->GetRootComponent()->SetVisibility(!bNight && !bRain, true);
+	Air_->GetComponent()->SetMieScatteringScale(bRain ? 0.12f : 0.003996f);
+	Air_->GetComponent()->SetMieAnisotropy(bRain ? 0.2f : 0.8f);
+	UExponentialHeightFogComponent* F = Haze->GetComponent();
+	F->SetVisibility(bNight || bRain);
+	F->SetFogDensity(bRain ? 0.012f : 0.004f);
+	F->SetFogInscatteringColor(bNight ? FLinearColor(0.030f, 0.026f, 0.024f) * (bRain ? 1.8f : 1.f) : FLinearColor(0, 0, 0));
+	FPostProcessSettings& S = Grade->Settings;
+	S.AutoExposureMinBrightness = bNight ? 2.2f : bRain ? 9.f : 11.5f;
+	S.AutoExposureMaxBrightness = bNight ? 5.f : bRain ? 13.f : 15.f;
+	S.AutoExposureBias = bNight ? 0.4f : 0.5f;
+	// the light that surfaces and probes have kept from before would go on shining for many seconds
+	if (bAtOnce) { Tune(TEXT("r.LumenScene.SurfaceCache.Reset"), 1); Tune(TEXT("r.Lumen.RadianceCache.ForceFullUpdate"), 1); Fresh = 4; }
 }

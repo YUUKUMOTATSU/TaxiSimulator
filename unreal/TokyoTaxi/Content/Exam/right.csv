@@ -119,3 +119,4 @@ walker_gap,signal,path,离行人留 1 米以上，留不出就减到 12 km/h 以
 walker_stop,left,brake,转弯后有人走人行横道，就在它前面停下等他过去
 block_cross,signal,path,对面没有整车的空位就停在路口之前等
 hint_oncoming,obstacle,speed,对面有车来就在障碍物前面等，让它先过
+hint_lights,start,speed,夜里起步之前先打开前照灯

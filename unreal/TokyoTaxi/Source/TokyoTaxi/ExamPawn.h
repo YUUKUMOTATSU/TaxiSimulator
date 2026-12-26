@@ -131,6 +131,11 @@ public:
 	void Meet(const std::vector<sim::Guest>& Guests);
 	void Meet(int32 Cars, int32 People, unsigned Seed);
 	bool HasOthers() const { return bOthers; }
+	/** Day or night, dry or rain, from now on; the headlamps are the learner's own business. */
+	void SetWeather(bool bDark, bool bWet);
+	void WishWeather(bool bDark, bool bWet) { bNight = bDark; bRain = bWet; SetWeather(bDark, bWet); }      // and at every new start
+	void SetLamps(bool bOn) { bLampsAuto = false; bLampsOn = bOn; }
+	bool AreLampsOn() const { return bLampsShown; }
 	/** What the body ran into since the car was parked. */
 	const TArray<FString>& GetStruck() const { return Hits; }
 
@@ -169,7 +174,7 @@ private:
 	void Shake(float Dt);                                                     // the pad in the hands
 	int32 CountLines(bool bHints) const;
 	/** The car as it was before the film. */
-	struct FWas { sim::Car Car; sim::Dash Dash; sim::Gauges Gauges; sim::Boarding Board; sim::Crossing Rail; double Clock = 0; int32 Blinker = 0, View = 0; bool bHand = true, bHazard = false, bSticky = false, bTop = false; };
+	struct FWas { sim::Car Car; sim::Dash Dash; sim::Gauges Gauges; sim::Boarding Board; sim::Crossing Rail; double Clock = 0; int32 Blinker = 0, View = 0; bool bHand = true, bHazard = false, bSticky = false, bTop = false, bNight = false, bRain = false; };
 	TUniquePtr<FWas> Kept;
 	FFilm Film;
 	EPage Page = EPage::None;
@@ -197,7 +202,7 @@ private:
 	FExamDesk Desk;
 	sim::Neck Neck;
 	double FreeYaw = 0, FreePitch = 0;                                       // where the mouse has left it
-	bool bOthers = true;                                                      // other cars and people, as the player wants it
+	bool bOthers = true, bNight = false, bRain = false;                       // other cars and people, night and rain, as the player wants it
 	int32 Judged = 0;                                                        // which build of the course the desk knows
 	std::vector<sim::Knock> Knocks;                                          // of this frame
 	double MenuHeld = 0, Traction = 0;

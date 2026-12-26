@@ -55,13 +55,19 @@ void AExamPawn::OpenPage(EPage To)
 		Add(TEXT("退出游戏"), FString(), TEXT("quit"));
 	}
 	if (To == EPage::Items) for (const sim::Item* I : Desk.Costs.Order(Desk.Items)) Add(FExamDesk::Say(I->Name), Price(*I), TEXT("item:") + FExamDesk::Say(I->Id));
-	if (To == EPage::Places && Yard) Add(FString(TEXT("其他车和行人：")) + (bOthers ? TEXT("有") : TEXT("没有")), FString(), TEXT("others"));
+	const auto Around = [&]
+	{
+		Add(FString(TEXT("其他车和行人：")) + (bOthers ? TEXT("有") : TEXT("没有")), FString(), TEXT("others"));
+		Add(FString(TEXT("时间：")) + (bNight ? TEXT("夜里") : TEXT("白天")), bNight ? FString(TEXT("自己开前照灯：长按 X，最下面一行")) : FString(), TEXT("night"));
+		Add(FString(TEXT("天气：")) + (bRain ? TEXT("下雨") : TEXT("晴天")), bRain ? FString(TEXT("路面滑，早一点刹车")) : FString(), TEXT("rain"));
+	};
+	if (To == EPage::Places && Yard) Around();
 	if (To == EPage::Places && Yard) for (int32 I = 0; I < Yard->Spots.Num(); ++I) Add(Yard->Spots[I].Id, FString(), FString::Printf(TEXT("spot:%d"), I));
 	if (To == EPage::Route)
 	{
 		Add(bForTips ? TEXT("开始走路线") : TEXT("开始考试"), FString(), bForTips ? TEXT("tips") : TEXT("test"));
 		if (Desk.Ways.Num() > 1) Add(TEXT("换一条路线"), FString::Printf(TEXT("%d / %d"), Desk.GetWay() + 1, Desk.Ways.Num()), TEXT("way"));
-		Add(FString(TEXT("其他车和行人：")) + (bOthers ? TEXT("有") : TEXT("没有")), FString(), TEXT("others"));
+		Around();
 		Add(TEXT("返回"), FString(), TEXT("page:main"));
 	}
 	if (To == EPage::Book)
@@ -121,7 +127,17 @@ bool AExamPawn::Pick(const FString& Id)
 	if (Kind == TEXT("way")) { Desk.Take(Desk.GetWay() + 1); OpenPage(EPage::Route); Row = 1; return true; }
 	if (Kind == TEXT("page")) { if (What == TEXT("quiz")) Asked.clear(); OpenPage(What == TEXT("items") ? EPage::Items : What == TEXT("book") ? EPage::Book : What == TEXT("places") ? EPage::Places : What == TEXT("quiz") ? EPage::Quiz : EPage::Main); return true; }
 	if (Kind == TEXT("words")) { Subtitles = (Subtitles + 1) % 4; const int32 At = Row; OpenPage(EPage::Main); Row = At; return true; }
-	if (Kind == TEXT("others")) { bOthers = !bOthers; const int32 At = Row; const EPage Here = Page; OpenPage(Here); Row = At; return true; }
+	if (Kind == TEXT("others") || Kind == TEXT("night") || Kind == TEXT("rain"))
+	{
+		bool& Which = Kind == TEXT("others") ? bOthers : Kind == TEXT("night") ? bNight : bRain;
+		Which = !Which;
+		SetWeather(bNight, bRain);
+		if (Desk.bKeep) GConfig->SetBool(TEXT("ExamMode"), TEXT("Others"), bOthers, GGameUserSettingsIni); if (Desk.bKeep) GConfig->SetBool(TEXT("ExamMode"), TEXT("Night"), bNight, GGameUserSettingsIni); if (Desk.bKeep) GConfig->SetBool(TEXT("ExamMode"), TEXT("Rain"), bRain, GGameUserSettingsIni);
+		const int32 At = Row; const EPage Here = Page;
+		OpenPage(Here);
+		Row = At;
+		return true;
+	}
 	if (Kind == TEXT("answer")) { Asked[(size_t)AskedAt].Given = Number; OpenPage(EPage::Quiz); return true; }
 	if (Kind == TEXT("next")) { ++AskedAt; OpenPage(EPage::Quiz); return true; }
 	if (Kind == TEXT("back")) { Asked.clear(); if (Desk.IsLed() && Desk.IsOver()) { OpenPage(EPage::None); bSheet = true; Open(EAsk::Over); } else OpenPage(EPage::Main); return true; }
@@ -220,11 +236,12 @@ bool AExamPawn::OpenFilm(sim::Replay&& R, int32 Line, bool bPlay, FFilm::EBack B
 		Kept = MakeUnique<FWas>();
 		Kept->Car = Car; Kept->Dash = Dash; Kept->Gauges = Gauges; Kept->Board = Board;
 		Kept->Blinker = Blinker; Kept->bHand = bHand; Kept->bHazard = bHazard; Kept->bSticky = bSticky; Kept->View = View; Kept->bTop = bTop;
-		if (Yard) { Kept->Clock = Yard->Sim.Clock.T; Kept->Rail = Yard->Rail; }
+		if (Yard) { Kept->Clock = Yard->Sim.Clock.T; Kept->Rail = Yard->Rail; Kept->bNight = Yard->IsNight(); Kept->bRain = Yard->IsRaining(); }
 	}
 	Page = EPage::None; Ask = EAsk::None; bSheet = false;
 	Board.Ready();
 	bHazard = false; bSticky = true;                                          // the lever is where the record says
+	SetWeather(R.Night, R.Rain);
 	Film.R = MoveTemp(R); Film.bOn = true; Film.bPlay = false; Film.Back = Back; Film.Slow = 1;
 	Film.View = FFilm::EView::Map;
 	Film.At = FMath::Clamp(Line, 0, FMath::Max(0, (int32)Film.R.Misses.size() - 1));
@@ -255,7 +272,7 @@ void AExamPawn::CloseFilm()
 		Car = Kept->Car; Dash = Kept->Dash; Gauges = Kept->Gauges; Board = Kept->Board;
 		Blinker = Kept->Blinker; bHand = Kept->bHand; bHazard = Kept->bHazard; bSticky = Kept->bSticky;
 		SetView(Kept->View); bTop = Kept->bTop;
-		if (Yard) { Yard->Sim.Clock.T = Kept->Clock; Yard->Rail = Kept->Rail; Yard->Others->Live(); }
+		if (Yard) { Yard->Sim.Clock.T = Kept->Clock; Yard->Rail = Kept->Rail; Yard->Others->Live(); SetWeather(Kept->bNight, Kept->bRain); }
 		Kept.Reset();
 	}
 	LookYaw = LookPitch = FreeYaw = FreePitch = 0; Neck.Yaw = Neck.Pitch = 0;

@@ -191,7 +191,7 @@ FString FExamDesk::KindName() const { return Mode == EMode::Test ? TEXT("模拟�
 
 std::string FExamDesk::Tell() const
 {
-	const FString Title = FString::Printf(TEXT("%s%s\t%s\t%s\t%s"), *KindName(), bLeft ? TEXT("（中途放弃）") : Judge.Paper.Again ? *FString::Printf(TEXT("（中止后重来 %d 次）"), Judge.Paper.Again) : TEXT(""), *Where, *Name, *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S")));
+	const FString Title = FString::Printf(TEXT("%s%s\t%s\t%s\t%s\t%s%s"), *KindName(), bLeft ? TEXT("（中途放弃）") : Judge.Paper.Again ? *FString::Printf(TEXT("（中止后重来 %d 次）"), Judge.Paper.Again) : TEXT(""), *Where, *Name, *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M:%S")), bNight ? TEXT("夜间") : TEXT("白天"), bRain ? TEXT(" 雨") : TEXT(" 晴"));
 	return Tape.Text(Judge, TCHAR_TO_UTF8(*Title));
 }
 

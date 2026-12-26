@@ -33,6 +33,7 @@ struct Lesson
 	bool Minds = false;                         // and it takes notice of them
 	double Clock = 0, Traction = 0;             // signals at the start, seconds; a stronger engine
 	bool Cold = false, Exam = false;            // engine off and belt open at the start; falling below the pass mark ends it
+	bool Dark = false, Lights = true;           // at night, with the headlamps on
 	bool Alarm = false, Sticky = false, Hard = false;      // the crossing rings; the blinker does not spring back; brakes in one go
 };
 

@@ -5,6 +5,7 @@ a word on the road is read driving towards +y: turned by the driver's direction 
 """
 import math
 import os
+import random
 import sys
 
 import numpy as np
@@ -15,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path += [os.path.join(HERE, "..", "ginza"), os.path.join(HERE, "..", "mihama")]
 import people                                                            # noqa: E402
 import street                                                            # noqa: E402
-from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, pane_at, stamp   # noqa: E402
+from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, WIPERS, pane_at, stamp      # noqa: E402
 from facade import HEAVY, LATIN_SANS, SANS, Part, letters                # noqa: E402
 from kit import WORLD as X                                               # noqa: E402
 from kit import Frame, Mesh                                              # noqa: E402
@@ -209,6 +210,8 @@ def whole(M, put, glass):
     put(M["interior"])
     put(M["door"], X.at(*HINGE))
     put(M["steer"], X.at(*WHEEL))
+    for k in ("wipe_driver", "wipe_side"):
+        put(M[k], X.at(*WIPERS[k][0]))
     for k in MIRRORS:
         m, face = M["mirror_" + k], Mesh()
         face.merge(m)
@@ -247,6 +250,22 @@ def parked(meshes):
 
 
 # ------------------------------------------------------------------ round about
+def yard_lamp():
+    """8 m pole with a lamp that hangs over the road, which is to its +x side."""
+    P = Part("yard_lamp")
+    P.b(X, -.22, .22, -.22, .22, -.05, .10, "concrete", .02)
+    P.b(X, -.14, .14, -.14, .14, .10, .118, "galv", .003)
+    for a in (-.1, .1):
+        for b in (-.1, .1):
+            P.m.cyl(X.at(a, b, 0), .012, .118, .15, "galv", 6)
+    P.m.cyl(X, .075, .118, 8.0, "galv", 20, r1=.045)
+    P.b(FRONT, -.05, .05, .055, .075, .55, .95, "galv", .004)           # its little door
+    P.m.tube(np.array([[0, 0, 7.8], [.12, 0, 8.02], [.45, 0, 8.14], [1.0, 0, 8.18]]), .03, "galv", 12)
+    P.b(X, .85, 1.55, -.14, .14, 8.13, 8.22, "paint_grey", .02)
+    P.b(X, .95, 1.50, -.11, .11, 8.118, 8.131, "yard_lens", .002)
+    return P.done()
+
+
 def hedge():
     """2 m of clipped hedge along x, high enough to hide a car behind the corner."""
     rng = street.rng_of("school hedge")
@@ -294,6 +313,9 @@ def rail(name="hill_rail"):
     return P.done()
 
 
+LIT = random.Random(5)                                                   # who is at home in the evening
+
+
 def windows(P, f, s0, s1, z0, z1, n, w, sill, head, wall, d=0.0):
     """A plain front: a wall with n panes, their frames, and a dark room behind the glass that is only painted."""
     step = (s1 - s0) / n
@@ -304,7 +326,7 @@ def windows(P, f, s0, s1, z0, z1, n, w, sill, head, wall, d=0.0):
         P.b(f, a, b, d - .3, d, z0 + sill, z0 + head, wall, .01)
     for i in range(n):
         a, b = s0 + i * step + (step - w) / 2, s0 + (i + 1) * step - (step - w) / 2
-        P.b(f, a, b, d - .2, d - .16, z0 + sill, z0 + head, "pane_dark", .001)
+        P.b(f, a, b, d - .2, d - .16, z0 + sill, z0 + head, "pane_lit" if LIT.random() < .3 else "pane_dark", .001)
         for q in (a, (a + b) / 2 - .03, b - .06):
             P.b(f, q, q + .06, d - .17, d - .12, z0 + sill, z0 + head, "alu", .004)
         for q in (sill, head - .06):
@@ -400,7 +422,7 @@ def buildings():
 def build(car_meshes):
     """[(mesh, kind)] of everything."""
     out = []
-    for P in (*signs(), *words(), *crossing(), *obstacles(), hedge(), fence(), rail(), *buildings(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), street.tree("tree_a", 11, 6.4, 1.7, 2.2, 9000), street.tree("tree_b", 12, 7.4, 2.0, 2.4, 10000)):
+    for P in (*signs(), *words(), *crossing(), *obstacles(), yard_lamp(), hedge(), fence(), rail(), *buildings(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), street.tree("tree_a", 11, 6.4, 1.7, 2.2, 9000), street.tree("tree_b", 12, 7.4, 2.0, 2.4, 10000)):
         out.append((P.m, "props"))
         if P.g.n:
             out.append((P.g, "props"))

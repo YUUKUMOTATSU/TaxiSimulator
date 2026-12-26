@@ -19,7 +19,7 @@ struct FCabin
 	double Wheel = 0;                                                         // steering wheel, radians, left positive
 	double Throttle = 0, Brake = 0, Helper = 0;                               // pedals 0..1; Helper: the instructor's brake
 	int32 Stalk = 0;                                                          // turn signal lever: 1 left, -1 right
-	bool bFlashLeft = false, bFlashRight = false, bHazard = false, bHand = true, bLamps = false;
+	bool bFlashLeft = false, bFlashRight = false, bHazard = false, bHand = true, bLamps = false, bWipe = false;
 	sim::Gear Gear = sim::Gear::P;
 	double Door = 0;                                                          // metres the driver's door stands open at its edge
 	bool bWindow = false;                                                     // their window is down
@@ -41,6 +41,9 @@ public:
 	void Build(USceneComponent* Chassis);
 	/** Moves levers and needles, switches lamps and figures. */
 	void Show(const FCabin& Cabin, const sim::Dash& Dash, const sim::Car& Car, float Dt);
+	/** How light it is outside: the soft light in the cabin (1 = a clear day) and the exposure of the mirrors' pictures (EV100). */
+	void SetDaylight(double Share, double Ev);
+	double WiperAngle() const { return WiperNow; }
 	/** Takes the next picture for a mirror. Eye: where the driver's eye is, in the car; Forward: where it looks, in the car. */
 	void Mirrors(const FVector& Eye, const FVector& Forward);
 
@@ -82,14 +85,17 @@ private:
 	FNeedle Needles[3];
 	FMirror Glasses[3];
 	double Selector[4] = {};
-	double HandNow = 1, SelectorNow = 0, StalkNow = 0, ThrottleNow = 0, BrakeNow = 0, HelperNow = 0, DoorNow = 0, PaneNow = 0, Reach = 1.1;
+	double HandNow = 1, SelectorNow = 0, StalkNow = 0, ThrottleNow = 0, BrakeNow = 0, HelperNow = 0, DoorNow = 0, PaneNow = 0, Reach = 1.1, WiperNow = 0, WiperClock = 0, WiperLever = 0;
 	double Shown[3] = {0, 0, 0}, ShownDoor = 0;                               // how the mirrors stand
+	void Wipe();                                                              // tells the windscreen where it is clean
 	void Aim(const FCabin& Cabin);                                            // mirrors by hand, and the right one with its door
 	FVector Hinge = FVector::ZeroVector, Column = FVector::ZeroVector;
 	int32 SpeedShown = -1, TripShown = -1, GearShown = -1, Pictures = 0;
 	TMap<FName, bool> Lit;
 
 	UPROPERTY() TObjectPtr<USceneComponent> Base;
+	UPROPERTY() TObjectPtr<class UPointLightComponent> Soft;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Screen;                   // the windscreen's glass
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Shell;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Glass;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Door;

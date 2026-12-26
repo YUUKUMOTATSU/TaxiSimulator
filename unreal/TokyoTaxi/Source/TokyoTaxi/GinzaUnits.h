@@ -1,5 +1,8 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "UObject/StrongObjectPtr.h"
+#include "UObject/WeakObjectPtr.h"
 
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -23,4 +26,18 @@ namespace Ginza
 	/** Own copy of the material in a named slot, so that its Glow can change. Null when there is no such slot. */
 	UMaterialInstanceDynamic* Lamp(UStaticMeshComponent* Mesh, const TCHAR* Slot);
 	void Glow(UMaterialInstanceDynamic* Lamp, float Value);
+
+	/** Rain around the camera, and what every material is told about the weather (MPC_Weather: night, wet, rain). */
+	struct FWeather
+	{
+		float Rain = 0, Wet = 0;                                                  // how hard it rains and how wet the ground is, 0..1
+		void Open(AActor* Owner, const FString& Mesh);
+		/** Drift: how the streaks move against the camera; Near: nothing is drawn nearer than that, so that it does not rain inside a car. */
+		void Step(bool bRain, float Night, const FVector& Drift, float Near, float Dt);
+	private:
+		TWeakObjectPtr<AActor> On;
+		TWeakObjectPtr<UStaticMeshComponent> Streaks;
+		TWeakObjectPtr<UMaterialInstanceDynamic> Look;
+		TStrongObjectPtr<UMaterialParameterCollection> Numbers;
+	};
 }

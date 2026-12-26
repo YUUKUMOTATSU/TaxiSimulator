@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GinzaUnits.h"
 #include "Sim/Course.h"
 #include "Sim/Crossing.h"
 #include "ExamYard.generated.h"
@@ -71,12 +72,19 @@ public:
 	int32 MissingMeshes = 0;
 	bool bNear = false;                                                       // the car is close to the level crossing: it does not begin to ring now
 	bool bHeld = false;                                                       // the signals stand still while the game is paused
+	/** Day or night, dry or rain. At once: the road is wet already. */
+	void SetWeather(bool bNight, bool bRain, bool bAtOnce = true);
+	bool IsNight() const { return bDark; }
+	bool IsRaining() const { return bWet; }
+	Ginza::FWeather Air;
 	UPROPERTY() TObjectPtr<class AExamOthers> Others;                          // the other cars and the people
 
 private:
 	void Build();
 	void Furnish();
 	void Sky();
+	bool bDark = false, bWet = false;
+	double Fresh = 0;                                                         // seconds for which all kept light is worked out anew
 	struct FHead { std::string Phase; bool bWalk = false; class UMaterialInstanceDynamic* Lamp[3] = {}; int32 Lit = -1; };       // green, yellow, red
 	void ShowSignals();
 	TArray<FHead> Heads;
@@ -86,6 +94,11 @@ private:
 	TMap<const UPrimitiveComponent*, FString> Solids;
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> Things;               // everything that stands on the ground
 	UPROPERTY() TObjectPtr<class ADirectionalLight> Sun;
+	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Lamps;           // along the roads, at night
+	UPROPERTY() TObjectPtr<class APostProcessVolume> Grade;
+	UPROPERTY() TObjectPtr<class AExponentialHeightFog> Haze;
+	UPROPERTY() TObjectPtr<class ASkyAtmosphere> Air_;
+	UPROPERTY() TObjectPtr<class AVolumetricCloud> Clouds;
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Shape;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Meadow;
 	UPROPERTY() TObjectPtr<class UBoxComponent> Floor;

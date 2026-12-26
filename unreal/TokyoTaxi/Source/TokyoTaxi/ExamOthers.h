@@ -34,6 +34,7 @@ private:
 	{
 		USceneComponent* Base = nullptr; UStaticMeshComponent* Wheel[4] = {}; UBoxComponent* Box = nullptr;
 		UMaterialInstanceDynamic *Stop = nullptr, *Tail = nullptr, *Head = nullptr, *Left = nullptr, *Right = nullptr;
+		class USpotLightComponent* Beam = nullptr;
 		double X = 1e9, Y = 0, Yaw = 0, V = 0, Spin = 0, Steer = 0, Dive = 0, Lean = 0; int32 Lit = -1;
 	};
 	struct FPerson

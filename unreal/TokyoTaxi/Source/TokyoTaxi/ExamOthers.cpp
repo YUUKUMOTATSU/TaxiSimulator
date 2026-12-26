@@ -1,5 +1,6 @@
 #include "ExamOthers.h"
 #include "Components/BoxComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ExamYard.h"
 #include "GinzaUnits.h"
@@ -106,11 +107,26 @@ void AExamOthers::Tick(float Dt)
 			for (int32 I = 0; I < 4; ++I) if ((C.Wheel[I] = Ginza::AddMesh(this, C.Base, TEXT("School/wheel"))) != nullptr) All.Add(C.Wheel[I]);
 			C.Stop = Ginza::Lamp(Shell, TEXT("stop_lamp")); C.Tail = Ginza::Lamp(Shell, TEXT("tail_lamp")); C.Head = Ginza::Lamp(Shell, TEXT("head_lamp"));
 			C.Left = Ginza::Lamp(Glass, TEXT("amber_lens_l")); C.Right = Ginza::Lamp(Glass, TEXT("amber_lens_r"));
+			C.Beam = NewObject<USpotLightComponent>(this);                       // one for both headlamps
+			C.Beam->SetMobility(EComponentMobility::Movable);
+			C.Beam->SetupAttachment(C.Base);
+			C.Beam->SetRelativeLocationAndRotation(FVector((sim::Fleet::Long / 2 + sim::Fleet::Mid - Base2 / 2) * 100 + 6, 0, 66), FRotator(-3.2, 0, 0));
+			C.Beam->SetIntensityUnits(ELightUnits::Lumens);
+			C.Beam->SetIntensity(3600);
+			C.Beam->SetLightColor(FLinearColor(1.f, 0.93f, 0.84f));
+			C.Beam->SetAttenuationRadius(3600);
+			C.Beam->SetOuterConeAngle(40);
+			C.Beam->SetInnerConeAngle(6);
+			C.Beam->SetSourceRadius(20);
+			C.Beam->SetVisibility(false);
+			C.Beam->RegisterComponent();
+			All.Add(C.Beam);
 			C.Box = Block(C.Base, FVector(sim::Fleet::Long / 2, sim::Fleet::Wide / 2, 0.68));
 			C.Box->SetRelativeLocation(C.Box->GetRelativeLocation() + FVector((sim::Fleet::Mid - Base2 / 2) * 100, 0, 0));
 		}
 		Car(Cars[M.Id], M, Step);
 		Put(Cars[M.Id].Base, Cars[M.Id].Box, true, !bFilm);
+		Cars[M.Id].Beam->SetVisibility(bNight);                               // after Put, which shows all that hangs on it
 	}
 	for (int32 I = 0; I < Cars.Num(); ++I) if (I >= HereC.Num() || !HereC[I]) { Put(Cars[I].Base, Cars[I].Box, false, false); Cars[I].X = 1e9; }
 	for (int32 I = 0; I < People.Num(); ++I) if (I >= HereP.Num() || !HereP[I]) { Put(People[I].Base, People[I].Box, false, false); People[I].X = 1e9; }

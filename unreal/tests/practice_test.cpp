@@ -173,7 +173,8 @@ int main(int N, char** V)
 				Found& F = Got[K];
 				const Sheet& S = W.Ex.Paper;
 				Replay R;
-				if (!R.Read(W.Tape.Text(W.Ex, "练习\t场地\t入口\t2026-01-02 03:04:05"), Book)) { F.Wrong = " not read"; continue; }
+				if (!R.Read(W.Tape.Text(W.Ex, "练习\t场地\t入口\t2026-01-02 03:04:05\t夜间 雨"), Book)) { F.Wrong = " not read"; continue; }
+				if (!R.Night || !R.Rain) F.Wrong += " weather";
 				if (R.Kind != "练习" || R.When.empty() || R.Score != S.Score() || R.Misses.size() != S.List.size()) F.Wrong += " head";
 				std::vector<const Fault*> In;
 				for (const bool Hint : {false, true}) for (const Fault& Q2 : S.List) if ((Q2.R->Is == Rule::Kind::Hint) == Hint) In.push_back(&Q2);
@@ -222,7 +223,7 @@ int main(int N, char** V)
 				std::vector<std::pair<double, std::vector<Mover>>> True;
 				while (W.Step(0.02)) True.push_back({W.Ex.T, W.Rest_.Look(W.Y.Clock).Near});
 				Replay R;
-				if (!R.Read(W.Tape.Text(W.Ex, "练习\t场地\t入口\t2026-01-02 03:04:05"), Book)) { ++Odd; continue; }
+				if (!R.Read(W.Tape.Text(W.Ex, "练习\t场地\t入口\t2026-01-02 03:04:05"), Book) || R.Night || R.Rain) { ++Odd; continue; }
 				++Drives2;
 				for (size_t I = 0; I < True.size(); I += 7)
 				{

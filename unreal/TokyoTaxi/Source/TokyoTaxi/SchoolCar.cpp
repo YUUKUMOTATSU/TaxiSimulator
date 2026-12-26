@@ -103,7 +103,7 @@ void USchoolCar::Build(USceneComponent* Chassis)
 	}
 	BeltOn = Part(TEXT("belt_on"));
 	BeltOff = Part(TEXT("belt_off"));
-	for (const TCHAR* N : {TEXT("steer"), TEXT("blinker"), TEXT("wiper"), TEXT("selector"), TEXT("handbrake"), TEXT("throttle"), TEXT("brake"), TEXT("brake2")}) Part(N, N);
+	for (const TCHAR* N : {TEXT("steer"), TEXT("blinker"), TEXT("wiper"), TEXT("selector"), TEXT("handbrake"), TEXT("throttle"), TEXT("brake"), TEXT("brake2"), TEXT("wipe_driver"), TEXT("wipe_side")}) Part(N, N);
 	Column = Spot(Data->GetObjectField(TEXT("steer"))->GetArrayField(TEXT("at")));
 	const FJsonObject& Lever = *Data->GetObjectField(TEXT("selector"));
 	const TCHAR* Gears[4] = {TEXT("P"), TEXT("R"), TEXT("N"), TEXT("D")};
@@ -135,9 +135,11 @@ void USchoolCar::Build(USceneComponent* Chassis)
 	Parts.Add(TEXT("point"), Ginza::AddMesh(GetOwner(), Base, TEXT("School/ink_point"), Spot(Data->GetArrayField(TEXT("point")))));
 	GearLetter = Ginza::AddMesh(GetOwner(), Base, TEXT("School/gear_P"), Spot(Data->GetArrayField(TEXT("gear"))));
 
+	Wipe();
+
 	const UExamSettings* Set = GetDefault<UExamSettings>();
 	// The light of the sky that comes in through all windows and is thrown about inside: too fine for the engine, so a soft lamp without shadows stands in for it. It reaches the car only.
-	UPointLightComponent* Soft = NewObject<UPointLightComponent>(GetOwner());
+	Soft = NewObject<UPointLightComponent>(GetOwner());
 	Soft->SetupAttachment(Base);
 	Soft->SetRelativeLocation(FVector(-5, 0, 98));
 	Soft->bUseInverseSquaredFalloff = false;
@@ -205,11 +207,41 @@ void USchoolCar::Build(USceneComponent* Chassis)
 	}
 }
 
+void USchoolCar::SetDaylight(double Share, double Ev)
+{
+	const UExamSettings* Set = GetDefault<UExamSettings>();
+	if (Soft) Soft->SetIntensity((float)(Set->CabinLight * Share));
+	for (int32 I = 0; I < 3; ++I)
+	{
+		if (UMaterialInstanceDynamic* D = Faces[I] ? Cast<UMaterialInstanceDynamic>(Faces[I]->GetMaterial(0)) : nullptr) D->SetScalarParameterValue(TEXT("Gain"), (float)(1.2 * FMath::Pow(2.0, Ev) * Set->MirrorBright));
+		if (Views[I]) Views[I]->PostProcessSettings.AutoExposureMinBrightness = Views[I]->PostProcessSettings.AutoExposureMaxBrightness = (float)Ev;
+	}
+}
+
 void USchoolCar::Turn(const TCHAR* Name, double Degrees)
 {
 	const FPart* P = Moving.Find(Name);
 	const TObjectPtr<UStaticMeshComponent>* C = Parts.Find(Name);
 	if (P && C && *C) (*C)->SetRelativeRotation(Around(P->Axis, Degrees));
+}
+
+void USchoolCar::Wipe()
+{
+	Screen = Ginza::Lamp(Glass, TEXT("car_glass_front"));
+	const TCHAR* Names[] = {TEXT("wipe_driver"), TEXT("wipe_side")};
+	for (int32 I = 0; I < 2 && Screen; ++I)
+	{
+		const TSharedPtr<FJsonObject>* O = nullptr;
+		const FPart* P = Moving.Find(Names[I]);
+		if (!P || !Data->TryGetObjectField(Names[I], O) || !(*O)->HasField(TEXT("rest"))) { Screen = nullptr; return; }
+		const auto Set = [this, I](const TCHAR* Key, const FVector& V) { Screen->SetVectorParameterValue(*FString::Printf(TEXT("%s%d"), Key, I), FLinearColor(V)); };
+		const TArray<TSharedPtr<FJsonValue>>& Span = (*O)->GetArrayField(TEXT("span"));
+		const FQuat Way = Around(P->Axis, P->Move);
+		Set(TEXT("At"), Spot((*O)->GetArrayField(TEXT("at"))));
+		Set(TEXT("Ax"), Way.GetRotationAxis());
+		Set(TEXT("To"), Spot((*O)->GetArrayField(TEXT("rest"))).GetSafeNormal());
+		Set(TEXT("Sp"), FVector(Span[0]->AsNumber() * 100, Span[1]->AsNumber() * 100 + 1, Way.GetAngle()));      // GetAngle is positive about GetRotationAxis
+	}
 }
 
 void USchoolCar::Aim(const FCabin& In)
@@ -247,7 +279,11 @@ void USchoolCar::Show(const FCabin& In, const sim::Dash& Dash, const sim::Car& C
 	Turn(TEXT("handbrake"), Share(TEXT("handbrake")) * Toward(HandNow, In.bHand ? 1 : 0, In.bHand ? 3.2 : 4.5));
 	Turn(TEXT("selector"), Toward(SelectorNow, Selector[(int32)In.Gear], 70));
 	Turn(TEXT("blinker"), -Share(TEXT("blinker")) * Toward(StalkNow, In.Stalk, 12));
-	Turn(TEXT("wiper"), 0);
+	Turn(TEXT("wiper"), Share(TEXT("wiper")) * Toward(WiperLever, In.bWipe ? 1 : 0, 6));
+	if ((In.bWipe && Dash.Live()) || WiperClock > 0) { WiperClock += Dt / 1.45; if (WiperClock >= 1) WiperClock = In.bWipe && Dash.Live() ? WiperClock - 1 : 0; }      // they always run back to where they rest
+	WiperNow = (1 - std::cos(2 * PI * WiperClock)) / 2;
+	for (const TCHAR* W : {TEXT("wipe_driver"), TEXT("wipe_side")}) Turn(W, Share(W) * WiperNow);
+	if (Screen) { Screen->SetScalarParameterValue(TEXT("Wiped"), WiperClock > 0 ? 1.f : 0.f); Screen->SetScalarParameterValue(TEXT("Wipe"), (float)WiperClock); }
 	if (const TObjectPtr<UStaticMeshComponent>* C = Parts.Find(TEXT("steer")); C && *C) (*C)->SetRelativeLocation(Column + FVector(0, 0, In.Tilt * 2.5));
 	DoorNow = FMath::RadiansToDegrees(2 * std::asin(FMath::Clamp(In.Door / 2 / Reach, 0.0, 0.7)));
 	Turn(TEXT("door"), DoorNow);

@@ -72,6 +72,7 @@ struct Lessons
 		Each("左转时人行横道上有人", {"walker_stop"}, [this](const std::string& M) { return OnFoot(M); });
 		Each("路口对面堵着", {"block_cross"}, [this](const std::string& M) { return Jam(M); });
 		Each("绕障碍时对面来车", {"hint_oncoming"}, [this](const std::string& M) { return Oncoming(M); });
+		Each("夜里开车", {"hint_lights"}, [this](const std::string& M) { Lesson L = Around(""); L.Dark = true; L.Lights = M.empty(); return L; });
 	}
 
 private:

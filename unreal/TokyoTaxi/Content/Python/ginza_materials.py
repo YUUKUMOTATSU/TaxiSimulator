@@ -99,6 +99,19 @@ return (at + side + dir * UV.y * len - P) * 100.0;
 """, 3, ["P", "UV", "T", "Cam", "Drift"])
 
 DROPS = (NOISE + """
+// what a wiper has just cleaned: pivot (cm), axis, where it rests, first and last cm and the angle of its sweep; Wipe is 0..1 over one run there and back
+float bare = 0.0;
+float3 at[2] = {At0, At1}, ax[2] = {Ax0, Ax1}, to[2] = {To0, To1}, sp[2] = {Sp0, Sp1};
+if (Wiped > 0.0) for (int i = 0; i < 2; ++i)
+{
+	float3 d3 = P - at[i];
+	float off = dot(d3, ax[i]);
+	d3 -= ax[i] * off;
+	float far = length(d3), turn = atan2(dot(d3, cross(ax[i], to[i])), dot(d3, to[i])) / sp[i].z;
+	float when = acos(1.0 - 2.0 * saturate(turn)) / 6.2831853, since = min(frac(Wipe - when), frac(Wipe + when));
+	float in_ = step(abs(off), 12.0) * step(sp[i].x, far) * step(far, sp[i].y) * step(-0.015, turn) * step(turn, 1.015);
+	bare = max(bare, in_ * (1.0 - 0.42 * since));
+}
 // metres on the pane, from the mesh itself: the texture coordinates of a curved windscreen are squeezed sideways, which turned drops into bars
 float2 uv = (abs(N.x) > abs(N.y) ? P.yz : P.xz) * 0.01, g = 0.0;
 for (int k = 0; k < 2; ++k)
@@ -108,14 +121,15 @@ for (int k = 0; k < 2; ++k)
 	float2 d = frac(u) - 0.5 - (float2(a, b) - 0.5) * 0.5;
 	float r = 0.10 + 0.22 * e;
 	float l = length(d) / r;
-	g += step(l, 1.0) * step(0.45, e) * d / r * sqrt(saturate(l));
+	g += step(l, 1.0) * step(lerp(0.45, 1.0, bare), e) * d / r * sqrt(saturate(l));
 }
 return normalize(float3(g * Rain * Drops * 0.8, 1.0));
-""", 3, ["P", "N", "T", "Rain", "Drops"])
+""", 3, ["P", "N", "T", "Rain", "Drops", "Wiped", "Wipe", "At0", "At1", "Ax0", "Ax1", "To0", "To1", "Sp0", "Sp1"])
 
 SNIPPETS = dict(SURFACE=SURFACE, NORMAL=NORMAL, RETINT=RETINT, FILL=FILL, LAMP=LAMP, GLOW=GLOW, LEAF=LEAF, WIND=WIND, RAIN=RAIN, DROPS=DROPS)
 
 INSIDE = ("room_", "mannequin", "wood", "carpet", "blind", "cloth_a", "cloth_c", "cloth_e", "cloth_f")
+DIALS = ("needle_red", "lcd_back", "dial_white", "seg_", "tell_")            # under the hood of the instruments: not seen again in the windscreen
 SOAK = ("asphalt", "paint_white", "paint_yellow", "kerb", "gutter", "paver_", "tactile", "iron", "granite_dark", "soil", "concrete", "pave_", "grass")
 
 
@@ -271,7 +285,12 @@ def light(name):
     g = Graph(name)
     k = g.code(LAMP, Color=(g.color("Color"), ""), Body=(g.scalar("Base", .75), ""), Glow=(g.scalar("Glow", 1), ""))
     g.out(k, MP.MP_BASE_COLOR), g.out(g.scalar("Rough", .35), MP.MP_ROUGHNESS)
-    g.out(g.code(GLOW, Color=(g.color("Color"), ""), Power=(g.scalar("Power", 500), ""), Glow=(g.scalar("Glow", 1), ""), Day=(g.scalar("Day", 1), ""), Night=(g.weather("Night"), "")), MP.MP_EMISSIVE_COLOR)
+    e = g.code(GLOW, Color=(g.color("Color"), ""), Power=(g.scalar("Power", 500), ""), Glow=(g.scalar("Glow", 1), ""), Day=(g.scalar("Day", 1), ""), Night=(g.weather("Night"), ""))
+    m = g.node(unreal.MaterialExpressionMultiply)
+    g.link(e, m, "A"), g.link(g.scalar("Mirrored", 1), m, "B")
+    w = g.node(unreal.MaterialExpressionRayTracingQualitySwitch)
+    g.link(e, w, "Normal"), g.link(m, w, "RayTraced")
+    g.out(w, MP.MP_EMISSIVE_COLOR)
     return g.done()
 
 
@@ -293,7 +312,8 @@ def glass(name):
     g.out(e, MP.MP_EMISSIVE_COLOR)
     n = g.node(unreal.MaterialExpressionTransform, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
     g.link(g.node(unreal.MaterialExpressionVertexNormalWS), n, "")
-    g.out(g.code(DROPS, P=(g.node(unreal.MaterialExpressionLocalPosition), ""), N=(n, ""), T=(g.time(), ""), Rain=(g.weather("Rain"), ""), Drops=(g.scalar("Drops", 0), "")), MP.MP_NORMAL)
+    g.out(g.code(DROPS, P=(g.node(unreal.MaterialExpressionLocalPosition), ""), N=(n, ""), T=(g.time(), ""), Rain=(g.weather("Rain"), ""), Drops=(g.scalar("Drops", 0), ""),
+                 Wiped=(g.scalar("Wiped", 0), ""), Wipe=(g.scalar("Wipe", 0), ""), **{k + i: (g.color(k + i, (0, 0, 1)), "") for k in ("At", "Ax", "To", "Sp") for i in "01"}), MP.MP_NORMAL)
     return g.done()
 
 
@@ -401,7 +421,7 @@ def build(folder):
                 for k, f in files.items():
                     MEL.set_material_instance_texture_parameter_value(mi, k, texture(f, k))
         elif kind == "light":
-            col("Color", p["color"]), num("Power", p["power"]), num("Day", p["day"]), num("Base", p.get("base", .75)), num("Rough", p.get("rough", .35))
+            col("Color", p["color"]), num("Power", p["power"]), num("Day", p["day"]), num("Mirrored", 0.03 if name.startswith(DIALS) else 1), num("Base", p.get("base", .75)), num("Rough", p.get("rough", .35))
         elif kind == "glass":
             col("Transmit", [c ** .5 for c in p["color"]]), num("Alpha", p["alpha"]), num("Rough", max(p["rough"], .015)), num("Milk", .55 if p["rough"] > .2 else .02 + p["alpha"] * .05)
             col("Color", p["color"] if name.startswith(("amber", "tail")) else [c * .08 for c in p["color"]])

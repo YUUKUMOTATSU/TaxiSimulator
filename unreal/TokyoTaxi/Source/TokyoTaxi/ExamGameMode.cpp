@@ -218,10 +218,10 @@ void AExamHud::Cabin(const AExamPawn& Me, double W, double H)
 	const sim::Boarding& B = Me.GetBoard();
 	if (!B.Menu) return;
 	using EItem = sim::Boarding::Item;
-	static const TCHAR* Names[] = {TEXT("座椅前后"), TEXT("靠背"), TEXT("方向盘高低"), TEXT("车内后视镜"), TEXT("左侧镜"), TEXT("右侧镜"), TEXT("车门锁"), TEXT("安全带"), TEXT("关车门")};
+	static const TCHAR* Names[] = {TEXT("座椅前后"), TEXT("靠背"), TEXT("方向盘高低"), TEXT("车内后视镜"), TEXT("左侧镜"), TEXT("右侧镜"), TEXT("车门锁"), TEXT("安全带"), TEXT("关车门"), TEXT("前照灯")};
 	const double Wide = 520, Row = 40, Tall = 62 + Row * (int32)EItem::Count + 40, X = B.Chosen == EItem::Right ? 40 : W - Wide - 40, Y = 60;      // not in front of the mirror that is being set
 	Box(X, Y, Wide, Tall, Back);
-	Say(TEXT("座椅、镜子和车门"), X + 20, Y + 12, 16, White, true);
+	Say(TEXT("座椅、镜子、车门和灯"), X + 20, Y + 12, 16, White, true);
 	for (int32 I = 0; I < (int32)EItem::Count; ++I)
 	{
 		const double Ly = Y + 56 + I * Row;
@@ -244,6 +244,7 @@ void AExamHud::Cabin(const AExamPawn& Me, double W, double H)
 		}
 		else if (I == (int32)EItem::Lock) Say(B.Locked ? TEXT("锁着") : TEXT("没锁"), L, Ly + 4, 12, White, true);
 		else if (I == (int32)EItem::Belt) Say(Me.GetDash().Belt ? TEXT("系好") : TEXT("没系"), L, Ly + 4, 12, White, true);
+		else if (I == (int32)EItem::Lights) Say(Me.AreLampsOn() ? TEXT("开着") : TEXT("关着"), L, Ly + 4, 12, White, true);
 		else Say(B.Door > sim::Boarding::Ajar ? TEXT("开着") : TEXT("关着"), L, Ly + 4, 12, White, true);
 	}
 	Say(TEXT("上下 选择   左右 调节   A 确定   X 收起"), X + 24, Y + Tall - 34, 11, Dim);

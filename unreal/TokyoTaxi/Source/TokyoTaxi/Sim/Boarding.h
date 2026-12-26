@@ -10,7 +10,7 @@ namespace sim
 struct Boarding
 {
 	enum class Phase { Walk, Enter, Ride, Leave, Away } Is = Phase::Ride;      // on foot before; in the seat until the car has moved; driving; in the seat with the door opened to get out; on foot afterwards
-	enum class Item { Seat, Back, Wheel, Room, Left, Right, Lock, Belt, Door, Count };      // of the menu
+	enum class Item { Seat, Back, Wheel, Room, Left, Right, Lock, Belt, Door, Lights, Count };      // of the menu
 	struct Slide { double At = 0.5, From = 0.42, To = 0.58; bool Fits() const { return At >= From && At <= To; } };      // 0..1; right inside the green part
 
 	struct Input                                // of this frame

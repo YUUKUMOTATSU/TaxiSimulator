@@ -229,15 +229,46 @@ def exterior(M):
             m.box(f, s - .012, s + .012, -.05, 0, -.03, .03, "car_trim", .003)
     # wipers
     ws = lambda y, z: float(b.windshield(z)) - b.ws_bow * (abs(y) / b.hw) ** 2.2 + .016
-    for y0, y1 in ((-.02, -.62), (.55, .02)):
-        pts = np.array([[ws(y0 + (y1 - y0) * a, 1.005 + .035 * a), y0 + (y1 - y0) * a, 1.005 + .035 * a] for a in np.linspace(0, 1, 8)])
-        m.tube(pts, .006, "car_trim", 8)
-        m.tube(pts - [.008, 0, .006], .004, "rubber", 6)
+    for name, y0, y1, up in (("wipe_driver", -.02, -.62, 86), ("wipe_side", .55, .02, 80)):
+        wiper(M[name], ws, name, y0, y1, up)
     # stop lamp in the rear window
     f = Frame((-1.565, 0, 1.052), (0, -1, 0))
     m.box(f, -.10, .10, -.03, .02, -.06, .042, "car_trim", .006)
     m.box(f, -.085, .085, .02, .023, .016, .036, "stop_lamp", .001)
     return b
+
+
+WIPERS = {}                                                              # name: pivot, axis, degrees from where it rests to the other end, where it rests, first and last metre that it wipes
+
+
+def wiper(m, ws, name, y0, y1, up):
+    """Arm and blade as they rest at the foot of the windscreen, about their pivot. They turn about the normal of the plane through the pivot and both ends of the sweep."""
+    on = lambda y, z: np.array([ws(y, z), y, z])
+    z0, reach, side = 1.000, abs(y1 - y0), math.copysign(1, y1 - y0)
+    o = on(y0, z0)
+
+    def tip(deg, r):                                                     # on the glass, r from the pivot
+        a, k = math.radians(deg), 1.0
+        for _ in range(12):
+            q = on(y0 + side * r * k * math.cos(a), z0 + r * k * math.sin(a))
+            k *= r / np.linalg.norm(q - o)
+        return q
+    rest, end = tip(4, reach), tip(4 + up, reach)
+    axis = np.cross(rest - o, end - o)
+    move = math.degrees(math.atan2(np.linalg.norm(axis), (rest - o) @ (end - o)))
+    axis /= np.linalg.norm(axis)
+    if axis[0] < 0:                                                      # always out of the glass
+        axis, move = -axis, -move
+    out = axis * .012
+    blade = np.array([tip(4, reach * a) + out for a in np.linspace(.12, 1, 14)]) - o
+    m.tube(blade, .0055, "car_trim", 8)
+    m.tube(blade - axis * .008, .0035, "rubber", 6)
+    u = (rest - o) / np.linalg.norm(rest - o)
+    mid = blade[7]
+    m.tube(np.array([axis * .012, axis * .030 + u * .05, axis * .034 + mid * .55, mid + axis * .012]), .0075, "car_trim", 8)
+    m.box(Frame(mid, u, axis, np.cross(u, axis)), -.030, .030, -.004, .016, -.007, .007, "car_trim", .003)
+    m.lathe(Frame(axis * -.02, u, np.cross(axis, u), axis), [(.0001, .055), (.013, .053), (.017, .046), (.018, 0)], "car_trim", 20)
+    WIPERS[name] = (o, axis, move, u, (.12 * reach, reach))
 
 
 def root(f, make, a, b, n=36):
@@ -542,10 +573,10 @@ def interior(M, b):
     # firewall, carpet, and the covers of the front wheels' housings
     ax = SIZE["wheelbase"] / 2
     for k in (1, -1):
-        solid(m, "carpet_dark", lambda x, y, z: smax(np.hypot(x - ax, z - SIZE["tyre_radius"]) - b.arch - .028, .515 - k * y, .03), (.88, min(k * .48, k * .80), .26), (1.09, max(k * .48, k * .80), .76), .012)
-    m.box(Frame((1.06, 0, .5), (0, -1, 0)), -.72, .72, -.01, .01, -.24, .16, "carpet_dark", .004)
+        solid(m, "mat_dark", lambda x, y, z: smax(np.hypot(x - ax, z - SIZE["tyre_radius"]) - b.arch - .028, .515 - k * y, .03), (.88, min(k * .48, k * .80), .26), (1.09, max(k * .48, k * .80), .76), .012)
+    m.box(Frame((1.06, 0, .5), (0, -1, 0)), -.72, .72, -.01, .01, -.24, .16, "mat_dark", .004)
     for y in (-.40, .40):
-        m.box(Frame((.45, y, FLOOR), (0, -1, 0)), -.27, .27, -.62, .42, -.004, .010, "carpet_dark", .004)
+        m.box(Frame((.45, y, FLOOR), (0, -1, 0)), -.27, .27, -.62, .42, -.004, .010, "mat_dark", .004)
     # steps of the instructor's side: a foot rest beside the second brake
     m.box(facing(.955, .50, .365, .60), -.10, .10, -.01, .01, -.105, .105, "rubber", .006)
 
@@ -989,7 +1020,7 @@ def swaps(lean_speed, lean_dial):
     return o
 
 
-NAMES = ("body", "body_glass", "door", "door_glass", "interior", "interior_glass", "lamps", "steer", "blinker", "wiper", "selector", "handbrake", "throttle", "brake", "brake2", "belt_on", "belt_off", "wheel")
+NAMES = ("body", "body_glass", "door", "door_glass", "interior", "interior_glass", "lamps", "steer", "blinker", "wiper", "selector", "handbrake", "throttle", "brake", "brake2", "belt_on", "belt_off", "wheel", "wipe_driver", "wipe_side")
 
 
 PANE = []                                                                # where the glass of the driver's door belongs, once the car is built
@@ -1022,6 +1053,7 @@ def build():
         selector=dict(at=r(LEVER), axis=[0, 1, 0], P=STEPS["P"], R=STEPS["R"], N=STEPS["N"], D=STEPS["D"]),
         handbrake=dict(at=r(HAND), axis=[0, -1, 0], move=27),
         throttle=dict(at=PEDALS["throttle"], axis=[0, -1, 0], move=16), brake=dict(at=PEDALS["brake"], axis=[0, -1, 0], move=13), brake2=dict(at=PEDALS["brake2"], axis=[0, -1, 0], move=13),
+        **{k: dict(at=r(o), axis=r(a), move=round(d, 2), rest=r(u), span=r(s)) for k, (o, a, d, u, s) in WIPERS.items()},
         needles={k: dict(at=r(f.p([s, .0015, u])), axis=r(-f.n), mesh="needle_l" if k == "speed" else "needle_s", zero=zero, per=per, top=top) for k, (s, u, _, zero, per, top) in GAUGES.items()},
         speed=[r(c.p([.022 + .0185 - i * .0145, .0023, -.001])) for i in range(3)],                                                # figures from the right
         trip=[r(f.p([.0305 - i * .0052 - (.0024 if i else 0), -.0011, -.0400])) for i in range(4)], point=r(f.p([.0268, -.0011, -.0436])),

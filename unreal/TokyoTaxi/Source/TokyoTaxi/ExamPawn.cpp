@@ -1,5 +1,6 @@
 #include "ExamPawn.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/World.h"
 #include "ExamOthers.h"
 #include "ExamYard.h"
@@ -40,6 +41,7 @@ void AExamPawn::BeginPlay()
 	Neck.Mirror = Set->LookMirror; Neck.Side = Set->LookWindow; Neck.Back = Set->LookBack; Neck.Quick = Set->LookQuick;
 	Traction = Car.S.Traction;
 	Desk.bKeep = bMenus = !FParse::Param(FCommandLine::Get(), TEXT("ExamCheck"));
+	if (bMenus) { GConfig->GetBool(TEXT("ExamMode"), TEXT("Others"), bOthers, GGameUserSettingsIni); GConfig->GetBool(TEXT("ExamMode"), TEXT("Night"), bNight, GGameUserSettingsIni); GConfig->GetBool(TEXT("ExamMode"), TEXT("Rain"), bRain, GGameUserSettingsIni); }
 	Hands.Fine = Set->SteerFine; Hands.Turn = Set->SteerTurn; Hands.Back = Set->SteerBack;
 	Meter.Set(sim::Flag::Off);
 	Super::BeginPlay();
@@ -77,6 +79,7 @@ void AExamPawn::Tick(float Dt)
 	Sound->Rpm = (float)Dash.Rpm;
 	Sound->bBlink = (bHazard || (Blinker && Dash.Live())) && (!IsFrozen() || Film.bPlay);
 	Sound->Inside = IsOnFoot() ? 0.f : (float)FMath::Clamp(1 - Board.Door * 1.2 - (Dash.Window ? 0.35 : 0), 0.1, 1.0);
+	Sound->Rain = Yard ? Yard->Air.Rain : 0.f; Sound->Wet = Yard ? Yard->Air.Wet : 0.f;
 	double Bell = 0;
 	if (Yard && Desk.Judge.Map.RailOn >= 0) { const sim::Box& Z = Desk.Judge.Map.Rail; Yard->bNear = std::hypot((Z.X0 + Z.X1) / 2 - Car.X, (Z.Y0 + Z.Y1) / 2 - Car.Y) < 10; }
 	if (Yard && Yard->Rail.Rings() && !IsFrozen())
@@ -137,8 +140,17 @@ void AExamPawn::Park(double X, double Y, double Yaw)
 	Company();
 }
 
+void AExamPawn::SetWeather(bool bDark, bool bWet)
+{
+	if (Yard) Yard->SetWeather(bDark, bWet);
+	Desk.bNight = bDark; Desk.bRain = bWet;
+	School->SetDaylight(bDark ? 0.0008 : bWet ? 0.12 : 1, bDark ? 3.2 : bWet ? 10.3 : 13);
+	for (USpotLightComponent* B : Beam) { B->SetIntensity(bDark ? 9000 : 1500); B->SetAttenuationRadius(7000); }
+}
+
 void AExamPawn::Company()
 {
+	if (Yard && (Yard->IsNight() != bNight || Yard->IsRaining() != bRain)) SetWeather(bNight, bRain);
 	if (!Yard || !Yard->Others) return;
 	sim::Fleet& F = Yard->Others->Fleet;
 	const UExamSettings* Set = GetDefault<UExamSettings>();
@@ -176,6 +188,7 @@ void AExamPawn::SetTest(bool bOn)
 	Dash.Key = sim::Dash::Power::Off; Dash.Belt = false; Dash.Rpm = 0;       // as the car stands when it is handed over
 	Desk.Begin(true, FExamDesk::Say(Desk.Way.Title), true);
 	Board.Begin((unsigned)FPlatformTime::Cycles());
+	SetLamps(false);
 	Company();
 	SetTopView(false);
 	SetView(0);
@@ -362,7 +375,7 @@ void AExamPawn::Lamps(float Dt)
 	In.Wheel = Car.WheelTurn();
 	In.Throttle = Pedals.Throttle; In.Brake = Pedals.Brake; In.Helper = Desk.Judge.Helping ? 0.9 : 0;
 	In.Stalk = Blinker; In.Gear = Car.G;
-	In.bHazard = bHazard; In.bHand = bHand; In.bLamps = bLampsShown;
+	In.bHazard = bHazard; In.bHand = bHand; In.bLamps = bLampsShown; In.bWipe = Yard && Yard->IsRaining();
 	In.bFlashLeft = bBlinkOn && (bHazard || Blinker > 0); In.bFlashRight = bBlinkOn && (bHazard || Blinker < 0);
 	In.Door = Board.Door; In.bWindow = Dash.Window; In.Tilt = (Board.Wheel.At - 0.5) * 2;
 	for (int32 I = 0; I < 3; ++I) In.Askew[I] = Board.Off[I];
@@ -517,6 +530,7 @@ void AExamPawn::Press(uint32 E)
 			if (Board.Chosen == sim::Boarding::Item::Lock) SetLock(!Board.Locked);
 			if (Board.Chosen == sim::Boarding::Item::Belt) SetBelt(!Dash.Belt);
 			if (Board.Chosen == sim::Boarding::Item::Door) Board.Slam();
+			if (Board.Chosen == sim::Boarding::Item::Lights) { SetLamps(!bLampsOn); ++Sound->Knocks; }
 		}
 		if (E & (ExMenu | ExAct)) Board.Toggle(true);
 		E &= ~(uint32)(ExUp | ExDown | ExHand | ExMenu);
@@ -603,6 +617,7 @@ void AExamPawn::Drive(const sim::CarInput& Wanted, float Dt)
 	sim::CarInput In = Wanted;
 	if (Desk.Judge.Helping || ((Desk.IsTest() || Desk.IsLed()) && Desk.IsOver())) { In.Throttle = 0; In.Brake = 0.9; }      // the examiner's foot on the second brake
 	Car.Engine = Dash.Runs();
+	Car.Grip = Yard ? FMath::Lerp(1.0, 0.70, (double)Yard->Air.Wet) : 1.0;    // a wet road
 	ATaxiPawn::Drive(In, Dt);
 	Dash.Step(Car, In.Throttle, Dt);
 	const double Was = Driven;
@@ -630,6 +645,7 @@ void AExamPawn::Judge(const sim::CarInput& In, float Dt)
 	if (Desk.IsTest() && Desk.Judge.Out && !IsOnFoot()) Seen.Door = true;      // shut again from inside: nobody has got out yet
 	M.C = &Car; M.G = &Gauges; M.D = &Seen; M.Fits = !bMisfit && Board.Fits();
 	M.Throttle = In.Throttle; M.Brake = In.Brake; M.Hand = bHand; M.Alarm = Yard && Yard->Rail.Closed(); M.Blinker = Blinker;
+	M.Dark = Yard && Yard->IsNight(); M.Lights = bLampsOn;
 	M.Look = LookYaw; M.Nod = LookPitch;
 	M.Hits = MoveTemp(Knocks);
 	Knocks.clear();

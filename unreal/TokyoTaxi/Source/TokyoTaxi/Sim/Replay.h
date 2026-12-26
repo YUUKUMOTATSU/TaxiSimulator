@@ -50,7 +50,7 @@ struct Replay
 			std::vector<std::string> F(1);
 			for (size_t I = P; I < E; ++I) if (Text[I] == '\t') F.emplace_back(); else if (Text[I] != '\r') F.back() += Text[I];
 			P = E + 1;
-			if (Line == 0) { Kind = F[0]; if (F.size() > 3) { Course = F[1]; Name = F[2]; When = F[3]; } continue; }
+			if (Line == 0) { Kind = F[0]; if (F.size() > 3) { Course = F[1]; Name = F[2]; When = F[3]; } if (F.size() > 4) { Night = F[4].find("夜") != std::string::npos; Rain = F[4].find("雨") != std::string::npos; } continue; }
 			if (F[0] == "得分" && F.size() > 5) { Score = std::atoi(F[1].c_str()); Pass = std::atoi(F[3].c_str()); Result = F[5]; continue; }
 			if (F[0] == "[扣分]") { In = Part::Faults; continue; }
 			if (F[0] == "[提醒]") { In = Part::Hints; continue; }
@@ -61,6 +61,7 @@ struct Replay
 		return !Way.empty();
 	}
 
+	bool Night = false, Rain = false;
 	double Start() const { return Way.empty() ? 0 : Way.front().T; }
 	double End() const { return Way.empty() ? 0 : Way.back().T; }
 	// What there is to see of a mistake.

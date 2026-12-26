@@ -20,8 +20,6 @@
 #include "GinzaUnits.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "Materials/MaterialParameterCollection.h"
-#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -66,7 +64,6 @@ double ACityDirector::Hour() const { return Moods[(int32)Time].Hour; }
 void ACityDirector::BeginPlay()
 {
 	Super::BeginPlay();
-	Collection = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Ginza/Materials/MPC_Weather.MPC_Weather"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		AActor* A = *It;
@@ -76,20 +73,14 @@ void ACityDirector::BeginPlay()
 		else if (ASkyLight* S = Cast<ASkyLight>(A)) Sky = S;
 		if (A->ActorHasTag(TEXT("NightLight"))) NightLights.Add(A);
 	}
-	RainMesh = Ginza::AddMesh(this, RootComponent, TEXT("rain"));
-	if (RainMesh)
-	{
-		RainMesh->SetCastShadow(false);
-		RainMesh->SetBoundsScale(6.f);
-		RainMaterial = Ginza::Lamp(RainMesh, TEXT("rain"));
-	}
+	Air.Open(this, TEXT("rain"));
 	Area = Ginza::Area(this);
 	Load();
 	bTour = FParse::Param(FCommandLine::Get(), TEXT("GinzaTour"));
 	FString Start;
 	if (FParse::Value(FCommandLine::Get(), TEXT("GinzaTime="), Start)) Time = Start == TEXT("night") ? EGinzaTime::Night : Start == TEXT("dusk") ? EGinzaTime::Dusk : EGinzaTime::Day;
 	bRain = FParse::Param(FCommandLine::Get(), TEXT("GinzaRain"));
-	Rain = Wet = bRain ? 1.f : 0.f;
+	Air.Rain = Air.Wet = bRain ? 1.f : 0.f;
 	Look();
 }
 
@@ -361,30 +352,9 @@ void ACityDirector::Look()
 
 void ACityDirector::Weather(float Dt)
 {
-	Rain = FMath::FInterpConstantTo(Rain, bRain ? 1.f : 0.f, Dt, 0.35f);
-	Wet = FMath::FInterpConstantTo(Wet, bRain ? 1.f : 0.f, Dt, bRain ? 0.2f : 0.05f);
-	if (Collection)
-	{
-		if (UMaterialParameterCollectionInstance* I = GetWorld()->GetParameterCollectionInstance(Collection))
-		{
-			I->SetScalarParameterValue(TEXT("Night"), Time == EGinzaTime::Day ? (bRain ? 0.5f : 0.f) : 1.f);
-			I->SetScalarParameterValue(TEXT("Wet"), Wet);
-			I->SetScalarParameterValue(TEXT("Rain"), Rain);
-		}
-	}
-	if (!RainMesh) return;
-	RainMesh->SetVisibility(Rain > 0.01f);
-	if (Rain <= 0.01f) return;
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	if (!PC || !PC->PlayerCameraManager) return;
-	// the material wraps every streak around the camera in a 22 x 22 x 9 m box, so whole-box steps of the mesh do not show
-	const FVector C = PC->PlayerCameraManager->GetCameraLocation();
-	RainMesh->SetWorldLocation(FVector(FMath::RoundToDouble(C.X / 2200) * 2200, FMath::RoundToDouble(C.Y / 2200) * 2200, FMath::FloorToDouble(C.Z / 900) * 900));
-	if (const ATaxiPawn* Me = Cast<ATaxiPawn>(PC->GetPawn()); Me && RainMaterial)
-	{
-		RainMaterial->SetVectorParameterValue(TEXT("Drift"), FLinearColor(Me->GetDrive() * 0.7));
-		RainMaterial->SetScalarParameterValue(TEXT("Near"), Me->IsInside() ? 260.f : 60.f);
-	}
+	const ATaxiPawn* Me = PC ? Cast<ATaxiPawn>(PC->GetPawn()) : nullptr;
+	Air.Step(bRain, Time == EGinzaTime::Day ? (bRain ? 0.5f : 0.f) : 1.f, Me ? Me->GetDrive() * 0.7 : FVector::ZeroVector, Me && Me->IsInside() ? 260.f : 60.f, Dt);
 }
 
 bool ACityDirector::TrafficVelocity(const UPrimitiveComponent* Box, double& Vx, double& Vy) const
@@ -457,7 +427,7 @@ void ACityDirector::Show(const FSight& S)
 	}
 	TourCamera->SetActorLocationAndRotation(S.Eye, (S.At - S.Eye).Rotation());
 	TourCamera->GetCameraComponent()->SetFieldOfView(S.Fov);
-	if (bRain) SetRain(false), Wet = Rain = 0;
+	if (bRain) SetRain(false), Air.Wet = Air.Rain = 0;
 	if (Time != S.Light) SetTime(S.Light);
 }
 

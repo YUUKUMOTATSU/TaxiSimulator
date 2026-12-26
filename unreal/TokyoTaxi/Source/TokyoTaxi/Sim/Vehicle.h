@@ -135,7 +135,7 @@ struct Car
 		Pull = Clamp(F / S.Traction, -1, 1);
 		F += Downhill();
 		const double Mu = 0.95 * Grip, Gv = 9.81, W = S.Mass * Gv;
-		double Bf = Brk * Mu * W * 0.98 + (In.HandBrake || G == Gear::P ? 0.33 * Mu * W : 0);
+		double Bf = std::min((Brk * 0.98 + (In.HandBrake || G == Gear::P ? 0.33 : 0)) * 0.95, Mu) * W;      // the pedal does what it always does, until the tyres (with ABS) have no more
 		Braking = Brk > 0.02;
 		Bf += S.Rolling * W + 0.5 * 1.2 * S.DragArea * U * U;
 		double Fx = F;

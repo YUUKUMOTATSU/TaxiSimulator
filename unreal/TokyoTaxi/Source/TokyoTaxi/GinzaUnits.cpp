@@ -1,9 +1,13 @@
 #include "GinzaUnits.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Misc/PackageName.h"
 
 DEFINE_LOG_CATEGORY(LogGinza);
@@ -53,5 +57,41 @@ void Glow(UMaterialInstanceDynamic* Lamp, float Value)
 {
 	static const FName Param(TEXT("Glow"));
 	if (Lamp) Lamp->SetScalarParameterValue(Param, Value);
+}
+
+void FWeather::Open(AActor* Owner, const FString& Mesh)
+{
+	On = Owner;
+	Numbers.Reset(LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Ginza/Materials/MPC_Weather.MPC_Weather"), nullptr, LOAD_NoWarn | LOAD_Quiet));
+	UStaticMeshComponent* C = AddMesh(Owner, Owner->GetRootComponent(), Mesh);
+	Streaks = C;
+	if (!C) return;
+	C->SetCastShadow(false);
+	C->SetBoundsScale(6.f);
+	Look = Lamp(C, TEXT("rain"));
+}
+
+void FWeather::Step(bool bRain, float Night, const FVector& Drift, float Near, float Dt)
+{
+	Rain = FMath::FInterpConstantTo(Rain, bRain ? 1.f : 0.f, Dt, 0.35f);
+	Wet = FMath::FInterpConstantTo(Wet, bRain ? 1.f : 0.f, Dt, bRain ? 0.2f : 0.05f);
+	if (!On.IsValid()) return;
+	if (Numbers)
+		if (UMaterialParameterCollectionInstance* I = On->GetWorld()->GetParameterCollectionInstance(Numbers.Get()))
+		{
+			I->SetScalarParameterValue(TEXT("Night"), Night);
+			I->SetScalarParameterValue(TEXT("Wet"), Wet);
+			I->SetScalarParameterValue(TEXT("Rain"), Rain);
+		}
+	if (!Streaks.IsValid()) return;
+	Streaks->SetVisibility(Rain > 0.01f);
+	const APlayerController* PC = On->GetWorld()->GetFirstPlayerController();
+	if (Rain <= 0.01f || !PC || !PC->PlayerCameraManager) return;
+	// the material wraps every streak around the camera in a 22 x 22 x 9 m box, so whole-box steps of the mesh do not show
+	const FVector C = PC->PlayerCameraManager->GetCameraLocation();
+	Streaks->SetWorldLocation(FVector(FMath::RoundToDouble(C.X / 2200) * 2200, FMath::RoundToDouble(C.Y / 2200) * 2200, FMath::FloorToDouble(C.Z / 900) * 900));
+	if (!Look.IsValid()) return;
+	Look->SetVectorParameterValue(TEXT("Drift"), FLinearColor(Drift));
+	Look->SetScalarParameterValue(TEXT("Near"), Near);
 }
 }

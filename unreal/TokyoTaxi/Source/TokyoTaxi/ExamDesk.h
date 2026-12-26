@@ -86,6 +86,7 @@ public:
 	sim::Bookmarks Marks;
 	FString File;                                                             // of the record; empty until something was driven
 	bool bKeep = true;                                                        // write records
+	bool bNight = false, bRain = false;                                       // for the first line of the record
 	FString Folder;                                                           // where they are
 
 private:

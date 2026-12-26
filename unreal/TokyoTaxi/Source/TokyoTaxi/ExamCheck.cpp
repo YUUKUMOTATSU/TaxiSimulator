@@ -110,6 +110,8 @@ void AExamCheck::BeginPlay()
 	Course = Scenes.Num();
 	AddCourse();
 	AddOthers();
+	AddWeather();
+	AddCar();
 	if (Lessons) AddDesk();
 	AddBoarding();
 	AddPractice();
@@ -534,7 +536,7 @@ void AExamCheck::AddTests(AExamPawn& Me)
 				if (!Pawn.GetDesk().IsOver()) Over = -1; else if (Over < 0) Over = T;
 				return T > 2600 || (Over >= 0 && T > Over + 1.5);
 			}, [this](const AExamPawn& Pawn, FString& F) { const int32 N = Pawn.GetYard()->Others->Shown(); const bool bOk = Tried(Pawn, F); F += FString::Printf(TEXT(", %d others"), N); return bOk && N >= 6; }};
-		S.Trip = 0; S.Way = (First + I) % Me.GetDesk().Ways.Num(); S.Among = I + 1;
+		S.Trip = 0; S.Way = (First + I) % Me.GetDesk().Ways.Num(); S.Among = I + 1; S.bNight = I == 1 || I == 3; S.bRain = I == 2 || I == 3;
 		Scenes.Add(S);
 	}
 }
@@ -638,6 +640,16 @@ void AExamCheck::AddPractice()
 	using EPage = AExamPawn::EPage;
 	const auto OnRow = [](const AExamPawn& Me) { return Me.GetRows().IsValidIndex(Me.GetRow()) ? Me.GetRows()[Me.GetRow()].Id : FString(); };
 	const FKey Menu = EKeys::Gamepad_Special_Right, A = EKeys::Gamepad_FaceButton_Bottom, B = EKeys::Gamepad_FaceButton_Right, Down = EKeys::Gamepad_DPad_Down;
+	// night and rain chosen on the page of the route
+	Scenes.Add({TEXT("menu_route"), 0, 36, 113.35, 0, 0, [=](double T, AExamPawn& Me, sim::CarInput&)
+		{
+			const FString Want = Me.GetPage() == EPage::Main ? TEXT("page:test") : !Me.GetYard()->IsNight() ? TEXT("night") : TEXT("rain");
+			const bool bAll = Me.GetYard()->IsNight() && Me.GetYard()->IsRaining(), bThere = OnRow(Me) == Want, bPulse = std::fmod(T, 0.3) < 0.15;
+			Hold(Me, Menu, T > 0.5 && T < 1.4);
+			Hold(Me, Down, T > 1.6 && !bAll && !bThere && bPulse);
+			Hold(Me, A, T > 1.6 && !bAll && bThere && bPulse);
+		}, [](double T, const AExamPawn&) { return T > 7; },
+		[=](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("page %d, on %s, %s, %s"), (int32)Me.GetPage(), *OnRow(Me), Me.GetYard()->IsNight() ? TEXT("night") : TEXT("day"), Me.GetYard()->IsRaining() ? TEXT("rain") : TEXT("dry")); return Me.GetPage() == EPage::Route && Me.GetYard()->IsNight() && Me.GetYard()->IsRaining(); }, true});
 	Scenes.Add({TEXT("menu_main"), 0, 36, 113.35, 0, 0, [Menu](double T, AExamPawn& Me, sim::CarInput&) { Hold(Me, Menu, T > 0.5 && T < 1.4); }, [](double T, const AExamPawn&) { return T > 2; },
 		[](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("page %d, %d rows, signals %s"), (int32)Me.GetPage(), Me.GetRows().Num(), Me.GetYard()->bHeld ? TEXT("held") : TEXT("running")); return Me.GetPage() == EPage::Main && Me.GetRows().Num() >= 8 && Me.GetYard()->bHeld; }, true});
 	Scenes.Add({TEXT("menu_items"), 0, Stay, 0, 0, 0, [=](double T, AExamPawn& Me, sim::CarInput&) { Hold(Me, A, T > 0.4 && T < 0.6); Hold(Me, Down, T > 1 && std::fmod(T, 0.3) < 0.15 && OnRow(Me) != TEXT("item:left")); }, [=](double T, const AExamPawn& Me) { return (T > 1.5 && OnRow(Me) == TEXT("item:left")) || T > 9; },
@@ -687,6 +699,65 @@ void AExamCheck::AddPractice()
 		}};
 	Tips.Trip = 0; Tips.bTips = true;
 	Scenes.Add(Tips);
+}
+
+// The learner's car from close by, to see how it is made.
+void AExamCheck::AddCar()
+{
+	const auto Near = [this](const TCHAR* Name, const FVector& From, const FVector& To, float Angle, bool bNight = false)      // metres from the middle of the car: ahead, left, up
+	{
+		FScene S{Name, 0, 36, 111.6, 0, 1, [](double, AExamPawn& Me, sim::CarInput& In) { In.Brake = 0.5; Me.SetBlinker(1); }, [](double T, const AExamPawn&) { return T > 2.2; }, [](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("at %.2f %.2f"), Me.GetCar().X, Me.GetCar().Y); return true; }};
+		S.From = From + FVector(36, 111.6, 0); S.To = To + FVector(36, 111.6, 0); S.Angle = Angle; S.bNight = bNight;
+		Scenes.Add(S);
+	};
+	Near(TEXT("car_front"), FVector(4.6, -1.9, 1.35), FVector(0.3, 0, 0.7), 42);
+	Near(TEXT("car_rear"), FVector(-4.5, 2.1, 1.45), FVector(-0.3, 0, 0.7), 42);
+	Near(TEXT("car_side"), FVector(0.1, -4.6, 1.2), FVector(0, 0, 0.72), 54);
+	Near(TEXT("car_nose"), FVector(3.3, -0.9, 0.85), FVector(1.9, -0.45, 0.62), 46);
+	Near(TEXT("car_tail"), FVector(-3.4, -0.9, 1.05), FVector(-2.0, -0.35, 0.78), 46);
+	Near(TEXT("car_wheel"), FVector(1.9, -1.9, 0.5), FVector(1.2, -0.8, 0.42), 46);
+	Near(TEXT("car_door"), FVector(0.4, -2.1, 1.25), FVector(-0.1, -0.7, 0.9), 50);
+	Near(TEXT("car_above"), FVector(2.6, -2.2, 2.6), FVector(0.2, 0, 1.0), 44);
+	Near(TEXT("car_night"), FVector(4.6, -1.9, 1.35), FVector(0.3, 0, 0.7), 42, true);
+	Near(TEXT("car_night_rear"), FVector(-4.5, 2.1, 1.45), FVector(-0.3, 0, 0.7), 42, true);
+}
+
+// Night and rain: pictures, and what they change.
+void AExamCheck::AddWeather()
+{
+	const auto Say = [](const AExamPawn& Me) { const AExamYard& Y = *Me.GetYard(); return FString::Printf(TEXT("%s, %s, wet %.2f, lamps %s, wiper %.2f, grip %.2f"), Y.IsNight() ? TEXT("night") : TEXT("day"), Y.IsRaining() ? TEXT("rain") : TEXT("dry"), Y.Air.Wet, Me.AreLampsOn() ? TEXT("on") : TEXT("off"), Me.GetSchoolCar()->WiperAngle(), Me.GetCar().Grip); };
+	const auto Look = [this, Say](const TCHAR* Name, bool bNight, bool bRain, double X, double Y, double Yaw, double Head, double Wait, std::vector<sim::Guest> Guests = {})
+	{
+		FScene S{Name, 0, X, Y, Yaw, 0, [Head, Guests](double, AExamPawn& Me, sim::CarInput& In) { if (!Guests.empty() && !Me.GetYard()->Others->Fleet.Is()) Me.Meet(Guests); Me.Look(Head, Head ? 0 : -2); In.Brake = 0.5; }, [Wait](double T, const AExamPawn&) { return T > Wait; },
+			[Say, bNight, bRain](const AExamPawn& Me, FString& F) { F = Say(Me); return Me.GetYard()->IsNight() == bNight && Me.GetYard()->IsRaining() == bRain && Me.AreLampsOn() == bNight && FMath::IsNearlyEqual(Me.GetCar().Grip, bRain ? 0.7 : 1.0, 1e-3) && (bRain || Me.GetSchoolCar()->WiperAngle() == 0); }};
+		S.bNight = bNight; S.bRain = bRain;
+		Scenes.Add(S);
+	};
+	const std::vector<sim::Guest> Two = {{"干道", 1, 31.5, 0}, {"干道", -1, 60, 18}};
+	Look(TEXT("night_seat"), true, false, 25.7, 20, 90, 0, 3, Two);
+	Look(TEXT("night_mirror"), true, false, 25.7, 34, 90, -22, 2.5, {{"干道", 1, 18.5, 0}});
+	Look(TEXT("night_hill"), true, false, 83, 10, 90, 0, 2.5);
+	Look(TEXT("rain_seat"), false, true, 25.7, 20, 90, 0, 3.4, Two);
+	Look(TEXT("rain_mirror"), false, true, 25.7, 34, 90, -22, 2.5, {{"干道", 1, 18.5, 0}});
+	Look(TEXT("night_rain"), true, true, 25.7, 20, 90, 0, 3.7, Two);
+	const auto Free = [this, Say](const TCHAR* Name, bool bNight, bool bRain, const FVector& From, const FVector& To, float Angle, std::vector<sim::Guest> Guests)
+	{
+		FScene S{Name, 0, 36, 113.35, 0, 1, [Guests](double, AExamPawn& Me, sim::CarInput& In) { if (!Me.GetYard()->Others->Fleet.Is()) Me.Meet(Guests); In.Brake = 0.5; }, [](double T, const AExamPawn&) { return T > 3; }, [Say, bNight, bRain](const AExamPawn& Me, FString& F) { F = Say(Me); return Me.GetYard()->IsNight() == bNight && Me.GetYard()->IsRaining() == bRain; }};
+		S.From = From; S.To = To; S.Angle = Angle; S.bNight = bNight; S.bRain = bRain;
+		Scenes.Add(S);
+	};
+	Free(TEXT("night_course"), true, false, FVector(-14, -26, 34), FVector(44, 50, 0), 70, Two);
+	Free(TEXT("rain_course"), false, true, FVector(-14, -26, 34), FVector(44, 50, 0), 70, Two);
+	Free(TEXT("night_street"), true, false, FVector(31.5, 18, 1.7), FVector(25, 34, 1), 65, Two);
+	Free(TEXT("rain_street"), false, true, FVector(31.5, 18, 1.7), FVector(25, 34, 1), 65, Two);
+	// from 30 km/h with the wheels about to lock: the wet road takes longer
+	for (const bool bRain : {false, true})
+	{
+		FScene S{bRain ? TEXT("rain_brake") : TEXT("dry_brake"), 0, 25.7, 12, 90, 1, [this](double T, AExamPawn& Me, sim::CarInput& In) { Go(Me); if (T < 0.1) { Off = 0; Looked = 0; } if (!Looked && Me.GetCar().Kmh() < 30) { In.Throttle = 0.5; Off = Me.GetCar().Y; } else { Looked = 1; In.Brake = 1; } },
+			[this](double T, const AExamPawn& Me) { return T > 20 || (Looked && Me.GetCar().Speed() < 0.05); }, [this, bRain](const AExamPawn& Me, FString& F) { const double Way = Me.GetCar().Y - Off; F = FString::Printf(TEXT("%.2f m from 30 km/h"), Way); return bRain ? Way > 5.0 && Way < 8.5 : Way > 3.5 && Way < 5.0; }};
+		S.bRain = bRain;
+		Scenes.Add(S);
+	}
 }
 
 // The other cars and the people: pictures, and that they are solid.
@@ -843,6 +914,8 @@ void AExamCheck::Tick(float Dt)
 		Me->NameSpot(S.Spot);
 		Me->bShowHelp = false;
 		Me->Misfit(false);
+		if (S.X != Stay && !S.bKeepHands && (S.bNight != Me->GetYard()->IsNight() || S.bRain != Me->GetYard()->IsRaining())) Me->WishWeather(S.bNight, S.bRain);
+		if (S.X != Stay && !S.bKeepHands) Me->SetLamps(S.bNight);
 		if (S.X != Stay) Hands = FHands();
 		Along.clear(); StoppedBy.Reset(); bRing = false;
 		if (AExamYard* Yard = Me->GetYard()) { Yard->Rail.Set(sim::Crossing::Mode::Off); if (S.X != Stay && !S.bKeepHands) { Yard->Others->Fleet = sim::Fleet(); bMinds = false; } }
@@ -857,7 +930,7 @@ void AExamCheck::Tick(float Dt)
 			Pupil->Pose(Me->GetCar().S, X, Y, Yaw);
 			Me->LeadCheck(Drive, X, Y, Yaw, S.bTips);
 			bRing = Q.Rings || S.Among;
-			if (S.Among) { Me->Meet(4 + S.Among % 2, 2, (unsigned)S.Among); Eyes.Take(Me->GetYard()->Others->Fleet, Pupil->Now_.Way); bMinds = true; }
+			if (S.Among) { Me->SetLamps(S.bNight); Me->Meet(4 + S.Among % 2, 2, (unsigned)S.Among); Eyes.Take(Me->GetYard()->Others->Fleet, Pupil->Now_.Way); bMinds = true; }
 			for (const sim::Slip& E : Q.Slips) if (E.What == "seat") Me->Misfit(true);
 		}
 		else if (S.Lesson)
@@ -870,6 +943,7 @@ void AExamCheck::Tick(float Dt)
 			Pupil->Pose(Me->GetCar().S, X, Y, Yaw);
 			Me->Ready(*L, X, Y, Yaw);
 			if (!L->Others.empty()) Me->Meet(L->Others);
+			if (L->Dark) { Me->WishWeather(true, false); Me->SetLamps(L->Lights); }
 			if (L->Minds) { Eyes.Take(Me->GetYard()->Others->Fleet, Pupil->Now_.Way); bMinds = true; }
 			if (S.bTest) Me->Meet({{"外周路东侧", 1, 20, 20}, {"外周路西侧", 1, 30, 20}, {"干道", -1, 14, 0}, {"1", 1, 5, 0, true}});      // far from what the learner does, for the record
 			if (S.bTest) { Me->GetDesk().bKeep = true; Me->GetDesk().Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / FString::Printf(TEXT("ExamCheck-%u"), FPlatformProcess::GetCurrentProcessId())); Me->GetDesk().Begin(true, TEXT("自检")); }

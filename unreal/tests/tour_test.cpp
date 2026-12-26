@@ -29,6 +29,7 @@ static Outcome Drive(const Trip& Q, unsigned Seed = 0)
 	W.Longest = 1500; W.Speech = &Speech; W.Ring = Q.Rings;
 	W.Lead.Begin(Way, Net, Map_);
 	if (Seed) { W.Join(4 + Seed % 2, 2, Seed); W.Longest = 2600; }
+	if (Seed % 3 == 2) W.C.Grip = 0.7;                                       // it rains
 	for (const Slip& S : Q.Slips) if (S.What == "seat") W.Fits = false;
 	W.Run(Q.Dt);
 	Outcome R;

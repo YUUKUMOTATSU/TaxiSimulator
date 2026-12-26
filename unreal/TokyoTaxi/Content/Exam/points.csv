@@ -98,6 +98,7 @@ hint_hill_look,0,hint,提醒,,坡上起步前看镜子和右后方,
 hint_hill_hand,0,hint,提醒,,坡上停车后拉手刹,
 hint_middle,0,hint,提醒,,车身压到中线,
 hint_oncoming,0,hint,提醒,,障碍物在自己这边时，让对面来的车先走,
+hint_lights,0,hint,提醒,,夜里没有开前照灯,
 hint_walk,0,hint,提醒,,上车前从车头逆时针绕一圈，看车前、左侧、车后、右侧和车底,按顺序看到 {v.0} 处
 hint_in_look,0,hint,提醒,,开门上车前先看右后方,
 hint_door_close,0,hint,提醒,,上车后关门：约 10 厘米处停一下，看后方，再关紧,

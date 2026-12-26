@@ -53,6 +53,7 @@ struct Moment                                   // everything the examiner can s
 	bool Fits = true;                           // seat, backrest and steering wheel are where they should be
 	std::vector<Knock> Hits;
 	Others Them;                                // the other cars and the people
+	bool Dark = false, Lights = false;          // it is night; the headlamps are on
 };
 struct Stand_ { int On = -1, Way = 1; double S = 0, D = 0, H = 0; const Passage* In = nullptr; bool Rest = false; };      // where the car is: street, bumper along it, middle to the left of its middle line, turned against it; narrow passage
 
@@ -60,6 +61,7 @@ struct Examiner
 {
 	Limits L;
 	Rules Book;
+	double Unlit = 0; bool Unlit_ = false;      // seconds driven in the dark without headlamps; it was said
 	Eyes Sight;
 	Places Map;
 	Body Hull;
@@ -95,7 +97,7 @@ struct Examiner
 	void Begin()
 	{
 		Paper = Sheet(); Paper.Book = &Book; Paper.Pass = Needed;
-		T = Odo = 0; Out = Done = Checked = Tried = RoomSeen = Muted = Led = false;
+		T = Odo = 0; Out = Done = Checked = Tried = RoomSeen = Muted = Led = Unlit_ = false; Unlit = 0;
 		Leg = NextSide = 0; Goal = -1; Asked.clear();
 		News.clear(); Said.clear();
 		Sight.Reset(0);
@@ -156,6 +158,8 @@ struct Examiner
 		Pedals();
 		Looking();
 		Door();
+		if (Seen.Dark && !Seen.Lights && Kmh > 3) { if ((Unlit += Dt) > 3 && !Unlit_) { Unlit_ = true; Book_("hint_lights"); } }
+		else Unlit = 0;
 		Now.Was = C.G; Now.Ran = Seen.D->Runs(); Now.Door = Seen.D->Door;
 		if (Exam && !Paper.Ended() && Paper.Score() < Paper.Pass) Book_("below_pass");
 		M = nullptr;

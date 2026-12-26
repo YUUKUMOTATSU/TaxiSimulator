@@ -13,6 +13,7 @@ import car                                                               # first
 import things
 from gltf import probe, write
 from materials import MAT, L, S
+from weather import rain
 
 LAMP = dict(day=4.0, base=.10, rough=.5)                                 # small lamps that have to be seen in the sun, and hardly at all when they are off
 
@@ -24,7 +25,7 @@ def matt(color, rough, spec, dirt=.04):
 
 TABLE = {
     "dash_soft": matt("#26272a", .92, .12), "dash_panel": matt("#1c1d1f", .5, .3), "door_card": matt("#2c2d30", .92, .12), "lining_light": matt("#aeada7", 1, .05, .03), "slot": matt("#060606", 1, 0, 0),
-    "carpet_dark": matt("#222223", 1, .02, .1), "wheel_grip": matt("#1a1b1c", .62, .25), "seat_dark": matt("#2b2c30", 1, .03), "seat_mid": matt("#505256", 1, .03), "belt": matt("#1c1d1f", .8, .15), "rubber": matt("#18181a", .9, .1),
+    "mat_dark": matt("#222223", 1, .02, .1), "wheel_grip": matt("#1a1b1c", .62, .25), "seat_dark": matt("#2b2c30", 1, .03), "seat_mid": matt("#505256", 1, .03), "belt": matt("#1c1d1f", .8, .15), "rubber": matt("#18181a", .9, .1),
     "trim_silver": S("#a9acae", .30, .85, dirt=.02, bump=0), "buckle_red": S("#c01818", .4, dirt=0, bump=0),
     "dial_face": S("#08090a", .55, dirt=0, bump=0), "dial_white": L("#f2f6ff", 110, 4.0, rough=.6), "needle_red": L("#ff3a1c", 160, 5.0),
     "lcd_back": L("#e9a24a", 45, 6.0, .55, .5), "lcd_ink": S("#1a0f06", .7, dirt=0, bump=0), "seg_back": S("#05070c", .35, dirt=0, bump=0), "seg_blue": L("#5aa9ff", 420, 6.0), "seg_dim": L("#7fd0ff", 90, 5.0),
@@ -37,6 +38,7 @@ TABLE = {
 
 # signs, obstacles and buildings of the course
 TABLE.update({
+    "yard_lens": L("#fff0d8", 9000, 0.0, .7, .3), "pane_lit": L("#ffd9a0", 34, 0.0, .035, .10),
     "rail_lamp_l": L("#ff1408", 900, 4.0, .12, .3), "rail_lamp_r": L("#ff1408", 900, 4.0, .12, .3),
     "lawn": S("#4a5f35", .95, tex="leafy_grass", scale=2.0, tint=.75, dirt=.3, bump=.9),
     "paint_orange": S("#c4622a", .7, dirt=.35, bump=.5), "sign_paper": S("#eceeec", .42, dirt=.05, bump=0), "sign_scarlet": S("#c3141d", .4, dirt=.05, bump=0), "sign_navy": S("#0d4aa3", .4, dirt=.05, bump=0),
@@ -66,8 +68,8 @@ def main():
     meshes, spec = car.build()
     man = []
     kinds = [(m, "car" if m.name in ("body", "wheel", "interior", "steer") else "part") for m in meshes]
-    for m, kind in (*kinds, *things.build(meshes), (probe(), "probe")):
-        man.append(dict(write(os.path.join(folder, m.name + ".glb"), m), kind=kind, pivot=[0, 0, 0], glass=m.name.endswith("_glass")))
+    for m, kind in (*kinds, *things.build(meshes), (rain(), "part"), (probe(), "probe")):
+        man.append(dict(write(os.path.join(folder, m.name + ".glb"), m), kind=kind, pivot=[0, 0, 0], glass=m.name.endswith("_glass") or m.name == "rain"))
     keep = {m["mesh"] + ".glb" for m in man}
     for f in os.listdir(folder):
         if f.endswith(".glb") and f not in keep:

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GinzaUnits.h"
 #include "Sim/Meter.h"
 #include "Sim/Traffic.h"
 #include "CityDirector.generated.h"
@@ -10,7 +11,6 @@ class USceneComponent;
 class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class USpotLightComponent;
-class UMaterialParameterCollection;
 class ADirectionalLight;
 class AExponentialHeightFog;
 class APostProcessVolume;
@@ -42,8 +42,8 @@ public:
 	bool IsRaining() const { return bRain; }
 	bool Touring() const { return bTour; }
 	bool LampsOn() const { return Time != EGinzaTime::Day || bRain; }
-	float Wetness() const { return Wet; }
-	float RainNow() const { return Rain; }
+	float Wetness() const { return Air.Wet; }
+	float RainNow() const { return Air.Rain; }
 
 	/** Velocity (slice frame, m/s) of the traffic car that owns this collision box. */
 	bool TrafficVelocity(const UPrimitiveComponent* Box, double& Vx, double& Vy) const;
@@ -88,7 +88,7 @@ private:
 	TArray<double> Night;                                    // from level.json, where a street is darker than Ginza: EV100 limits, bias, haze factor
 	EGinzaTime Time = EGinzaTime::Day;
 	bool bRain = false;
-	float Rain = 0, Wet = 0;
+	Ginza::FWeather Air;
 
 	// automatic picture tour (-GinzaTour)
 	struct FSight { FString Name; FVector Eye, At; EGinzaTime Light; float Fov; };
@@ -99,9 +99,6 @@ private:
 	int32 TourStep = -1, TourFrames = 0;
 	double TourClock = 0;
 
-	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Collection;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> RainMesh;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RainMaterial;
 	UPROPERTY() TObjectPtr<ADirectionalLight> Sun;
 	UPROPERTY() TObjectPtr<AExponentialHeightFog> Fog;
 	UPROPERTY() TObjectPtr<APostProcessVolume> Grade;
