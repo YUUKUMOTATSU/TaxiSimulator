@@ -90,7 +90,7 @@ void AExamHud::DrawHUD()
 	if (Me->GetPage() != AExamPawn::EPage::None) { Page(*Me, W, H); return; }
 	if (Me->IsSheetShown()) { Sheet(*Me, W, H); if (Me->GetAsk() != AExamPawn::EAsk::None) Ask(*Me, W, H); return; }
 	const double Low = Words(*Me, W, H - (Desk.IsTest() ? 40 : 90));
-	Prompt(*Me, W, Low);
+	Prompt(*Me, W, Me->bShowHelp && !Me->IsOnFoot() ? FMath::Min(Low, H - 180) : Low);      // above the list of buttons
 	Cabin(*Me, W, H);
 	if (Desk.IsTest())                                                       // as in the real one: nothing but the windows and the examiner's voice
 	{
@@ -163,11 +163,11 @@ void AExamHud::DrawHUD()
 		Box(X, Y, 400, 16 + List.Num() * 26, Back);
 		for (int32 I = 0; I < List.Num(); ++I) Say(List[I].Text, X + 18, Y + 8 + I * 26, 12, List[I].Level == 2 ? Red : List[I].Level == 1 ? Amber : Dim, I == 0);
 	}
-	Cards(*Me, 24, Me->bShowHelp ? H - 190 : H - 24);
+	Cards(*Me, 24, Me->bShowHelp ? H - 154 : H - 24);
 	Score(*Me, W - 24, H - 44);
 	Say(FString::Printf(TEXT("%.0f 帧/秒"), Fps), W - 116, H - 34, 11, Dim);
 
-	if (Me->bShowHelp) Help(24, H - 180);
+	if (Me->bShowHelp) Help(*Me, 24, H - 144);
 }
 
 /** Text in the middle of a place Wide across; Latin letters are about half as wide as the others. */
@@ -198,8 +198,8 @@ void AExamHud::Prompt(const AExamPawn& Me, double W, double Bottom)
 {
 	FString Text = Me.Prompt();
 	const sim::Boarding& B = Me.GetBoard();
-	if (Text.IsEmpty() && B.Is == sim::Boarding::Phase::Walk && B.T < 14) Text = TEXT("左摇杆走路，右摇杆看四周");
-	if (Text.IsEmpty() && B.Is == sim::Boarding::Phase::Enter && !B.Menu && !B.Fits()) Text = TEXT("长按 X 调座椅、方向盘和镜子");
+	if (Text.IsEmpty() && B.Is == sim::Boarding::Phase::Walk && B.T < 14) Text = Me.Named(TEXT("{walk} 走路，{look} 看四周"));
+	if (Text.IsEmpty() && B.Is == sim::Boarding::Phase::Enter && !B.Menu && !B.Fits()) Text = Me.Named(TEXT("{cabin}，调座椅、方向盘和镜子"));
 	if (Text.IsEmpty()) return;
 	const double Wide = 60 + Text.Len() * 21, X = (W - Wide) / 2;
 	Box(X, Bottom - 42, Wide, 42, Back);
@@ -240,14 +240,14 @@ void AExamHud::Cabin(const AExamPawn& Me, double W, double H)
 		else if (I >= (int32)EItem::Room && I <= (int32)EItem::Right)
 		{
 			const double A = FMath::Abs(B.Off[I - (int32)EItem::Room]);
-			Say(A < 0.5 ? FString(TEXT("调好了")) : FString(bOn ? TEXT("偏了，按住 A 调") : TEXT("偏了")), L, Ly + 4, 12, A < 0.5 ? Green : Amber, true);
+			Say(A < 0.5 ? FString(TEXT("调好了")) : (bOn ? Me.Named(TEXT("偏了，{adjust}调")) : FString(TEXT("偏了"))), L, Ly + 4, 12, A < 0.5 ? Green : Amber, true);
 		}
 		else if (I == (int32)EItem::Lock) Say(B.Locked ? TEXT("锁着") : TEXT("没锁"), L, Ly + 4, 12, White, true);
 		else if (I == (int32)EItem::Belt) Say(Me.GetDash().Belt ? TEXT("系好") : TEXT("没系"), L, Ly + 4, 12, White, true);
 		else if (I == (int32)EItem::Lights) Say(Me.AreLampsOn() ? TEXT("开着") : TEXT("关着"), L, Ly + 4, 12, White, true);
 		else Say(B.Door > sim::Boarding::Ajar ? TEXT("开着") : TEXT("关着"), L, Ly + 4, 12, White, true);
 	}
-	Say(TEXT("上下 选择   左右 调节   A 确定   X 收起"), X + 24, Y + Tall - 34, 11, Dim);
+	Say(Me.Named(TEXT("上下 选择   左右 调节   {ok} 确定   {back} 收起")), X + 24, Y + Tall - 34, 11, Dim);
 }
 
 void AExamHud::Ask(const AExamPawn& Me, double W, double H)
@@ -390,23 +390,28 @@ void AExamHud::Sheet(const AExamPawn& Me, double W, double H)
 		if (N > Rows) Say(FString::Printf(TEXT("第 %d–%d 处，共 %d 处"), Skip + 1, Skip + Rows, N), bLeft ? Left : Mid, bLeft ? Ly : Ry, 12, Amber);
 	}
 	Box(Left, Y + Tall - 58, Wide - 80, 2, Rule);
-	Say(FString(S.List.empty() ? TEXT("") : TEXT("上下左右 选一处     A 看那 10 秒     ")) + (Desk.IsOver() && (Desk.IsTest() || Desk.IsLed()) ? TEXT("B 接下来") : TEXT("B 收起")), Left, Y + Tall - 46, 12, White);
+	Say(FString(S.List.empty() ? TEXT("") : *Me.Named(TEXT("上下左右 选一处     {ok} 看那 10 秒     "))) + Me.Named(Desk.IsOver() && (Desk.IsTest() || Desk.IsLed()) ? TEXT("{back} 接下来") : TEXT("{back} 收起")), Left, Y + Tall - 46, 12, White);
 	if (!Desk.File.IsEmpty()) Say(TEXT("记录：Saved/Exam/") + FPaths::GetCleanFilename(Desk.File), Mid, Y + Tall - 46, 12, Dim);
 }
 
-void AExamHud::Help(double X, double Y)
+void AExamHud::Help(const AExamPawn& Me, double X, double Y)
 {
-	static const TCHAR* Lines[] =
+	static const TCHAR* Pad[] =
 	{
-		TEXT("手柄：左摇杆 方向（按住保持角度）   RT 油门   LT 刹车   十字键上下 换挡   A 手刹   LB/RB 转向灯   返回键 视角   菜单键 回到入口重来，长按 菜单"),
-		TEXT("手柄看：右摇杆推一点 侧镜，推多一点 左右，推到底 侧后方，往下 仪表；按下 车内后视镜     十字键左 车窗   按住 B 开关车门   长按 X 座椅和镜子"),
-		TEXT("键盘：A/D 方向   Shift 保持角度   W 油门   S 刹车   X 轻刹车   1/2/3/4 = P/R/N/D   空格 手刹   Q/E 转向灯   R 车窗   按住 Y 车门"),
-		TEXT("键盘看（按住）：Z 车内后视镜   U/O 左右侧镜   J/L 左右   N/M 左后、右后   K 仪表     鼠标 随便看"),
-		TEXT("车内：I 或手柄 Y 启动键（踩住刹车再按）   B 或十字键右 安全带   G 或手柄 X 双闪   Tab 座椅和镜子   ; 锁门   F 车灯   H 喇叭"),
-		TEXT("Esc 菜单   退格 重来   F3 成绩表   F4 模拟考试   C 视角（驾驶座、车后、引擎盖、俯视）   T 换场地   F1 收起说明   F2 隐藏界面"),
+		TEXT("开车：{steer} 方向（{hold}保持角度）   {gas} 油门   {brake} 刹车   {gears} 换挡（按住就一直换）   {hand} 手刹   {left}/{right} 转向灯"),
+		TEXT("看：右摇杆推一点 侧镜，推多一点 左右，推到底 侧后方，往下 仪表；按下 车内后视镜"),
+		TEXT("车上：{start} 启动键（踩住刹车再按）   {belt} 安全带   {window} 车窗   {hazard} 双闪   按住 {door} 开关车门   {cabin} 座椅、镜子、门锁和车灯"),
+		TEXT("其他：{view} 换视角   {again} 回到入口重来   {menu} 菜单"),
 	};
-	Box(X, Y, 1130, 162, Back);
-	for (int32 I = 0; I < UE_ARRAY_COUNT(Lines); ++I) Say(Lines[I], X + 16, Y + 6 + I * 26, 11, White);
+	static const TCHAR* Keys[] =
+	{
+		TEXT("开车：A/D 方向（Shift 保持角度）   W 油门   S 刹车   X 轻刹车   1/2/3/4 = P/R/N/D   空格 手刹   Q/E 转向灯"),
+		TEXT("看（按住）：Z 车内后视镜   U/O 左右侧镜   J/L 左右   N/M 左后、右后   K 仪表     鼠标 随便看"),
+		TEXT("车上：I 启动键（踩住刹车再按）   B 安全带   R 车窗   G 双闪   F 车灯   H 喇叭   按住 Y 开关车门   ; 锁门   Tab 座椅和镜子"),
+		TEXT("其他：C 换视角   退格 回到入口重来   Esc 菜单   F3 成绩表   F4 模拟考试   T 换场地   F1 收起说明   F2 隐藏界面"),
+	};
+	Box(X, Y, 1180, 122, Back);
+	for (int32 I = 0; I < 4; ++I) Say(Me.Named(Me.GetHolds() == sim::Buttons::Set::Keys ? Keys[I] : Pad[I]), X + 16, Y + 8 + I * 27, 12, White);
 }
 
 /** From the driver's seat the car's own instruments tell the most; what they do not show stands in one line at the bottom, so that windows and mirrors stay free. */
@@ -440,8 +445,8 @@ void AExamHud::Seat(const AExamPawn& Me, double W, double H)
 	Coach(Me, 500, 16);                                                      // beside the room mirror
 	if (Me.bShowHelp)
 	{
-		Help(24, Top - 162);
-		Top -= 170;
+		Help(Me, 24, Top - 122);
+		Top -= 130;
 		if (!Me.GetDesk().Drill.What && !Me.GetDesk().IsTips() && Yard.Spots.IsValidIndex(Me.GetSpot()))
 		{
 			const AExamYard::FSpot& At = Yard.Spots[Me.GetSpot()];

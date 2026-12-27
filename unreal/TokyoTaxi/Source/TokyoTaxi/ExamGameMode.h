@@ -28,7 +28,8 @@ private:
 	void Box(double X, double Y, double W, double H, const FLinearColor& Color);
 	void Tyres(const AExamPawn& Me);
 	void Seat(const AExamPawn& Me, double W, double H);
-	void Help(double X, double Y);
+	/** The buttons of what the player holds. */
+	void Help(const AExamPawn& Me, double X, double Y);
 	/** What the examiner has just written down; from Bottom upwards. Returns where it ends. */
 	double Cards(const AExamPawn& Me, double X, double Bottom);
 	void Score(const AExamPawn& Me, double Right, double Bottom);

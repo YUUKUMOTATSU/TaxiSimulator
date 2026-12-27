@@ -81,14 +81,14 @@ struct Boarding
 	// The eyes go to the mirror that is being set.
 	See Wants() const { return !Menu ? See::Ahead : Chosen == Item::Room ? See::Room : Chosen == Item::Left ? See::LeftMirror : Chosen == Item::Right ? See::RightMirror : See::Ahead; }
 
-	// What the button does here; nullptr: nothing.
+	// What the button does here, with the buttons as in Buttons.h; nullptr: nothing.
 	const char* Prompt(const Input& In) const
 	{
-		if (Is == Phase::Walk) return !AtDoor() ? nullptr : Door >= Wide ? "按 B 上车" : Locked ? "按 X 开锁" : "按住 B 开门";
-		if (Is == Phase::Away) return Door > Ajar ? (AtDoor() ? "按住 B 关门" : "回到车门旁边关门") : Locked ? (Free && AtDoor() ? "按 X 开锁" : nullptr) : Free && AtDoor() ? "按 X 锁门，按住 B 再开门" : "按 X 锁门";
+		if (Is == Phase::Walk) return !AtDoor() ? nullptr : Door >= Wide ? "按 {door} 上车" : Locked ? "按 {lock} 开锁" : "按住 {door} 开门";
+		if (Is == Phase::Away) return Door > Ajar ? (AtDoor() ? "按住 {door} 关门" : "回到车门旁边关门") : Locked ? (Free && AtDoor() ? "按 {lock} 开锁" : nullptr) : Free && AtDoor() ? "按 {lock} 锁门，按住 {door} 再开门" : "按 {lock} 锁门";
 		if (In.Kmh > 0.3) return nullptr;
-		if (Is == Phase::Enter) return Door > Ajar ? "按住 B 关门" : nullptr;
-		if (Door > Ajar && Is == Phase::Leave) return Door < Wide ? "按住 B 继续开门" : In.Belt ? "先解开安全带" : "按 B 下车";
+		if (Is == Phase::Enter) return Door > Ajar ? "按住 {door} 关门" : nullptr;
+		if (Door > Ajar && Is == Phase::Leave) return Door < Wide ? "按住 {door} 继续开门" : In.Belt ? "先解开安全带（{belt}）" : "按 {door} 下车";
 		return nullptr;
 	}
 

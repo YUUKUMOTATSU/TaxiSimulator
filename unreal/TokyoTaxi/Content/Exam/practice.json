@@ -1,18 +1,18 @@
 {
-	"note": "Practice of one item (Sim/Practice.h): where it begins (at = x, y, direction; foot = on foot beside the car; cold = engine off), a card of at most three lines, and what to do next. do = all of it has to be done: look:a|b, signal:left|right|off, hand:on|off, gear:P|R|N|D, window:down|up, belt:on|off, key:run|off, door:open|shut, stop, go, slope, light:<phase>, in:<passage>, board:round|in|out|shut|lock|seat|mirrors, kmh<n, kmh>n, x<n, x>n, y<n, y>n (the front bumper). until = any of these ends the step, done or not. The numbers in the texts are those of judge.json.",
+	"note": "Practice of one item (Sim/Practice.h): where it begins (at = x, y, direction; foot = on foot beside the car; cold = engine off), a card of at most three lines, and what to do next. do = all of it has to be done: look:a|b, signal:left|right|off, hand:on|off, gear:P|R|N|D, window:down|up, belt:on|off, key:run|off, door:open|shut, stop, go, slope, light:<phase>, in:<passage>, board:round|in|out|shut|lock|seat|mirrors, kmh<n, kmh>n, x<n, x>n, y<n, y>n (the front bumper). until = any of these ends the step, done or not. The numbers in the texts are those of judge.json; {brake} and the like are the buttons of Sim/Buttons.h.",
 	"items": [
 		{
 			"id": "board", "name": "上车和准备", "ja": "乗車", "at": [36, 113.35, 0], "foot": 1,
 			"card": ["看：绕车一圈看车前、左、后、右；开门前看右后方", "顺序：关门 → 锁门 → 座椅 → 镜子 → 安全带 → 点火", "座椅没调好就起步扣 5，没系安全带扣 10"],
 			"steps": [
 				{"say": "从车头开始逆时针绕车一圈，每一面都看一眼车底", "do": ["board:round"], "until": ["board:in"]},
-				{"say": "站到右侧车门旁，看右后方，按住 B 开门，再按 B 上车", "do": ["board:in"]},
-				{"say": "按住 B 关门：约 10 厘米处停一下，看右后方，再关紧", "do": ["board:shut"], "until": ["go"]},
-				{"say": "长按 X 打开菜单：锁门", "do": ["board:lock"], "until": ["go"]},
+				{"say": "站到右侧车门旁，看右后方，按住 {door} 开门，再按 {door} 上车", "do": ["board:in"]},
+				{"say": "按住 {door} 关门：约 10 厘米处停一下，看右后方，再关紧", "do": ["board:shut"], "until": ["go"]},
+				{"say": "{cabin} 打开菜单：锁门", "do": ["board:lock"], "until": ["go"]},
 				{"say": "菜单里调座椅、靠背、方向盘，都到绿色的一段", "do": ["board:seat"], "until": ["go"]},
-				{"say": "菜单里调三面镜子：选中后按住 A", "do": ["board:mirrors"], "until": ["go"]},
-				{"say": "系安全带（十字键右）", "do": ["belt:on"], "until": ["go"]},
-				{"say": "踩住刹车（LT），按启动键（Y）", "do": ["key:run"]},
+				{"say": "菜单里调三面镜子：选中后{adjust}", "do": ["board:mirrors"], "until": ["go"]},
+				{"say": "系安全带（{belt}）", "do": ["belt:on"], "until": ["go"]},
+				{"say": "踩住刹车（{brake}），按启动键（{start}）", "do": ["key:run"]},
 				{"say": "看一眼仪表，警告灯灭了就准备好了", "do": ["look:dials"], "until": ["go"]}
 			]
 		},
@@ -20,14 +20,14 @@
 			"id": "start", "name": "起步", "ja": "発進", "at": [36, 113.35, 0], "cold": 1,
 			"card": ["看：三面后视镜，最后直接看右后方", "右灯打出约 3 秒再动，油门慢慢踩", "没看右后方扣 10，没系安全带扣 10"],
 			"steps": [
-				{"say": "系安全带（十字键右）", "do": ["belt:on"], "until": ["go"]},
-				{"say": "踩住刹车（LT），按启动键（Y）", "do": ["key:run"]},
-				{"say": "看三面镜子：车内镜（按右摇杆）、左侧镜、右侧镜", "do": ["look:room", "look:left_mirror", "look:right_mirror"], "until": ["go"]},
-				{"say": "踩住刹车，挂 D（十字键下）", "do": ["gear:D"]},
-				{"say": "打右灯（RB），等约 3 秒", "do": ["signal:right"], "until": ["go"]},
-				{"say": "最后直接看右后方（右摇杆推到底）", "do": ["look:back_right"], "until": ["go"]},
-				{"say": "3 秒以内放手刹（A），松刹车，慢慢起步", "do": ["hand:off", "go"]},
-				{"say": "并入车道，车身走直后关右灯（RB）", "do": ["signal:off", "x>52"], "until": ["x>66"]},
+				{"say": "系安全带（{belt}）", "do": ["belt:on"], "until": ["go"]},
+				{"say": "踩住刹车（{brake}），按启动键（{start}）", "do": ["key:run"]},
+				{"say": "看三面镜子：车内镜（{room}）、左侧镜、右侧镜", "do": ["look:room", "look:left_mirror", "look:right_mirror"], "until": ["go"]},
+				{"say": "踩住刹车，挂 D（{to_d}）", "do": ["gear:D"]},
+				{"say": "打右灯（{right}），等约 3 秒", "do": ["signal:right"], "until": ["go"]},
+				{"say": "最后直接看右后方（{back_right}）", "do": ["look:back_right"], "until": ["go"]},
+				{"say": "3 秒以内放手刹（{hand}），松刹车，慢慢起步", "do": ["hand:off", "go"]},
+				{"say": "并入车道，车身走直后关右灯（{right}）", "do": ["signal:off", "x>52"], "until": ["x>66"]},
 				{"say": "继续靠左走，加速到 20 左右", "do": ["x>62"]}
 			]
 		},
@@ -35,12 +35,12 @@
 			"id": "obstacle", "name": "绕过停着的车", "ja": "障害物", "at": [2.25, 24, 90],
 			"card": ["看：车内镜 → 侧镜 → 直接看侧后方", "打灯 3 秒再变线，离车 1 米以上，慢慢过", "离得太近扣 20，没看侧后方扣 10，碰上就中止"],
 			"steps": [
-				{"say": "挂 D 起步，前面 40 米有停着的车：打右灯（RB）", "do": ["signal:right"], "until": ["y>56"]},
+				{"say": "挂 D 起步，前面 40 米有停着的车：打右灯（{right}）", "do": ["signal:right"], "until": ["y>56"]},
 				{"say": "看车内镜，再看右侧镜", "do": ["look:room", "look:right_mirror"], "until": ["y>58"]},
 				{"say": "直接看右后方，3 秒以内慢慢靠右", "do": ["look:back_right"], "until": ["y>60"]},
 				{"say": "离车 1 米以上通过", "do": ["y>69"]},
-				{"say": "打左灯（LB），看车内镜、左侧镜和左后方", "do": ["signal:left", "look:left_mirror|room", "look:back_left"], "until": ["y>88"]},
-				{"say": "回到左边走直，关灯（LB）", "do": ["signal:off", "y>86"], "until": ["y>103"]}
+				{"say": "打左灯（{left}），看车内镜、左侧镜和左后方", "do": ["signal:left", "look:left_mirror|room", "look:back_left"], "until": ["y>88"]},
+				{"say": "回到左边走直，关灯（{left}）", "do": ["signal:off", "y>86"], "until": ["y>103"]}
 			]
 		},
 		{
@@ -67,7 +67,7 @@
 			"id": "left", "name": "一时停止和左转", "ja": "一時停止・左折", "at": [25.75, 60, 90],
 			"card": ["看：左侧镜、左后方；停稳后看左、看右", "30 米前打灯，靠左 1 米以内；徐行 12 以下", "没有完全停住就中止；没看左后方扣 10"],
 			"steps": [
-				{"say": "挂 D 起步，离路口 30 米前打左灯（LB）", "do": ["signal:left"], "until": ["y>84"]},
+				{"say": "挂 D 起步，离路口 30 米前打左灯（{left}）", "do": ["signal:left"], "until": ["y>84"]},
 				{"say": "看左侧镜和左后方，靠左到 1 米以内", "do": ["look:left_mirror|back_left"], "until": ["y>98"]},
 				{"say": "停止线前 2 米以内完全停住", "do": ["stop", "y>101.4"], "until": ["y>103.8"]},
 				{"say": "看左、看右", "do": ["look:left|back_left", "look:right|back_right"], "until": ["y>106"]},
@@ -89,7 +89,7 @@
 			"id": "right", "name": "信号路口右转", "ja": "右折", "at": [25.75, 10, 90],
 			"card": ["看：右侧镜、右后方；转之前看右侧", "30 米前打灯，靠中线 0.5 米以内；徐行 15 以下", "闯红灯就中止；切得太早扣 5"],
 			"steps": [
-				{"say": "挂 D 起步，马上打右灯（RB）", "do": ["signal:right"], "until": ["y>24"]},
+				{"say": "挂 D 起步，马上打右灯（{right}）", "do": ["signal:right"], "until": ["y>24"]},
 				{"say": "看右侧镜、右后方，靠近中线", "do": ["look:right_mirror|back_right"], "until": ["y>37"]},
 				{"say": "红灯停在停止线前，绿灯亮了再走", "do": ["light:A", "y>30"], "until": ["y>39.6"]},
 				{"say": "看右侧和右后方，到路口中心内侧再转", "do": ["look:right|back_right"], "until": ["x>30"]},
@@ -100,11 +100,11 @@
 			"id": "s", "name": "S 路", "ja": "Ｓ字", "at": [25.75, 78, 90],
 			"card": ["看：看弯的远处；后轮走得比前轮靠内", "只用蠕行加刹车；车头贴着外侧走", "压上路缘继续走 1.5 米就中止；第 1 次倒车不扣分"],
 			"steps": [
-				{"say": "挂 D，打左灯（LB），靠左 1 米以内", "do": ["signal:left"], "until": ["y>94"]},
+				{"say": "挂 D，打左灯（{left}），靠左 1 米以内", "do": ["signal:left"], "until": ["y>94"]},
 				{"say": "看左侧镜和左后方", "do": ["look:left_mirror|back_left"], "until": ["y>99"]},
 				{"say": "松刹车蠕行进去，车头沿着外侧走", "do": ["in:S 路 1", "x<20"]},
 				{"say": "第一个弯向左；要碰到就停，看后方倒一下", "do": ["y<89.6"]},
-				{"say": "第二个弯向右：早一点回方向；出口前打右灯（RB）", "do": ["signal:right"], "until": ["x<8.2"]},
+				{"say": "第二个弯向右：早一点回方向；出口前打右灯（{right}）", "do": ["signal:right"], "until": ["x<8.2"]},
 				{"say": "看左、看右和右后方", "do": ["look:left|back_left", "look:right|back_right"], "until": ["x<5"]},
 				{"say": "慢慢转出去，靠左走", "do": ["x<9", "y>88"]}
 			]
@@ -113,12 +113,12 @@
 			"id": "crank", "name": "直角弯", "ja": "クランク", "at": [47.75, 20, 90],
 			"card": ["看：车头和标杆的距离，内侧后轮", "蠕行；车头快到对面路缘再打满方向", "碰到标杆扣 20，重碰就中止；第 1 次倒车不扣分"],
 			"steps": [
-				{"say": "挂 D，打左灯（LB），靠左 1 米以内", "do": ["signal:left"], "until": ["y>37"]},
+				{"say": "挂 D，打左灯（{left}），靠左 1 米以内", "do": ["signal:left"], "until": ["y>37"]},
 				{"say": "看左侧镜和左后方", "do": ["look:left_mirror|back_left"], "until": ["y>41"]},
 				{"say": "蠕行进去，走在路的中间偏外", "do": ["in:直角弯 1", "x<43"]},
 				{"say": "车头快到对面路缘时方向盘向左打满", "do": ["y<36"]},
 				{"say": "第二个弯：车头快到对面时向右打满", "do": ["x<37", "y<33"]},
-				{"say": "出口前打右灯（RB）", "do": ["signal:right"], "until": ["x<30.2"]},
+				{"say": "出口前打右灯（{right}）", "do": ["signal:right"], "until": ["x<30.2"]},
 				{"say": "看左、看右和右后方", "do": ["look:left|back_left", "look:right|back_right"], "until": ["x<29.4"]},
 				{"say": "慢慢转出去，靠左走", "do": ["x<31", "y>35"]}
 			]
@@ -129,9 +129,9 @@
 			"steps": [
 				{"say": "挂 D，左转上坡，靠左走", "do": ["slope", "y>20"]},
 				{"say": "在坡中间停稳，踩住刹车", "do": ["stop", "slope"], "until": ["y>36"]},
-				{"say": "拉手刹（A）", "do": ["hand:on"], "until": ["go"]},
+				{"say": "拉手刹（{hand}）", "do": ["hand:on"], "until": ["go"]},
 				{"say": "看车内镜、右侧镜和右后方", "do": ["look:room|right_mirror", "look:back_right"], "until": ["go"]},
-				{"say": "踩油门，车头微微抬起时放手刹（A）", "do": ["hand:off", "go"]},
+				{"say": "踩油门，车头微微抬起时放手刹（{hand}）", "do": ["hand:off", "go"]},
 				{"say": "到坡顶前减到 12 以下", "do": ["kmh<12", "y>37"], "until": ["y>45"]},
 				{"say": "下坡轻踩刹车，保持 12 以下", "do": ["y>55"]}
 			]
@@ -140,13 +140,13 @@
 			"id": "rail", "name": "道口", "ja": "踏切", "at": [47.75, 18, 90],
 			"card": ["停止线前停稳 → 开窗，看左、看右", "对面有空位再走，过道口时不停、不换挡", "不停、警报响着进去、停在里面都中止"],
 			"steps": [
-				{"say": "挂 D 起步，打右灯（RB）", "do": ["signal:right"], "until": ["y>30"]},
+				{"say": "挂 D 起步，打右灯（{right}）", "do": ["signal:right"], "until": ["y>30"]},
 				{"say": "看右侧镜和右后方，徐行右转", "do": ["look:right_mirror|back_right|right"], "until": ["x>52"]},
-				{"say": "打开车窗（十字键左）", "do": ["window:down", "x>50"], "until": ["x>60.3"]},
+				{"say": "打开车窗（{window}）", "do": ["window:down", "x>50"], "until": ["x>60.3"]},
 				{"say": "停止线前完全停住", "do": ["stop", "x>57.3"], "until": ["x>59.7"]},
 				{"say": "看左、看右，对面有空位再走", "do": ["look:left|back_left", "look:right|back_right"], "until": ["x>60.5"]},
 				{"say": "一口气通过，中间不停", "do": ["x>68.4"]},
-				{"say": "过完关上车窗（十字键左）", "do": ["window:up"], "until": ["y<20", "y>46"]}
+				{"say": "过完关上车窗（{window}）", "do": ["window:up"], "until": ["y<20", "y>46"]}
 			]
 		},
 		{
@@ -162,14 +162,14 @@
 			"id": "goal", "name": "终点停车和下车", "ja": "停車・降車", "at": [2.25, 84, 90],
 			"card": ["看：靠边前看左侧镜和左后方；开门前看右后方", "车头对准标杆 0.3 米以内，离左边 0.3 米以内", "忘了手刹、P 或熄火，每样扣 5"],
 			"steps": [
-				{"say": "挂 D 起步，弯前打左灯（LB）：终点就在弯后", "do": ["signal:left"], "until": ["x>10"]},
+				{"say": "挂 D 起步，弯前打左灯（{left}）：终点就在弯后", "do": ["signal:left"], "until": ["x>10"]},
 				{"say": "看车内镜或左侧镜，再看左后方", "do": ["look:room|left_mirror", "look:left|back_left"], "until": ["x>20.5"]},
 				{"say": "靠左走直，车头和标杆对齐时停住", "do": ["stop", "x>21.7"], "until": ["x>22.4"]},
-				{"say": "拉手刹（A），踩住刹车挂 P", "do": ["hand:on", "gear:P"], "until": ["door:open"]},
-				{"say": "熄火（Y），关转向灯", "do": ["key:off", "signal:off"], "until": ["door:open"]},
-				{"say": "解开安全带（十字键右）", "do": ["belt:off"]},
-				{"say": "直接看右后方，按住 B 慢慢开门", "do": ["look:back_right", "door:open"]},
-				{"say": "按 B 下车，按住 B 关门，按 X 锁门", "do": ["board:out", "board:shut", "board:lock"]}
+				{"say": "拉手刹（{hand}），踩住刹车挂 P", "do": ["hand:on", "gear:P"], "until": ["door:open"]},
+				{"say": "熄火（{start}），关转向灯", "do": ["key:off", "signal:off"], "until": ["door:open"]},
+				{"say": "解开安全带（{belt}）", "do": ["belt:off"]},
+				{"say": "直接看右后方，按住 {door} 慢慢开门", "do": ["look:back_right", "door:open"]},
+				{"say": "按 {door} 下车，按住 {door} 关门，按 {lock} 锁门", "do": ["board:out", "board:shut", "board:lock"]}
 			]
 		}
 	]

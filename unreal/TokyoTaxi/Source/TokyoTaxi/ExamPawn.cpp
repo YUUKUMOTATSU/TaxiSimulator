@@ -112,9 +112,17 @@ void AExamPawn::EndPlay(const EEndPlayReason::Type Why)
 
 void AExamPawn::Note(const FString& Text, int32 Level)
 {
-	Notes.Insert({Text, Level, GetWorld()->GetTimeSeconds()}, 0);
+	Notes.Insert({Named(Text), Level, GetWorld()->GetTimeSeconds()}, 0);
 	if (Notes.Num() > 6) Notes.SetNum(6);
 	UE_LOG(LogGinza, Display, TEXT("exam: %s"), *Text);
+}
+
+FString AExamPawn::Prompt() const
+{
+	if (Ask != EAsk::None || bSheet || IsFrozen()) return FString();
+	const char* P = Board.Prompt(BoardIn);
+	if (!P && !Board.Menu) P = Stuck.Says;
+	return P ? Named(UTF8_TO_TCHAR(P)) : FString();
 }
 
 void AExamPawn::GoTo(int32 Index)
@@ -142,6 +150,7 @@ void AExamPawn::Park(double X, double Y, double Yaw)
 	bSheet = bSticky = bGone = false;
 	Ask = EAsk::None; Page = EPage::None; SheetAt = 0; Film.bOn = false; Kept.Reset();
 	Board.Ready();
+	Stuck.Reset();
 	Car.S.Traction = Traction;
 	if (!Yard) return;
 	Voice->Hush();
@@ -333,7 +342,7 @@ void AExamPawn::SelectGear(sim::Gear G)
 
 void AExamPawn::Shift(sim::Gear G)
 {
-	if (Car.G == sim::Gear::P && G != sim::Gear::P && (Pedals.Brake < 0.02 || !Dash.Live())) { Note(Dash.Live() ? TEXT("挡杆锁在 P：先踩住刹车") : TEXT("挡杆锁在 P：先踩住刹车按启动键")); return; }
+	if (Car.G == sim::Gear::P && G != sim::Gear::P && (Pedals.Brake < 0.02 || !Dash.Live())) { Note(Dash.Live() ? TEXT("挡杆锁在 P：踩住刹车（{brake}）才能换挡") : TEXT("挡杆锁在 P：先踩住刹车（{brake}），按启动键（{start}）")); return; }
 	SelectGear(G);
 }
 
@@ -376,7 +385,7 @@ void AExamPawn::PushStart()
 	case sim::Dash::Press::Started: Note(TEXT("发动机启动")); break;
 	case sim::Dash::Press::Stopped: Note(TEXT("熄火，电源关闭")); break;
 	case sim::Dash::Press::NeedP: Note(Dash.Runs() ? TEXT("停稳挂到 P 才能熄火") : TEXT("挂到 P 才能启动")); break;
-	default: Note(TEXT("只通了电：踩住刹车再按才启动")); break;
+	default: Note(TEXT("只通了电：踩住刹车（{brake}）再按才启动")); break;
 	}
 }
 
@@ -448,6 +457,13 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 		PC->GetInputMouseDelta(Mx, My);
 		LookX = Mx * 1.6; LookY = My * 1.6;
 	}
+	if (!bNoPad)                                                             // the texts name the buttons of what was used last
+	{
+		if (P.Any()) Holds = bPad ? sim::Buttons::Set::PlayStation : sim::Buttons::Set::Xbox;
+		else if (A || Ahead || Aside || (!bPad && Holds == sim::Buttons::Set::PlayStation)) Holds = sim::Buttons::Set::Keys;
+		else if (!bHeld && bPad) Holds = sim::Buttons::Set::PlayStation;
+		bHeld |= P.Any() || A;
+	}
 	const FButton Buttons[] = {{P.Create, ActView}, {P.L1, ActLeft}, {P.R1, ActRight}, {P.Up, ExUp}, {P.Down, ExDown}, {P.Cross, ExHand}, {P.Triangle, ExStart}, {P.Right, ExBelt}, {P.Left, ExWindow}, {P.Circle, ExAct}, {P.Touch, ExSheet}};
 	const bool bAsking = Ask != EAsk::None || bSheet || Page != EPage::None || Film.bOn, bChoosing = bAsking || Board.Menu;
 	for (const FButton& B : Buttons) if (B.bDown) A |= B.Act;
@@ -459,8 +475,14 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 		if (FMath::Abs(P.Lx) > 0.12f && FMath::Abs(P.Ly) < 0.6f) MenuX = P.Lx;
 		Stick = 0; bHold = true;
 	}
+	if (bChoosing != bChose) { bChose = bChoosing; Stale = A; }              // the button that chose a line is not the handbrake a moment later
+	Stale &= A; A &= ~Stale;
 	if (P.Options) { MenuHeld += Dt; if (MenuHeld > 0.6) A |= ExMain; }      // the menu button: short for once more from the entrance, long for the menu; in a test only its own menu
 	else { if (MenuHeld > 0 && MenuHeld <= 0.6) A |= bAsking || Desk.IsLed() ? ExMain : ExBack; MenuHeld = 0; }
+	// up and down go on by themselves while they are held: through a list, and the selector all the way to D or P
+	const bool bLever = !bChoosing && (Car.Speed() > 0.3 || (Car.G == sim::Gear::P && In.Brake < 0.02));
+	if (!(A & (ExUp | ExDown)) || bLever) RowHeld = 0;
+	else if ((RowHeld += Dt) > 0.4) { RowHeld -= 0.13; A &= ~(uint32)(ExUp | ExDown); }
 	// the left button: short for the hazard lamps, on foot for the lock; long for seat, mirrors and lock
 	if (P.Square)
 	{
@@ -567,7 +589,7 @@ void AExamPawn::Press(uint32 E)
 	{
 		if (E & ActView) Note(TEXT("模拟考试只有驾驶座视角"));
 		if (E & ExSheet) Note(TEXT("成绩表考完才公布"));
-		if (E & ExNext) Note(TEXT("模拟考试里不能换场地，菜单键可以暂停和放弃"));
+		if (E & ExNext) Note(TEXT("模拟考试里不能换场地，{menu}可以暂停和放弃"));
 		if (E & ExTest) { Open(EAsk::Pause); Chosen = Choices.Num() - 1; return; }
 		E &= ~(uint32)(ActView | ExSheet | ExNext | ExBack);
 	}
@@ -642,6 +664,8 @@ void AExamPawn::Drive(const sim::CarInput& Wanted, float Dt)
 	Car.Grip = Yard ? FMath::Lerp(1.0, 0.70, (double)Yard->Air.Wet) : 1.0;    // a wet road
 	ATaxiPawn::Drive(In, Dt);
 	Dash.Step(Car, In.Throttle, Dt);
+	if (IsOnFoot()) Stuck.Reset();
+	else Stuck.Step(Car, Dash, bHand, In.Throttle, In.Brake, Desk.IsTest() ? 3 : 0.5, Desk.Drill.What && !Desk.Drill.What->Cold && !Desk.Drill.What->Foot, Dt);
 	const double Was = Driven;
 	Driven += FMath::Abs(Car.U) * Dt;
 	if (Was < 5 && Driven >= 5) bShowHelp = false;

@@ -61,6 +61,57 @@ static void Sights(const Examiner& Ex)
 	for (H = Neck(), Late = 0; Late < 25; ++Late) H.Step(0, 0, See::Room, 0, 0, 0.02); CHECK(E.Find(H.Yaw, H.Pitch) == See::Room, "the button finds the room mirror"); for (Late = 0; Late < 25; ++Late) H.Step(0, -1, See::Ahead, 0, 0, 0.02); CHECK(E.Find(H.Yaw, H.Pitch) == See::Dials, "the stick pulled down finds the dials");
 }
 
+// Made-up moments of a drive at X, Y: what the examiner writes down when Set has done something to each of them.
+using Lines = std::vector<std::pair<std::string, double>>;
+static Lines Shown(double X, double Y, double Yaw, double Kmh, double Seconds, const std::function<void(Moment&, Car&, Gauges&, Dash&, double)>& Set)
+{
+	std::string E; Examiner Ex; Ex.Hull = Hull; Ex.Open(JudgeText, PointsText, CourseText, &Yard_, E);
+	Car C; C.S = School; C.Road = &Yard_; C.G = Gear::D; C.X = X; C.Y = Y; C.Yaw = Yaw; C.U = Kmh / 3.6;
+	Gauges G; Dash D; D.Belt = true;
+	for (double T = 0; T < Seconds; T += 0.02)
+	{
+		C.X += C.U * std::cos(Yaw) * 0.02; C.Y += C.U * std::sin(Yaw) * 0.02; C.Ax = C.Ay = 0;
+		G.News.clear();
+		Moment M; M.C = &C; M.G = &G; M.D = &D; M.Brake = 0;
+		Set(M, C, G, D, T); Ex.Step(M, 0.02);
+	}
+	Lines Got; for (const Fault& F : Ex.Paper.List) Got.push_back({F.R->Key, F.Value});      // the rules go with the examiner
+	return Got;
+}
+static double Of(const Lines& List, const char* Key) { double V = 0; for (const auto& [K, Value] : List) if (K == Key) V = std::max(V, Value); return V; }
+
+static void Hairs()
+{
+	// a hair over the standard is nothing an examiner could feel or read off a needle; clearly over is written down with its value
+	const struct { const char* Key; double X, Y, Yaw, Kmh, Hair, Clear; std::function<void(Moment&, Car&, Dash&, double)> Set; } All[] =
+	{
+		{"rev", 25.75, 60, 1.5708, 0, 3048, 3400, [](Moment&, Car& C, Dash& D, double V) { C.G = Gear::P; D.Rpm = V; }},
+		{"jump", 25.75, 60, 1.5708, 6, 0.42, 0.47, [](Moment& M, Car& C, Dash&, double V) { M.Throttle = 0.5; C.Ax = V * 9.81; }},
+		{"brake_rough", 25.75, 60, 1.5708, 8, 0.402, 0.46, [](Moment& M, Car& C, Dash&, double V) { M.Brake = 0.5; C.Ax = -V * 9.81; }},
+		{"brake_sharp", 25.75, 60, 1.5708, 25, 0.43, 0.46, [](Moment& M, Car& C, Dash&, double V) { M.Brake = 0.5; C.Ax = -V * 9.81; }},
+		{"sharp_wheel", 25.75, 60, 1.5708, 25, 0.301, 0.36, [](Moment&, Car& C, Dash&, double V) { C.Ay = V * 9.81; }},
+		{"slow_crest", 83.25, 0, 1.5708, 0, 12.9, 13.2, [](Moment&, Car& C, Dash&, double V) { C.U = V / 3.6; }},
+	};
+	for (const auto& Q : All)
+	{
+		double Y = Q.Y;
+		if (!Y) { double High = 0; for (double A = 20; A < 80; A += 0.5) { const double Z = Yard_.Height(Q.X, A); if (Z > High + 1e-6) { High = Z; Y = A; } } }
+		const auto Run = [&](double V) { return Of(Shown(Q.X, Y, Q.Yaw, Q.Kmh, 0.5, [&](Moment& M, Car& C, Gauges&, Dash& D, double) { Q.Set(M, C, D, V); }), Q.Key); };
+		const double Hair = Run(Q.Hair), Clear = Run(Q.Clear);
+		CHECK(Hair == 0 && std::abs(Clear - Q.Clear) < 0.02 * Q.Clear, "%s: %.2f is let pass, %.2f is written down (%.2f)", Q.Key, Q.Hair, Q.Clear, Clear);
+	}
+	// one wheel has been up for long when the other one of its axle goes up as well: that one begins at nought
+	for (const bool On : {false, true})
+	{
+		const Lines L = Shown(25.75, 30, 1.5708, 6, On ? 8.5 : 7.4, [](Moment&, Car&, Gauges& G, Dash&, double T)
+		{
+			for (const int W : {0, 1}) { const double From = W ? 7.0 : 1.0; if (T >= From) { if (T < From + 0.02) G.News.push_back({W, Contact::Up, 0, 6, Contact::Clear}); G.Wheel[W].Is = Contact::Up; } }
+		});
+		std::string Is; for (const auto& [K, Value] : L) if (K.rfind("kerb", 0) == 0) { char B[60]; std::snprintf(B, sizeof B, " %s %.1f", K.c_str(), Value); Is += B; }
+		CHECK(Is == (On ? " kerb_far 1.5 kerb_far 1.5" : " kerb_far 1.5 kerb_up 0.0"), "%s:%s", On ? "and is far only after its own metre and a half" : "the second wheel of an axle on the kerb begins at nought", Is.c_str());
+	}
+}
+
 int main(int N, char** V)
 {
 	std::string Error;
@@ -72,7 +123,7 @@ int main(int N, char** V)
 	if (!Read || !Open) return 1;
 	const Lessons All(Yard_, Ex.Book);
 	const std::string Only = N > 1 ? V[1] : "";
-	if (Only.empty()) { Papers(Ex.Book); Sights(Ex); }
+	if (Only.empty()) { Papers(Ex.Book); Sights(Ex); Hairs(); }
 	World::Verbose = N > 2; if (N > 5) { World::CarsFrom = std::atof(V[4]); World::CarsTo = std::atof(V[5]); }      // and where the others are, from and to these seconds
 
 	std::vector<double> Rates = {1 / 50.};

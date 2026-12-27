@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "ExamDesk.h"
 #include "Sim/Boarding.h"
+#include "Sim/Buttons.h"
 #include "Sim/Controls.h"
 #include "Sim/Crossing.h"
 #include "Sim/Dash.h"
@@ -41,7 +42,7 @@ public:
 	/** Parked: P, handbrake on, nothing remembered. */
 	void Park(double X, double Y, double Yaw);
 	void SelectGear(sim::Gear G);
-	void IgnorePad() { bNoPad = true; }
+	void IgnorePad() { bNoPad = true; Holds = sim::Buttons::Set::PlayStation; }
 	void SetHandBrake(bool bOn);
 	void SetBlinker(int32 Side);                                              // 1 left, -1 right, 0 off
 	void SetHazard(bool bOn) { bHazard = bOn; }
@@ -62,7 +63,11 @@ public:
 	sim::Boarding& GetBoard() { return Board; }
 	bool IsOnFoot() const { return Board.OnFoot(); }
 	/** What the button for doors does now; empty when nothing. */
-	FString Prompt() const { const char* P = Ask != EAsk::None || bSheet || IsFrozen() ? nullptr : Board.Prompt(BoardIn); return P ? FString(UTF8_TO_TCHAR(P)) : FString(); }
+	FString Prompt() const;
+	/** A text with the names of the buttons in it, as they are on what the player holds: "{brake}", see Sim/Buttons.h. */
+	FString Named(const FString& Text) const { return Text.Contains(TEXT("{")) ? FString(UTF8_TO_TCHAR(sim::Buttons::Fill(TCHAR_TO_UTF8(*Text), Holds).c_str())) : Text; }
+	sim::Buttons::Set GetHolds() const { return Holds; }
+	void Hold(sim::Buttons::Set What) { Holds = What; }
 
 	/** The menu of the menu button in a test, and of a test that is over. */
 	enum class EAsk : uint8 { None, Pause, Stopped, Over };
@@ -193,6 +198,12 @@ private:
 	static constexpr uint32 ExMenu = ActMeter, ExYes = ActDoor, ExPause = ActOff, ExAct = ActGear, ExLock = ActTime;      // the taxi's, which mean nothing here
 	sim::Boarding Board;
 	sim::Boarding::Input BoardIn;
+	sim::Buttons::Set Holds = sim::Buttons::Set::Keys;                        // what was used last
+	sim::Stuck Stuck;                                                         // why it does not go
+	bool bHeld = false;                                                       // nothing was used yet
+	uint32 Stale = 0;                                                         // held since before a menu came or went: they do nothing until they are let go
+	bool bChose = false;
+	double RowHeld = 0;                                                       // seconds up or down is held: it goes on by itself
 	EAsk Ask = EAsk::None;
 	TArray<EChoice> Choices;
 	int32 Chosen = 0, SheetAt = 0, Subtitles = 2;

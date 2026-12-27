@@ -676,13 +676,19 @@ void AExamCheck::AddPractice()
 		[](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("page %d, %d rows, signals %s"), (int32)Me.GetPage(), Me.GetRows().Num(), Me.GetYard()->bHeld ? TEXT("held") : TEXT("running")); return Me.GetPage() == EPage::Main && Me.GetRows().Num() >= 8 && Me.GetYard()->bHeld; }, true});
 	Scenes.Add({TEXT("menu_items"), 0, Stay, 0, 0, 0, [=](double T, AExamPawn& Me, sim::CarInput&) { Hold(Me, A, T > 0.4 && T < 0.6); Hold(Me, Down, T > 1 && std::fmod(T, 0.3) < 0.15 && OnRow(Me) != TEXT("item:left")); }, [=](double T, const AExamPawn& Me) { return (T > 1.5 && OnRow(Me) == TEXT("item:left")) || T > 9; },
 		[=](const AExamPawn& Me, FString& F) { F = FString::Printf(TEXT("page %d, %d rows, on %s"), (int32)Me.GetPage(), Me.GetRows().Num(), *OnRow(Me)); return Me.GetPage() == EPage::Items && Me.GetRows().Num() == (int32)Me.GetDesk().Items.All.size() && OnRow(Me) == TEXT("item:left"); }, true});
-	Scenes.Add({TEXT("item_begins"), 0, Stay, 0, 0, 0, [=](double T, AExamPawn& Me, sim::CarInput&) { Hold(Me, Down, false); Hold(Me, A, T > 0.4 && T < 0.6); }, [](double T, const AExamPawn&) { return T > 2.5; },
+	Scenes.Add({TEXT("item_begins"), 0, Stay, 0, 0, 0, [=](double T, AExamPawn& Me, sim::CarInput&) { Hold(Me, Down, false); Hold(Me, A, T > 0.4 && T < 0.6); }, [](double T, const AExamPawn&) { return T > 3; },
 		[](const AExamPawn& Me, FString& F)
 		{
 			const sim::Drill& D = Me.GetDesk().Drill;
-			F = FString::Printf(TEXT("%s, step %d of %d, car at %.1f %.1f"), D.What ? *FExamDesk::Say(D.What->Id) : TEXT("no item"), (int32)D.At + 1, D.What ? (int32)D.What->Steps.size() : 0, Me.GetCar().X, Me.GetCar().Y);
-			return Me.GetPage() == EPage::None && D.What && D.What->Id == "left" && std::hypot(Me.GetCar().X - D.What->X, Me.GetCar().Y - D.What->Y) < 0.1 && Me.GetDesk().GetMode() == FExamDesk::EMode::Item && !D.At;
+			const FString Hint = Me.Prompt();                                 // how to get out of P, with the names of this pad
+			F = FString::Printf(TEXT("%s, step %d of %d, car at %.1f %.1f, handbrake %s"), D.What ? *FExamDesk::Say(D.What->Id) : TEXT("no item"), (int32)D.At + 1, D.What ? (int32)D.What->Steps.size() : 0, Me.GetCar().X, Me.GetCar().Y, Me.IsHandBrakeOn() ? TEXT("on") : TEXT("off"));
+			return Me.GetPage() == EPage::None && D.What && D.What->Id == "left" && std::hypot(Me.GetCar().X - D.What->X, Me.GetCar().Y - D.What->Y) < 0.1 && Me.GetDesk().GetMode() == FExamDesk::EMode::Item && !D.At && Me.IsHandBrakeOn() && Hint.Contains(TEXT("L2")) && Hint.Contains(TEXT("十字键下"));
 		}, true});
+	// with a keyboard the same texts name its keys; the foot is on the accelerator, in vain
+	Scenes.Add({TEXT("item_keys"), 0, Stay, 0, 0, 0, [](double T, AExamPawn& Me, sim::CarInput& In) { Me.Hold(sim::Buttons::Set::Keys); Me.bShowHelp = true; In.Throttle = T > 0.5 ? 0.3 : 0; }, [](double T, const AExamPawn&) { return T > 2; },
+		[](const AExamPawn& Me, FString& F) { const FString Hint = Me.Prompt(); F = FString::Printf(TEXT("%.2f km/h, the hint names S and 4: %d"), Me.GetCar().Kmh(), (int32)Hint.Contains(TEXT("（S）"))); return Hint.Contains(TEXT("（S）")) && Hint.Contains(TEXT("按 4")) && Me.GetCar().G == sim::Gear::P; }, true});
+	Scenes.Add({TEXT("item_pad"), 0, Stay, 0, 0, 0, [](double, AExamPawn& Me, sim::CarInput&) { Me.Hold(sim::Buttons::Set::PlayStation); }, [](double T, const AExamPawn&) { return T > 0.5; },
+		[](const AExamPawn& Me, FString& F) { F = TEXT("the pad's names are back, with its list of buttons"); return Me.Prompt().Contains(TEXT("L2")); }, true});
 	// the same item driven as it should be: the steps go on by themselves
 	for (const bool bEnd : {false, true})
 	{

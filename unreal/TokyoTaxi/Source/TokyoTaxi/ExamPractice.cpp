@@ -58,7 +58,7 @@ void AExamPawn::OpenPage(EPage To)
 	const auto Around = [&]
 	{
 		Add(FString(TEXT("其他车和行人：")) + (bOthers ? TEXT("有") : TEXT("没有")), FString(), TEXT("others"));
-		Add(FString(TEXT("时间：")) + (bNight ? TEXT("夜里") : TEXT("白天")), bNight ? FString(TEXT("自己开前照灯：长按 X，最下面一行")) : FString(), TEXT("night"));
+		Add(FString(TEXT("时间：")) + (bNight ? TEXT("夜里") : TEXT("白天")), bNight ? Named(TEXT("自己开前照灯：{cabin}，最下面一行")) : FString(), TEXT("night"));
 		Add(FString(TEXT("天气：")) + (bRain ? TEXT("下雨") : TEXT("晴天")), bRain ? FString(TEXT("路面滑，早一点刹车")) : FString(), TEXT("rain"));
 	};
 	if (To == EPage::Places && Yard) Around();

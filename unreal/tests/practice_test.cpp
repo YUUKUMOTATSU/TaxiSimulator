@@ -5,6 +5,7 @@
 #include <set>
 #include <thread>
 #include "world.h"
+#include "../TokyoTaxi/Source/TokyoTaxi/Sim/Buttons.h"
 #include "../TokyoTaxi/Source/TokyoTaxi/Sim/Practice.h"
 
 static int Bad = 0;
@@ -32,6 +33,25 @@ static void Follow(World& W, Drill& D, Boarding& Board, std::string& Story)
 	for (size_t I = Was; I < D.At; ++I) { char Q[300]; std::snprintf(Q, sizeof Q, "      %6.2f s  (%.1f, %.1f) %s %s\n", W.Ex.T, W.C.X, W.C.Y, D.Marks[I] == Drill::Mark::Done ? "done  " : "MISSED", D.What->Steps[I].Say.c_str()); Story += Q; }
 }
 
+// The accelerator is down and nothing happens: what the player is told, one thing after the other.
+static void Stuck_()
+{
+	const auto Has = [](const char* S, const char* What) { return S && std::string(S).find(What) != std::string::npos; };
+	const auto Ride = [](Stuck& S, const Car& C, const Dash& D, bool Hand, double Gas, double Brake, double Seconds, bool Beginner = false, double Patience = 0.5) { for (double T = 0; T < Seconds; T += 0.02) S.Step(C, D, Hand, Gas, Brake, Patience, Beginner, 0.02); };
+	Car C; C.S = School; C.G = Gear::P; Dash D; Stuck S;
+	Ride(S, C, D, true, 0, 0, 20); CHECK(!S.Says, "standing in P is nothing to be told about");
+	Ride(S, C, D, true, 0.4, 0, 0.3); const bool Early = S.Says; Ride(S, C, D, true, 0.4, 0, 0.4); CHECK(!Early && Has(S.Says, "P 挡") && Has(S.Says, "{brake}") && Has(S.Says, "{to_d}"), "the accelerator in P: %s", S.Says ? Buttons::Fill(S.Says, Buttons::Set::PlayStation).c_str() : "nothing");
+	Ride(S, C, D, true, 0, 0.3, 1); CHECK(Has(S.Says, "P 挡") && !Has(S.Says, "{brake}"), "with the foot on the brake only what is left: %s", S.Says ? Buttons::Fill(S.Says, Buttons::Set::Keys).c_str() : "nothing");
+	C.G = Gear::N; Ride(S, C, D, true, 0, 0.3, 0.1); const bool N = Has(S.Says, "N 挡"); C.G = Gear::D; Ride(S, C, D, true, 0, 0.3, 0.1); CHECK(N && Has(S.Says, "{hand}"), "then the next thing: N, and the handbrake");
+	Ride(S, C, D, false, 0, 0.3, 0.1); CHECK(!S.Says, "and nothing more once it can go");
+	Ride(S, C, D, true, 0.3, 0, 2.5); const bool Soon = S.Says; Ride(S, C, D, true, 0.3, 0, 1); CHECK(!Soon && Has(S.Says, "手刹"), "on a slope the accelerator may come before the handbrake");
+	S.Reset(); C.G = Gear::P; Ride(S, C, D, true, 0.4, 0, 2, false, 3); const bool Test = S.Says; Ride(S, C, D, true, 0.4, 0, 1.2, false, 3); CHECK(!Test && S.Says, "in a test it takes three seconds");
+	Ride(S, C, D, true, 0, 0, 9); CHECK(!S.Says, "and goes away when the foot is off");
+	S.Reset(); Ride(S, C, D, true, 0, 0, 2, true); const bool Placed = S.Says; C.G = Gear::D; C.U = 2; Ride(S, C, D, false, 0.2, 0, 1, true); C.U = 0; C.G = Gear::P; Ride(S, C, D, true, 0, 0, 5, true); CHECK(Placed && !S.Says, "a beginner is told at once how to get going, but not again when parked after the drive");
+	D.Key = Dash::Power::Off; Ride(S, C, D, true, 0.4, 0, 1); CHECK(Has(S.Says, "{start}"), "the engine is off: %s", S.Says ? Buttons::Fill(S.Says, Buttons::Set::Xbox).c_str() : "nothing");
+	std::string Wrong; CHECK(Buttons::Fill("a {brake}{x} b {", Buttons::Set::Keys, &Wrong) == "a S{x} b {" && Wrong == " x", "an unknown button stays as it is");
+}
+
 int main(int N, char** V)
 {
 	std::string Error;
@@ -52,7 +72,18 @@ int main(int N, char** V)
 
 	if (Only.empty())
 	{
-		size_t Long = 0; for (const Item& I : All.All) { for (const std::string& C : I.Card) Long = std::max(Long, Letters(C)); for (const Step_& S : I.Steps) Long = std::max(Long, Letters(S.Say)); }
+		Stuck_();
+		size_t Long = 0; std::string Unknown, Raw;
+		for (const Item& I : All.All)
+		{
+			for (const std::string& C : I.Card) Long = std::max(Long, Letters(C));
+			for (const Step_& S : I.Steps) for (const Buttons::Set Is : {Buttons::Set::PlayStation, Buttons::Set::Xbox, Buttons::Set::Keys})
+			{
+				Long = std::max(Long, Letters(Buttons::Fill(S.Say, Is, &Unknown)));
+				for (const char* Name : {"LT", "RT", "LB", "RB", "L1", "R1", "L2", "R2", "十字键", "摇杆", "菜单键"}) if (S.Say.find(Name) != std::string::npos) Raw += " " + I.Id + ": " + S.Say + ";";
+			}
+		}
+		CHECK(Unknown.empty() && Raw.empty(), "the steps name every button by what it does, so that keyboard and pads get their own names%s%s", Unknown.c_str(), Raw.c_str());
 		CHECK(Long <= 40, "no line of a card or step is longer than %d letters", (int)Long);
 		std::string Off;
 		for (const Item& I : All.All) { double Best = 1e9; for (const Street& R : Map_.Streets) for (const int W : {1, -1}) if (std::abs(Wrap(I.Yaw - R.Heading(W))) < 0.1 && R.Along(I.X, I.Y, W) > 0 && R.Along(I.X, I.Y, W) < R.L) Best = std::min(Best, std::abs(R.Left(I.X, I.Y, W) - (R.Half - 1.695 / 2 - (I.Foot || I.Cold ? 0.3 : 0.9)))); if (Best > 0.6) Off += " " + I.Id; }

@@ -104,7 +104,7 @@ void AExamHud::Page(const AExamPawn& Me, double W, double H)
 		if (!R.Side.IsEmpty()) Say(R.Side, X + Wide - 32 - Letters(R.Side) * 12 * Em, Ly + 11, 12, bCost ? Amber : bOn ? White : Dim);
 	}
 	if (N > Most) Say(FString::Printf(TEXT("%d / %d"), Me.GetRow() + 1, N), X + Wide - 110, Y + 38, 12, Dim);
-	Say(TEXT("上下 选择     A 确定     B 返回"), X + 32, Y + Tall - 42, 12, Dim);
+	Say(Me.Named(TEXT("上下 选择     {ok} 确定     {back} 返回")), X + 32, Y + Tall - 42, 12, Dim);
 	if (!bSide) return;
 	const double Sx = X + Wide + 16;
 	Box(Sx, Y, Side, Tall, Paper);
@@ -116,7 +116,7 @@ void AExamHud::Page(const AExamPawn& Me, double W, double H)
 		for (const std::string& C : On->Card) Ly = Wrap(FExamDesk::Say(C), Sx + 26, Ly, 14, Side - 52, White) + 8;
 		Ly += 10;
 		Say(TEXT("步骤"), Sx + 26, Ly, 12, Dim, true); Ly += 28;
-		for (size_t I = 0; I < On->Steps.size() && Ly < Y + Tall - 40; ++I) Ly = Wrap(FString::Printf(TEXT("%d  "), (int32)I + 1) + FExamDesk::Say(On->Steps[I].Say), Sx + 26, Ly, 12, Side - 52, Dim) + 2;
+		for (size_t I = 0; I < On->Steps.size() && Ly < Y + Tall - 40; ++I) Ly = Wrap(FString::Printf(TEXT("%d  "), (int32)I + 1) + Me.Named(FExamDesk::Say(On->Steps[I].Say)), Sx + 26, Ly, 12, Side - 52, Dim) + 2;
 	}
 	else if (P == EPage::Places && Me.GetYard()->Spots.IsValidIndex(Me.GetRow()))
 	{
@@ -126,7 +126,7 @@ void AExamHud::Page(const AExamPawn& Me, double W, double H)
 	else if (P == EPage::Book)
 	{
 		Say(TEXT("回放"), Sx + 26, Y + 22, 20, White, true);
-		Wrap(TEXT("场地俯视图上标出每一处扣分和提醒。选一处按 A，就看它前后各 5 秒：从上面、从驾驶座或从车后看。下面的时间轴画出当时看了哪里、灯、踏板和车速，绿框是应该做的时候。"), Sx + 26, Y + 84, 14, Side - 52, White);
+		Wrap(Me.Named(TEXT("场地俯视图上标出每一处扣分和提醒。选一处按 {ok}，就看它前后各 5 秒：从上面、从驾驶座或从车后看。下面的时间轴画出当时看了哪里、灯、踏板和车速，绿框是应该做的时候。")), Sx + 26, Y + 84, 14, Side - 52, White);
 	}
 }
 
@@ -231,7 +231,7 @@ void AExamHud::Route(const AExamPawn& Me, double W, double H)
 		Say(Rows[I].Text, X + 32, Ly + 8, 17, bOn ? White : FLinearColor(0.8f, 0.84f, 0.9f), bOn);
 		if (!Rows[I].Side.IsEmpty()) Say(Rows[I].Side, X + Left - 32 - Letters(Rows[I].Side) * 13 * Em, Ly + 12, 13, bOn ? White : Dim);
 	}
-	Say(TEXT("上下 选择     A 确定     B 返回"), X + 32, Y + Tall - 40, 12, Dim);
+	Say(Me.Named(TEXT("上下 选择     {ok} 确定     {back} 返回")), X + 32, Y + Tall - 40, 12, Dim);
 }
 
 void AExamHud::Quiz(const AExamPawn& Me, double W, double H)
@@ -273,7 +273,7 @@ void AExamHud::Quiz(const AExamPawn& Me, double W, double H)
 			if (Rows.Num()) Row(0, Rows[0].Text, White, true);
 		}
 	}
-	Say(TEXT("上下 选择     A 确定     B 返回"), X + 40, Y + Tall - 42, 12, Dim);
+	Say(Me.Named(TEXT("上下 选择     {ok} 确定     {back} 返回")), X + 40, Y + Tall - 42, 12, Dim);
 }
 
 /** What to do next in the item that is being practised, or the card of the part of the route that comes next. Returns where it ends. */
@@ -311,13 +311,13 @@ double AExamHud::Coach(const AExamPawn& Me, double X, double Y)
 	if (D.Over())
 	{
 		Say(D.Missed() ? FString::Printf(TEXT("走完了，漏了 %d 步"), D.Missed()) : FString(TEXT("每一步都做到了")), X + 22, Ly + 2, 16, D.Missed() ? Amber : Green, true);
-		Say(TEXT("菜单键 再来一次     长按菜单键 下一项"), X + 22, Ly + 44, 13, White);
+		Say(Me.Named(TEXT("{again} 再来一次     {menu} 下一项")), X + 22, Ly + 44, 13, White);
 		return Y + Tall + 8;
 	}
 	for (int32 K = From; K < To; ++K)
 	{
 		const sim::Drill::Mark M = D.Marks[(size_t)K];
-		const FString Text = FExamDesk::Say(I.Steps[(size_t)K].Say);
+		const FString Text = Me.Named(FExamDesk::Say(I.Steps[(size_t)K].Say));
 		if (K == At) { Box(X + 10, Ly, Wide - 20, 38, FLinearColor(0.10f, 0.28f, 0.85f, 0.55f)); Say(TEXT("▶"), X + 18, Ly + 5, 14, Amber, true); Say(Text, X + 50, Ly + 4, 16, White, true); Ly += 42; continue; }
 		Say(M == sim::Drill::Mark::Done ? TEXT("✓") : M == sim::Drill::Mark::Missed ? TEXT("✗") : TEXT("·"), X + 22, Ly + 3, 12, M == sim::Drill::Mark::Done ? Green : M == sim::Drill::Mark::Missed ? Red : Dim, true);
 		Say(Text + (M == sim::Drill::Mark::Missed ? TEXT("   没做到") : TEXT("")), X + 50, Ly + 3, 12, M == sim::Drill::Mark::Missed ? Red : Dim);
@@ -438,7 +438,7 @@ void AExamHud::FilmMap(const AExamPawn& Me, double W, double H)
 		Say(FExamDesk::Say(M.Name), X + 186, Row + 7, 13, White, bOn);
 		Row += RowH;
 	}
-	Say(TEXT("上下 选一处     A 看那 10 秒     B 返回"), X + 24, H - 58, 13, White);
+	Say(Me.Named(TEXT("上下 选一处     {ok} 看那 10 秒     {back} 返回")), X + 24, H - 58, 13, White);
 
 	if (!On) return;
 	const double Rx = W - 460;
@@ -535,5 +535,5 @@ void AExamHud::FilmPlay(const AExamPawn& Me, double W, double H)
 	if (A && A->Row == "speed" && M->Limit > 5 && M->Limit < Fast) { Box(L, Y + 263 - 58 * M->Limit / Fast, Long, 2, Amber); Say(FString::Printf(TEXT("标准 %.0f"), M->Limit), L + 6, Y + 240 - 58 * M->Limit / Fast + (M->Limit > Fast * 0.7 ? 26 : 0), 10, Amber, true); }
 	Box(At(M->T) - 1, Y + 26, 3, Tall - 64, MissTone(*M));
 	Box(At(F.T) - 1, Y + 22, 3, Tall - 56, White);
-	Say(TEXT("绿框：应该做的时候     A 播放/暂停     十字键左右 前后半秒     X 慢放     LB/RB 上一处/下一处     返回键 换视角     B 回到场地图"), X + 16, Y + Tall - 28, 12, White);
+	Say(Me.Named(TEXT("绿框：应该做的时候     {ok} 播放/暂停     {half} 前后半秒     {slow} 慢放     {left}/{right} 上一处/下一处     {view} 换视角     {back} 回到场地图")), X + 16, Y + Tall - 28, 12, White);
 }

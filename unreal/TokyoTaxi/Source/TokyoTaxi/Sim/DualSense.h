@@ -10,6 +10,8 @@ struct Pad
 	float Lx = 0, Ly = 0, Rx = 0, Ry = 0, L2 = 0, R2 = 0;           // sticks -1..1 (up and right positive), triggers 0..1
 	bool Cross = false, Circle = false, Square = false, Triangle = false, L1 = false, R1 = false, L3 = false, R3 = false;
 	bool Up = false, Down = false, Left = false, Right = false, Options = false, Create = false, Ps = false, Touch = false;
+	// Is somebody using it?
+	bool Any() const { const auto Far = [](float V) { return V > 0.25f || V < -0.25f; }; return Far(Lx) || Far(Ly) || Far(Rx) || Far(Ry) || Far(L2) || Far(R2) || Cross || Circle || Square || Triangle || L1 || R1 || L3 || R3 || Up || Down || Left || Right || Options || Create || Touch; }
 };
 
 inline float Stick(uint8_t B) { const float V = (B - 127.5f) / 127.5f; const float D = 0.08f; return V > D ? (V - D) / (1 - D) : V < -D ? (V + D) / (1 - D) : 0; }
