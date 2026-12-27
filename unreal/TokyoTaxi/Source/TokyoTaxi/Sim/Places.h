@@ -7,10 +7,13 @@ namespace sim
 struct Street                                   // straight, with a line in its middle; drive on the left
 {
 	std::string Id;
-	double X0 = 0, Y0 = 0, X1 = 1, Y1 = 0, Half = 3.5, L = 1, Cx = 1, Cy = 0;
+	double X0 = 0, Y0 = 0, X1 = 1, Y1 = 0, Lw = 3.5, Rw = 3.5, L = 1, Cx = 1, Cy = 0;      // Lw, Rw: how wide it is to the left and right of that line, for its own direction
 	double Along(double X, double Y, int Way) const { const double S = (X - X0) * Cx + (Y - Y0) * Cy; return Way > 0 ? S : L - S; }
 	double Left(double X, double Y, int Way) const { return ((Y - Y0) * Cx - (X - X0) * Cy) * Way; }      // of its middle line
 	double Heading(int Way) const { return std::atan2(Cy * Way, Cx * Way); }
+	double Side(int Way) const { return Way > 0 ? Lw : Rw; }        // the half that belongs to those who drive that way
+	bool Holds(double X, double Y, double More = 0) const { const double D = Left(X, Y, 1); return D < Lw + More && D > -Rw - More; }
+	bool Wide() const { return std::max(Lw, Rw) > 4.2; }            // the outer road, not one between the blocks
 };
 
 struct Arm                                      // the side of a crossing where a street or a narrow passage joins it, as it looks to somebody driving in
@@ -23,7 +26,7 @@ struct Arm                                      // the side of a crossing where 
 struct Junction                                 // sides and headings: 0 east, 1 north, 2 west, 3 south
 {
 	std::string Id;
-	double X0 = 0, Y0 = 0, X1 = 0, Y1 = 0;
+	double X0 = 0, Y0 = 0, X1 = 0, Y1 = 0, Mx = 0, My = 0;      // Mx, My: where the middle lines meet
 	Arm Arms[4];
 	bool Tight = false;                         // at the mouth of a narrow passage
 	bool Inside(double X, double Y) const { return X > X0 && X < X1 && Y > Y0 && Y < Y1; }
@@ -62,7 +65,7 @@ struct Places
 		for (const Json& O : J["streets"].A)
 		{
 			Street S;
-			S.Id = O["id"].Text(); S.X0 = O["from"].At(0).Num(); S.Y0 = O["from"].At(1).Num(); S.X1 = O["to"].At(0).Num(); S.Y1 = O["to"].At(1).Num(); S.Half = O["half"].Num(3.5);
+			S.Id = O["id"].Text(); S.X0 = O["from"].At(0).Num(); S.Y0 = O["from"].At(1).Num(); S.X1 = O["to"].At(0).Num(); S.Y1 = O["to"].At(1).Num(); const Json& H = O["half"]; S.Lw = H.Is == Json::Kind::List ? H.At(0).Num() : H.Num(3.5); S.Rw = H.Is == Json::Kind::List ? H.At(1).Num() : S.Lw;
 			S.L = std::hypot(S.X1 - S.X0, S.Y1 - S.Y0);
 			if (S.L < 1) { Wrong += " street " + S.Id + ";"; continue; }
 			S.Cx = (S.X1 - S.X0) / S.L; S.Cy = (S.Y1 - S.Y0) / S.L;
@@ -82,7 +85,7 @@ struct Places
 				M.Stop = A["stop"].Num() != 0; M.Blind = A["blind"].Num() != 0;
 				if (!A.Has("line")) continue;
 				const Street& S = Streets[(size_t)M.On];
-				const double At = A["line"].Num(), X = I % 2 ? (K.X0 + K.X1) / 2 : At, Y = I % 2 ? At : (K.Y0 + K.Y1) / 2;
+				const double At = A["line"].Num(), X = I % 2 ? K.Mx : At, Y = I % 2 ? At : K.My;
 				Lines.push_back({A.Has("phase") ? StopLine::Kind::Signal : StopLine::Kind::Sign, M.On, M.Way, S.Along(X, Y, M.Way) - Paint, A["phase"].Text(), K.Id});
 			}
 			Junctions.push_back(K);
@@ -102,10 +105,11 @@ struct Places
 				for (const Street& S : Streets)
 				{
 					const double A = S.Along(E.X + Dx / D, E.Y + Dy / D, 1);
-					if (std::abs(S.Left(E.X + Dx / D, E.Y + Dy / D, 1)) > S.Half || A < 0 || A > S.L || std::abs(S.Cx * Dx / D + S.Cy * Dy / D) > 0.5) continue;
-					const double Hx = std::abs(S.Cx) * 1.5 + std::abs(S.Cy) * S.Half, Hy = std::abs(S.Cy) * 1.5 + std::abs(S.Cx) * S.Half, X = S.X0 + S.Cx * A, Y = S.Y0 + S.Cy * A;
+					if (!S.Holds(E.X + Dx / D, E.Y + Dy / D) || A < 0 || A > S.L || std::abs(S.Cx * Dx / D + S.Cy * Dy / D) > 0.5) continue;
+					const double Wide = (S.Lw + S.Rw) / 2, Off = (S.Lw - S.Rw) / 2, Hx = std::abs(S.Cx) * 1.5 + std::abs(S.Cy) * Wide, Hy = std::abs(S.Cy) * 1.5 + std::abs(S.Cx) * Wide, X = S.X0 + S.Cx * A - S.Cy * Off, Y = S.Y0 + S.Cy * A + S.Cx * Off;
 					K.X0 = X - Hx; K.X1 = X + Hx; K.Y0 = Y - Hy; K.Y1 = Y + Hy;
 				}
+				K.Mx = (K.X0 + K.X1) / 2; K.My = (K.Y0 + K.Y1) / 2;
 				if (K.X1 <= K.X0) { Wrong += " " + K.Id + " meets no street;"; continue; }
 				Join(K, (Side + 1) % 4); Join(K, (Side + 3) % 4);
 				K.Arms[Side].Is = true; K.Arms[Side].Narrow = P;
@@ -174,7 +178,7 @@ struct Places
 	}
 
 private:
-	static Junction Square(const std::string& Id, const Json& B) { Junction K; K.Id = Id; K.X0 = B.At(0).Num(); K.Y0 = B.At(1).Num(); K.X1 = B.At(2).Num(); K.Y1 = B.At(3).Num(); return K; }
+	static Junction Square(const std::string& Id, const Json& B) { Junction K; K.Id = Id; K.X0 = B.At(0).Num(); K.Y0 = B.At(1).Num(); K.X1 = B.At(2).Num(); K.Y1 = B.At(3).Num(); K.Mx = (K.X0 + K.X1) / 2; K.My = (K.Y0 + K.Y1) / 2; return K; }
 	bool Join(Junction& K, int Side) const
 	{
 		const double X = Side == 0 ? K.X1 : Side == 2 ? K.X0 : (K.X0 + K.X1) / 2, Y = Side == 1 ? K.Y1 : Side == 3 ? K.Y0 : (K.Y0 + K.Y1) / 2;
@@ -186,6 +190,7 @@ private:
 			if (std::abs(Same) < 0.7 || std::abs(S.Left(X, Y, 1)) > 1 || A < -0.5 || A > S.L + 0.5) continue;
 			Arm& M = K.Arms[Side];
 			M.Is = true; M.On = (int)I; M.Way = Same > 0 ? 1 : -1; M.Edge = S.Along(X, Y, M.Way);
+			if (Side % 2) K.Mx = S.X0 + S.Cx * A; else K.My = S.Y0 + S.Cy * A;
 			return true;
 		}
 		return false;

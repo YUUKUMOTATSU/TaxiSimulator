@@ -203,7 +203,7 @@ static void Sizes(const Course& C)
 		// both bends: the outer kerb is an arc of 7.5 m, the inner one of 4 m, each three eighths of a circle
 		for (int B = 1; B < 3; ++B)
 		{
-			const double S0 = B == 1 ? 3 : 3 + 5.75 * 2.35619449, Side = B == 1 ? 1 : -1; double Out = 0, In = 0; int N = 0;
+			const double First = std::hypot(P.Middle[1].X - P.Middle[0].X, P.Middle[1].Y - P.Middle[0].Y) - 5.75 * std::tan(2.35619449 / 2), S0 = B == 1 ? First : First + 5.75 * 2.35619449, Side = B == 1 ? 1 : -1; double Out = 0, In = 0; int N = 0;
 			const Point At = Z.Place(S0 + 5.75 * 2.35619449 / 2); const double A = Z.Heading(S0 + 5.75 * 2.35619449 / 2) + Side * Q, Cx = At.first + 5.75 * std::cos(A), Cy = At.second + 5.75 * std::sin(A);
 			for (double T = -1.1; T <= 1.1; T += 0.1, ++N) { const double D = A + 2 * Q + T; Out = std::max(Out, std::abs(5.75 + Ray(Cx + 5.75 * std::cos(D), Cy + 5.75 * std::sin(D), D) - 7.5)); In = std::max(In, std::abs(5.75 - Ray(Cx + 5.75 * std::cos(D), Cy + 5.75 * std::sin(D), D + 2 * Q) - 4)); }
 			CHECK(Out < 0.05 && In < 0.05, "%s, bend %d: outer kerb within %.0f mm of 7.5 m, inner within %.0f mm of 4 m", Id, B, Out * 1000, In * 1000);
@@ -217,13 +217,13 @@ static void Sizes(const Course& C)
 		const double Round = std::hypot(A.X + 2.75 - (A.X + 1.75 + 0.292893), A.Y - 2.75 - (A.Y - 1.75 - 0.292893)); CHECK(Kerb(A.X + 1.75 + 0.292893, A.Y - 1.75 - 0.292893) < 0.05 && std::abs(Round - 1) < 0.01, "%s: the inner corner has a radius of 1 m", Id);
 		CHECK(S.X - (A.X + 1.75) >= 4 && (B.X - 1.75) - E.X >= 4, "%s: straight pieces of %.2f and %.2f m before and after (4 or more)", Id, S.X - (A.X + 1.75), (B.X - 1.75) - E.X);
 	}
-	const Ramp& H = C.Ramps[0]; const double Up = C.Height(85, 25) - C.Height(85, 24), Down = C.Height(85, 45) - C.Height(85, 46), Clear = Ray(85, 30, 0) + Ray(85, 30, 2 * Q);
-	double Top = 0, Flat = 0; for (double Y = H.Y0; Y < H.Y1; Y += 0.01) { Top = std::max(Top, C.Height(85, Y)); } for (double Y = H.Y0; Y < H.Y1; Y += 0.01) Flat += C.Height(85, Y) > Top - 1e-6 ? 0.01 : 0;
+	const Ramp& H = C.Ramps[0]; const double Hx = H.X0, Up = C.Height(Hx, 27) - C.Height(Hx, 26), Down = C.Height(Hx, 48) - C.Height(Hx, 49), Clear = Ray(Hx, 30, 0) + Ray(Hx, 30, 2 * Q);
+	double Top = 0, Flat = 0; for (double Y = H.Y0; Y < H.Y1; Y += 0.01) { Top = std::max(Top, C.Height(Hx, Y)); } for (double Y = H.Y0; Y < H.Y1; Y += 0.01) Flat += C.Height(Hx, Y) > Top - 1e-6 ? 0.01 : 0;
 	CHECK(Top >= 1.5 && Up >= 0.065 && Up <= 0.09 && Down >= 0.10 && Down <= 0.125 && Flat >= 3.99 && Clear >= 6.95, "hill: %.2f m high, %.1f %% from the south, %.1f %% from the north, %.1f m flat, %.2f m between the kerbs", Top, Up * 100, Down * 100, Flat, Clear);
-	const double Loops[4] = {Ray(4.5, 70, 0) + Ray(4.5, 70, 2 * Q), Ray(38, 4, Q) + Ray(38, 4, -Q), Ray(75.5, 20, 0) + Ray(75.5, 20, 2 * Q), Ray(38, 110, Q) + Ray(38, 110, -Q)}, Trunks[3] = {Ray(27.5, 20, 0) + Ray(27.5, 20, 2 * Q), Ray(49.5, 20, 0) + Ray(49.5, 20, 2 * Q), Ray(38, 49, Q) + Ray(38, 49, -Q)};
+	const double Loops[4] = {Ray(4.65, 70, 0) + Ray(4.65, 70, 2 * Q), Ray(38, 1.7, Q) + Ray(38, 1.7, -Q), Ray(75.05, 28, 0) + Ray(75.05, 28, 2 * Q), Ray(38, 110.1, Q) + Ray(38, 110.1, -Q)}, Trunks[3] = {Ray(24.6, 19, 0) + Ray(24.6, 19, 2 * Q), Ray(49.6, 19, 0) + Ray(49.6, 19, 2 * Q), Ray(38, 49.1, Q) + Ray(38, 49.1, -Q)};
 	for (const double W : Loops) CHECK(W >= 7.99, "loop %.2f m wide (8 or more)", W);
 	for (const double W : Trunks) CHECK(W >= 6.99, "trunk road %.2f m wide (7 or more)", W);
-	double Run = 0; for (double Y = 12.5; Y < 102; Y += 0.1) if (!Raised(1, Y) && !Raised(4.5, Y)) Run += 0.1;
+	double Run = 0; for (double Y = 14; Y < 98; Y += 0.1) if (!Raised(1, Y) && !Raised(4.5, Y)) Run += 0.1;
 	CHECK(Run >= 80, "the western side of the loop is straight for %.0f m (80 or more)", Run);
 	for (const Island& I : C.Islands) if (I.High != 0.10) CHECK(false, "%s is %.2f m high", I.Id.c_str(), I.High);
 }

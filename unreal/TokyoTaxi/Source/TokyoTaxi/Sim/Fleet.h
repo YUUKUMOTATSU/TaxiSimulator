@@ -188,6 +188,7 @@ struct Fleet
 		}
 		if (O.Ahead < 8 && O.AheadKmh < 6) O.Wait = true;
 		if (!O.Wait && std::abs(Me.V) < 1.5) O.Wait = Waits(Clock);
+		for (const Box& K : Map->Bends) if (K.Inside(Me.X, Me.Y)) { O.First = O.Wait || Waits(Clock); break; }
 		return O;
 	}
 
@@ -242,7 +243,7 @@ struct Fleet
 				if (B < M.In - 0.4 && M.In - B < 26 && !(M.Goes = (M.Goes && V > 0.5 && V * V / 3.4 > M.In - 1 - B) || !F.Crowded(T, M.In, M.Out, Takes(M.Out + Long - B, V, 3) + (M.Goes ? 0.5 : V < 0.3 ? 4 : 2)))) { if (!Open || M.In - B < 12) Free = false; if (M.In - 1 - B < Far) { Far = M.In - 1 - B; Speed = 0; } }
 			for (const Track::Gate& G : T.Gates)                               // somebody has stepped on the zebra behind the corner
 				for (const Track::Cross& Z : G.Zebras)
-					if (Z.S > B && Z.S - B < 14) for (const Walker_& P : F.Walkers) if (P.Crosses && P.Zebra == Z.Zebra && F.Toward(P, Z) < 1.7 && F.Toward(P, Z) > -6 && Z.S - 2.1 - B < Far) { Far = Z.S - 2.1 - B; Speed = 0; }
+					if (Z.S > B && Z.S - B < 14) for (const Walker_& P : F.Walkers) if (P.Crosses && P.Zebra == Z.Zebra && F.Toward(P, Z) < 2.3 && F.Toward(P, Z) > -6 && Z.S - 2.1 - B < Far) { Far = Z.S - 2.1 - B; Speed = 0; }
 			Behind = F.Coming(7.5);
 		}
 	};
@@ -296,17 +297,25 @@ private:
 	}
 	void Set(Car_& C, double S)                                               // on its street, the bumper there
 	{
-		C.Tail = S - Reach - 8; C.Last = On(C.N, C.Tail, Lane(Map->Streets[(size_t)C.N.On].Half));
+		C.Tail = S - Reach - 8; C.Last = On(C.N, C.Tail, Lane(Map->Streets[(size_t)C.N.On].Side(C.N.Way)));
 		C.T = Track(); C.T.P.push_back(C.Last); C.T.Cap.push_back(Speed(C, C.N)); C.B = 8 + Reach;
 		while (C.T.End() - C.B < 110) Extend(C);
 		Scan(C.T); Quiet(C);
 		for (Track::Gate& G : C.T.Gates) if (G.In < C.B) G.Held = true;
 	}
-	double Speed(const Car_& C, const Node& N) const { if (C.Most > 0) return C.Most; return (Map->Streets[(size_t)N.On].Half > 4.2 || Map->Streets[(size_t)N.On].Id == "外周路南侧" ? Fast : Slow) / 3.6 * C.Speed; }
+	double Speed(const Car_& C, const Node& N) const { if (C.Most > 0) return C.Most; return (Map->Streets[(size_t)N.On].Wide() ? Fast : Slow) / 3.6 * C.Speed; }
+	static double Past(double A, double Z, double S) { return Smooth((S - A + 10) / 8) * Smooth((Z + 13 - S) / 9); }      // how far out of the lane, 0 to 1, for what stands from A to Z
+	double Beside(const Node& N, double S) const                              // where it drives there; what stands right behind a bend is passed out of the bend
+	{
+		const Street& R = Map->Streets[(size_t)N.On];
+		const double D = Lane(R.Side(N.Way)); double Q = D;
+		for (size_t I = 0; I < Map->Blocks.size(); ++I) if (const Block& B = Map->Blocks[I]; B.On == N.On && B.Side == N.Way && Edge_[I] < D) Q += (Edge_[I] - D) * Past(N.Way > 0 ? B.From : R.L - B.To, N.Way > 0 ? B.To : R.L - B.From, S);
+		return Q;
+	}
 	void Straight(Car_& C, double To, double End = 1e9)                                         // along its street, round what stands there
 	{
 		const Street& R = Map->Streets[(size_t)C.N.On];
-		const double D = Lane(R.Half), V = Speed(C, C.N);
+		const double D = Lane(R.Side(C.N.Way)), V = Speed(C, C.N);
 		for (double S = C.Tail; S < To;)
 		{
 			S = std::min(S + 0.5, To);
@@ -315,8 +324,8 @@ private:
 			{
 				const Block& B = Map->Blocks[I];
 				if (B.On != C.N.On || Edge_[I] >= D) continue;
-				const double A = C.N.Way > 0 ? B.From : R.L - B.To, Z = C.N.Way > 0 ? B.To : R.L - B.From, K = Smooth((S - A + 10) / 8) * Smooth((Z + 13 - S) / 9);
-				if (B.Side != C.N.Way) { if (R.Half > 4.2) More += 0.5 * Smooth((S - A + 14) / 8) * Smooth((Z + 9 - S) / 8) * Smooth((S - C.Came) / 8) * Smooth((End - S) / 8); continue; }      // it stands on the other side: a little room for whoever comes round it
+				const double A = C.N.Way > 0 ? B.From : R.L - B.To, Z = C.N.Way > 0 ? B.To : R.L - B.From, K = Past(A, Z, S);
+				if (B.Side != C.N.Way) { if (R.Wide()) More += 0.5 * Smooth((S - A + 14) / 8) * Smooth((Z + 9 - S) / 8) * Smooth((S - C.Came) / 8) * Smooth((End - S) / 8); continue; }      // it stands on the other side: a little room for whoever comes round it
 				Q += (Edge_[I] - D) * K; if (K > 0) Cap = std::min(Cap, 13 / 3.6);
 			}
 			C.Aside += std::clamp(More - C.Aside, -0.06, 0.06);
@@ -330,7 +339,7 @@ private:
 		double Near = 1e9;
 		for (const Move& M : Net->All)
 		{
-			if (!(M.From == C.N) || M.Narrow || M.Slow || M.S < C.Tail - 0.5 || M.S > Near + 0.1) continue;
+			if (!(M.From == C.N) || M.Narrow || M.Slow || M.S < C.Tail - (M.Bend ? 1.5 : 0.5) || M.S > Near + 0.1) continue;      // a bend may begin while it still comes out of a turn
 			if (M.S < Near - 0.1) Best.clear();
 			Near = std::min(Near, M.S); Best.push_back(&M);
 		}
@@ -342,10 +351,11 @@ private:
 		for (const Move* K : Best) if ((Q -= Weight(*K)) < 0) { M = K; break; }
 		if (M->To.On == C.N.On) { Straight(C, M->ToS); return; }
 		const Street &R = Map->Streets[(size_t)M->From.On], &S = Map->Streets[(size_t)M->To.On];
-		const double A = R.Heading(M->From.Way), B = S.Heading(M->To.Way), Turn = Wrap(B - A), Rad = M->Bend ? BendRadius(*Map, *M) : Turn > 0 ? 4.6 : 5.9, Cut = Rad * std::tan(std::abs(Turn) / 2);
-		const Point U = On(M->From, 0, Lane(R.Half)), V = On(M->To, 0, Lane(S.Half));
+		const double A = R.Heading(M->From.Way), B = S.Heading(M->To.Way), Turn = Wrap(B - A);
+		const Point U = On(M->From, 0, Beside(M->From, M->S)), V = On(M->To, 0, Beside(M->To, M->ToS));
 		const double K = std::cos(A) * std::sin(B) - std::sin(A) * std::cos(B), Along = ((V.first - U.first) * std::sin(B) - (V.second - U.second) * std::cos(B)) / K;
 		const Point X = {U.first + Along * std::cos(A), U.second + Along * std::sin(A)};
+		const double Tan = std::tan(std::abs(Turn) / 2), Rad = M->Bend ? std::min(BendRadius(*Map, *M), std::max(Along - C.Tail, 6.0) / Tan) : std::min(Turn > 0 ? 4.6 : 5.9, std::max(Along - C.Tail, 3.6) / Tan), Cut = Rad * Tan;
 		Straight(C, Along - Cut, Along - Cut);
 		const double Cx = X.first - Cut * std::cos(A) - (Turn > 0 ? 1 : -1) * Rad * std::sin(A), Cy = X.second - Cut * std::sin(A) + (Turn > 0 ? 1 : -1) * Rad * std::cos(A);
 		const double Cap = std::sqrt(1.5 * Rad);
@@ -366,7 +376,7 @@ private:
 			double Last_ = 0; for (const Move& M : Net->All) if (M.From == N && !M.Narrow && !M.Slow) Last_ = std::max(Last_, M.S);
 			const double S = 16 + Chance_() * (R.L - 32);
 			if (S > Last_ - 9) continue;
-			const Point P = On(N, S - Reach + Mid, Lane(R.Half));
+			const Point P = On(N, S - Reach + Mid, Lane(R.Side(N.Way)));
 			bool Bad = Me.Is && std::hypot(P.first - Me.X, P.second - Me.Y) < 38;
 			for (const Junction& K : Map->Junctions) Bad |= P.first > K.X0 - 3.5 && P.first < K.X1 + 3.5 && P.second > K.Y0 - 3.5 && P.second < K.Y1 + 3.5;
 			for (const StopLine& K : Map->Lines) Bad |= K.On == N.On && K.Way == N.Way && S > K.S - 5 && S < K.S + 8;
@@ -412,9 +422,9 @@ private:
 				{
 					const Block& B = Map->Blocks[J - Crossings()];
 					const Street& R = Map->Streets[(size_t)B.On];
-					if (Edge_[J - Crossings()] - Wide + Lane(R.Half) > 1.0) continue;      // room for two
+					if (Edge_[J - Crossings()] - Wide + Lane(R.Side(-B.Side)) > 1.0) continue;      // room for two
 					const double A = R.Along(X, Y, B.Side), Z0 = B.Side > 0 ? B.From : R.L - B.To, Z1 = B.Side > 0 ? B.To : R.L - B.From;
-					In = std::abs(R.Left(X, Y, 1)) < R.Half && A > Z0 - 11 && A < Z1 + 13 && std::abs(std::sin(Turned(I) - R.Heading(1))) < 0.4;
+					In = R.Holds(X, Y) && A > Z0 - 11 && A < Z1 + 13 && std::abs(std::sin(Turned(I) - R.Heading(1))) < 0.4;
 					From = std::cos(Turned(I) - R.Heading(B.Side)) > 0 ? 0 : 1;
 				}
 				if (In && !G)
@@ -465,13 +475,13 @@ private:
 		std::vector<bool> Slope(W.P.size(), false);                           // near the ends of the slope: it begins in a bend
 		for (const Move& M : Net->All)
 			if (M.Slow && !M.Narrow && M.To.On != Map->RailOn && M.From.On != Map->RailOn && Map->Streets[(size_t)M.To.On].Id == "坡道")
-				for (size_t I = 0; I < W.P.size(); ++I) { const Street& R = Map->Streets[(size_t)M.To.On]; const double A = R.Along(W.P[I].first, W.P[I].second, 1); if (A > 4 && A < R.L - 4 && std::abs(R.Left(W.P[I].first, W.P[I].second, 1)) < R.Half) for (size_t K = I > 44 ? I - 44 : 0; K < std::min(W.P.size(), I + 44); ++K) Slope[K] = true; }
+				for (size_t I = 0; I < W.P.size(); ++I) { const Street& R = Map->Streets[(size_t)M.To.On]; const double A = R.Along(W.P[I].first, W.P[I].second, 1); if (A > 4 && A < R.L - 4 && R.Holds(W.P[I].first, W.P[I].second)) for (size_t K = I > 56 ? I - 56 : 0; K < std::min(W.P.size(), I + 56); ++K) Slope[K] = true; }
 		for (size_t I = 1; I + 1 < W.P.size(); ++I)
 		{
 			const auto [X, Y] = W.P[I];
 			const double A = std::atan2(W.P[I + 1].second - W.P[I - 1].second, W.P[I + 1].first - W.P[I - 1].first), S = W.First + (double)I * Track::Step;
 			bool Is_ = false;
-			for (const Street& R : Map->Streets) { const double Q = R.Along(X, Y, 1); Is_ |= R.Half > 3 && Q > 2 && Q < R.L - 2 && std::abs(R.Left(X, Y, 1)) < R.Half && std::abs(std::sin(A - R.Heading(1))) > 0.3; }
+			for (const Street& R : Map->Streets) { const double Q = R.Along(X, Y, 1); Is_ |= Q > 2 && Q < R.L - 2 && R.Holds(X, Y) && std::abs(std::sin(A - R.Heading(1))) > 0.3; }
 			for (const Junction& K : Map->Junctions) if (X > K.X0 - 8 && X < K.X1 + 8 && Y > K.Y0 - 8 && Y < K.Y1 + 8) Is_ = false;
 			if (!Slope[I]) for (const Box& K : Map->Bends) if (K.Inside(X, Y)) Is_ = false;
 			if (Is_ && !Was && (To.empty() || S - To.back().Out > 6)) To.push_back({S, S, false});
@@ -482,8 +492,8 @@ private:
 	// Does anybody come to this part of the way within so many seconds?
 	bool Crowded(const Track& W, double In, double Out, double Seconds) const
 	{
-		for (const Car_& C : Cars)
-			for (double S = C.B - Long; S < C.B + (C.Rest > 4 ? 0 : std::max(C.V, 3.0) * Seconds + 3) && S < C.T.End(); S += 1.2) { const Point P = Spot(C, S); for (double Q = In; Q < Out + 5; Q += 1) { const Point K = W.At(Q); if (std::hypot(P.first - K.first, P.second - K.second) < 2.3) return true; } }
+		for (const Car_& C : Cars)                                            // who has just set off will be faster soon
+			for (double S = C.B - Long, Ends_ = C.B + (C.Rest > 4 ? 0 : std::max(3 * Seconds, 6 * (Seconds - 1) - std::pow(std::max(6 - C.V, 0.0), 2) / 2.4) + 3); S < Ends_ && S < C.T.End(); S += 1.2) { const Point P = Spot(C, S); for (double Q = In; Q < Out + 5; Q += 1) { const Point K = W.At(Q); if (std::hypot(P.first - K.first, P.second - K.second) < 2.3) return true; } }
 		return false;
 	}
 	static double Left(const Signals& C, const std::string& Phase)            // seconds the lamp stays green
@@ -506,8 +516,8 @@ private:
 		const Junction& K = Map->Junctions[(size_t)J];
 		const auto Line = [&](int Side, bool In) -> std::pair<Point, double>   // where it crosses the edge of the box, and its heading
 		{
-			const double H = (Side + (In ? 2 : 0)) * 1.5707963267949, D = K.Arms[Side].On >= 0 ? Lane(Map->Streets[(size_t)K.Arms[Side].On].Half) : 0;
-			const double Mx = Side == 0 ? K.X1 : Side == 2 ? K.X0 : (K.X0 + K.X1) / 2, My_ = Side == 1 ? K.Y1 : Side == 3 ? K.Y0 : (K.Y0 + K.Y1) / 2;
+			const double H = (Side + (In ? 2 : 0)) * 1.5707963267949, D = K.Arms[Side].On >= 0 ? Lane(Map->Streets[(size_t)K.Arms[Side].On].Side(In ? K.Arms[Side].Way : -K.Arms[Side].Way)) : 0;
+			const double Mx = Side == 0 ? K.X1 : Side == 2 ? K.X0 : K.Mx, My_ = Side == 1 ? K.Y1 : Side == 3 ? K.Y0 : K.My;
 			return {{Mx - D * std::sin(H), My_ + D * std::cos(H)}, H};
 		};
 		const auto [P, Ha] = Line(A, true);
@@ -583,7 +593,7 @@ private:
 			{
 				const Street& R = Map->Streets[I];
 				const double A = R.Along(Fx, Fy, W), H = std::abs(Wrap(Me.Yaw - R.Heading(W)));
-				if (A < -1 || A > R.L + Long || std::abs(R.Left(Me.X, Me.Y, W)) > R.Half + 0.3 || H >= Best) continue;
+				if (A < -1 || A > R.L + Long || !R.Holds(Me.X, Me.Y, 0.3) || H >= Best) continue;
 				Best = H; My.On = (int)I; My.Way = W; My.S = A; My.D = R.Left(Me.X, Me.Y, W); My.H = Wrap(Me.Yaw - R.Heading(W));
 			}
 		if (My.In >= 0) { const Junction& K = Map->Junctions[(size_t)My.In]; if (!K.Inside(Fx, Fy) && !K.Inside(Rx, Ry) && !K.Inside(Me.X, Me.Y)) My.In = -1; }
@@ -607,7 +617,7 @@ private:
 		if (!Judged && G.Sign && !G.Stood) return Block_::Sign;
 		if (Judged && !G.Phase.empty() && Clock.Car(G.Phase) == Lamp::Red) return Block_::None;      // its own affair
 		const bool Turn = Real && Way(G.From, G.To) != 0;
-		const double Leave = Takes(G.Out + (Real ? Long : 0) - B, V, Turn ? 3.0 : Real ? 4.8 : 3.4), Come = Takes(G.In - B, V, 5);
+		const double Leave = Takes(G.Out + (Real ? Long : 0) - B, V, Real && Who < 0 && Map->Junctions[(size_t)G.J].Tight ? 2.0 : Turn ? 3.0 : Real ? 4.8 : 3.4), Come = Takes(G.In - B, V, 5);
 		// somebody is in there, or has been let in
 		for (size_t I = 0; I < Cars.size(); ++I)
 		{
@@ -748,7 +758,9 @@ private:
 					if (Bare(W, C, S, M) > (Shy ? 0.4 : 0.12)) continue;
 				}
 				if (S < B + 0.6 && std::cos(M.Yaw - A) < -0.5 && !M.Walks) continue;      // it is just passing
-				return {S - B, M.Walks ? 0 : std::max(0.0, M.V * std::cos(M.Yaw - A)), M.Id, !M.Walks && M.V > 0.5 && std::cos(M.Yaw - A) < 0.6};      // Over: it only drives across
+				double At = S;
+				if (M.Walks && S > B) { double Lo = S - 0.5; for (int I = 0; I < 4; ++I) { const double Q = (Lo + At) / 2; const Point K = C ? Spot(*C, Q) : W.At(Q); if (Off(M, K.first, K.second) > Wide / 2 + 0.75) Lo = Q; else At = Q; } }      // not in steps: it would brake in jerks
+				return {At - B, M.Walks ? 0 : std::max(0.0, M.V * std::cos(M.Yaw - A)), M.Id, !M.Walks && M.V > 0.5 && std::cos(M.Yaw - A) < 0.6};      // Over: it only drives across
 			}
 		}
 		return F;
@@ -784,13 +796,13 @@ private:
 					const Outline& O = Through((int)J, A, B);
 					if (O.size() < 4) continue;
 					// the usual way from the bumper on: straight to the crossing and through it
-					const Point P = On({My.On, My.Way}, My.S, Lane(R.Half));
+					const Point P = On({My.On, My.Way}, My.S, Lane(R.Side(My.Way)));
 					Outline All_ = {P}; if (Q.Edge - My.S > 1.6) All_.insert(All_.end(), O.begin(), O.end()); else All_ = O;
 					const Arm& Z = Map->Junctions[J].Arms[B];
 					if (Z.On >= 0)                                                     // and on along its lane
 					{
 						const Node N = {Z.On, -Z.Way}; const Street& V = Map->Streets[(size_t)Z.On]; const double L = V.Along(All_.back().first, All_.back().second, N.Way);
-						for (const double S : {6.0, 17.0}) All_.push_back(On(N, L + S, Lane(V.Half)));
+						for (const double S : {6.0, 17.0}) All_.push_back(On(N, L + S, Lane(V.Side(N.Way))));
 					}
 					else { const Point E = All_.back(), D = All_[All_.size() - 2]; const double L = std::hypot(E.first - D.first, E.second - D.second); All_.push_back({E.first + (E.first - D.first) / L * 17, E.second + (E.second - D.second) / L * 17}); }
 					Escort K; K.Take(*this, All_);
@@ -800,7 +812,7 @@ private:
 		for (size_t I = 0; I < Map->Blocks.size(); ++I)                       // something in its way, and somebody comes from the other side
 		{
 			const Block& Q = Map->Blocks[I];
-			if (Q.On != My.On || Q.Side != My.Way || Edge_[I] - Wide + Lane(R.Half) > 1.0) continue;
+			if (Q.On != My.On || Q.Side != My.Way || Edge_[I] - Wide + Lane(R.Side(-Q.Side)) > 1.0) continue;
 			const double A = My.Way > 0 ? Q.From : R.L - Q.To;
 			if (A - My.S > 26 || A - My.S < 1) continue;
 			for (const Car_& C : Cars) for (const Track::Gate& G : C.T.Gates) if (G.J == (int)(Crossings() + I) && G.From == 1 && C.B - Long < G.Out && (G.In - C.B) / std::max(C.V, 3.0) < 9) return true;
@@ -833,7 +845,8 @@ private:
 		const auto Follow = [&](double Gap, double V, double Stand, double Time) { const double S = Stand + std::max(0.0, C.V * Time + C.V * (C.V - V) / 3.06), Q = S / std::max(Gap, 0.05); return Open - 1.3 * Q * Q; };
 		C.Cause.clear();
 		if (F.Gap < 1e8) C.Cause = "front " + std::to_string(F.Who) + " " + std::to_string(F.Gap).substr(0, 4);
-		if (F.Gap < 1e8) A = std::min(A, Follow(F.Gap, F.V, F.Who >= 1000 ? 1.6 : F.Who == -1 && Broken() ? 8.0 : F.Over ? 0.5 : 2.0, F.Over ? 0.5 : 1.1));
+		if (F.Gap < 1e8 && F.Who >= 1000) A = std::min(A, Follow(F.Gap + 0.25, F.V, 0.45, 0.5));      // like in front of a line: that is where it stands for them
+		else if (F.Gap < 1e8) A = std::min(A, Follow(F.Gap, F.V, F.Who == -1 && Broken() ? 8.0 : F.Over ? 0.5 : 2.0, F.Over ? 0.5 : 1.1));
 		C.Stops = F.Gap > 1e8 || F.Who < 0 || F.Who >= 1000 ? F.V < 1 && F.Gap < 1e8 ? F.Gap - 2 : 1e9 : std::max(0.0, F.Gap - 2 + Cars[(size_t)F.Who].Stops);
 		Felt(C, I, F);
 		// somebody else drives round something and needs this lane
@@ -1064,7 +1077,7 @@ private:
 		const Street& R = Map->Streets[(size_t)My.On];
 		double Now_ = -9; for (double S = A; S <= Z; S += 0.5) Now_ = std::max(Now_, R.Left(C.T.At(S).first, C.T.At(S).second, My.Way));
 		const double Right = My.D - std::abs(std::sin(My.H)) * Long / 2 - std::abs(std::cos(My.H)) * Wide / 2, Swing = std::abs(Wrap(C.T.Heading(A - 4.5) - C.T.Heading(A))) > 0.1 ? 0.6 : 0, D = Right - 0.9 - Swing - Wide / 2, Need = D - Now_;      // more when it comes round a corner: its front swings out
-		if (Need >= -0.05 || D < -(R.Half - Wide / 2 - 0.4)) return;
+		if (Need >= -0.05 || D < -(R.Side(-My.Way) - Wide / 2 - 0.4)) return;
 		const bool AtSide = Now_ - D - Swing < 1.6;
 		if (!AtSide && (!Broken() || C.Rest < 6)) return;
 		if (F.Gap < 1e8 && F.Who != -1 && F.Who < 1000) return;                // one after the other
@@ -1137,6 +1150,6 @@ private:
 		W.Crosses = true; W.Wants = false; W.Corner = Other(W.Corner, W.Zebra); W.Way = {To, Nook(W.Corner, 0.6 * (double)I)};
 	}
 	int Other(int K, int Zebra) const { const bool Flat = std::abs(std::cos(Map->Zebras[(size_t)Zebra].Yaw)) > 0.7; return Flat ? (K == 0 ? 1 : K == 1 ? 0 : K == 2 ? 3 : 2) : (K == 0 ? 3 : K == 3 ? 0 : K == 1 ? 2 : 1); }
-	std::pair<Point, Point> Ends(int Zebra) const { const Solid& Z = Map->Zebras[(size_t)Zebra]; const double H = Z.L / 2 + 0.8, C = std::cos(Z.Yaw), S = std::sin(Z.Yaw); return {{Z.X - H * C, Z.Y - H * S}, {Z.X + H * C, Z.Y + H * S}}; }
+	std::pair<Point, Point> Ends(int Zebra) const { const Solid& Z = Map->Zebras[(size_t)Zebra]; const double H = Z.L / 2 + 1.05, C = std::cos(Z.Yaw), S = std::sin(Z.Yaw); return {{Z.X - H * C, Z.Y - H * S}, {Z.X + H * C, Z.Y + H * S}}; }
 };
 }

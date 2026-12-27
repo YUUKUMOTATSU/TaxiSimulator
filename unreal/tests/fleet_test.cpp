@@ -21,7 +21,7 @@ struct Yard2                                    // the course with everybody on 
 	}
 };
 
-struct Tally_ { double Metres = 0, Longest = 0, Least = 1e9, Kerb = 1e9, Hard = 0; std::string Where; int Touches = 0, Reds = 0, Signs = 0, Crossed = 0, Passed = 0; std::string First; };
+struct Tally_ { double Metres = 0, Longest = 0, Least = 1e9, Kerb = 1e9, Hard = 0, Bent = 0; std::string Where, Kink; int Touches = 0, Reds = 0, Signs = 0, Crossed = 0, Passed = 0; std::string First; };
 
 // So many seconds with a learner who stands somewhere, or nobody.
 static double TraceFrom = 1e9, TraceTo = 0;
@@ -32,6 +32,7 @@ static Tally_ Run(Yard2& W, const Learner& Me, double Seconds, bool Kerbs)
 	std::vector<double> Was(W.F.Cars.size(), 0), Before(W.F.Cars.size(), 0);
 	std::vector<bool> On(W.F.Walkers.size(), false);
 	std::vector<char> Behind(W.F.Cars.size(), 0);
+	std::vector<Mover> Then;                                                  // a metre ago
 	int N = 0;
 	for (double T = 0; T < Seconds; T += Dt, ++N)
 	{
@@ -51,6 +52,14 @@ static Tally_ Run(Yard2& W, const Learner& Me, double Seconds, bool Kerbs)
 						if (!G.Phase.empty() && W.Y.Clock.Car(G.Phase) == Lamp::Red) { ++R.Reds; if (R.First.empty()) R.First = Say("red at %.1f s, car %d (%.1f, %.1f)", T, (int)I, All[I].X, All[I].Y); }
 						if (G.Sign && !G.Stood) ++R.Signs;
 					}
+		}
+		if (Then.empty()) Then = All;
+		for (size_t I = 0; I < W.F.Cars.size(); ++I)                          // nobody jumps to the side: a turn has a radius
+		{
+			const double D = std::hypot(All[I].X - Then[I].X, All[I].Y - Then[I].Y);
+			if (D < 1) continue;
+			if (const double K = std::abs(Wrap(All[I].Yaw - Then[I].Yaw)) / D; D < 2 && K > R.Bent) { R.Bent = K; if (K > 0.35) R.Kink = Say("kink of %.2f at %.1f s: car %d (%.1f, %.1f) %.0f deg", K, T, (int)I, All[I].X, All[I].Y, All[I].Yaw * 57.3); }
+			Then[I] = All[I];
 		}
 		for (size_t I = 0; I < W.F.Walkers.size(); ++I) { if (W.F.Walkers[I].Crosses && !On[I]) ++R.Crossed; On[I] = W.F.Walkers[I].Crosses; }
 		if (N % 2) continue;
@@ -101,11 +110,11 @@ int main(int Argc, char** Argv)
 			Learner None; None.Is = false;
 			const Tally_ R = Run(W, None, Hours * 3600, true);
 			const double Mean = R.Metres / Cars / (Hours * 3600) * 3.6;
-			Check(W.Error.empty() && !R.Touches && !R.Reds && !R.Signs && W.F.Moves == 0 && R.Longest < Fleet::Patience && R.Kerb > 0.1 && Mean > 9 && R.Hard < 4 && R.Crossed > 20 * Hours,
-				Say("%d cars and 3 people for %.1f h: %.1f km/h on average, stood %.0f s at most, nearest %.2f m, kerb %.2f m, %.1f m/s2, %d touches, %d reds, %d signs missed, %d put elsewhere, %d walks over a zebra  %s  %s", Cars, Hours, Mean, R.Longest, R.Least, R.Kerb, R.Hard, R.Touches, R.Reds, R.Signs, W.F.Moves, R.Crossed, R.First.c_str(), R.Where.c_str()));
+			Check(W.Error.empty() && !R.Touches && !R.Reds && !R.Signs && W.F.Moves == 0 && R.Longest < Fleet::Patience && R.Kerb > 0.1 && Mean > 9 && R.Hard < 4 && R.Bent < 0.35 && R.Crossed > 20 * Hours,
+				Say("%d cars and 3 people for %.1f h: %.1f km/h on average, stood %.0f s at most, nearest %.2f m, kerb %.2f m, %.1f m/s2, %d touches, %d reds, %d signs missed, %d put elsewhere, %d walks over a zebra, radius %.1f m at least  %s  %s  %s", Cars, Hours, Mean, R.Longest, R.Least, R.Kerb, R.Hard, R.Touches, R.Reds, R.Signs, W.F.Moves, R.Crossed, 1 / std::max(R.Bent, 1e-3), R.First.c_str(), R.Where.c_str(), R.Kink.c_str()));
 		}
 	const struct { const char* What; double X, Y, Yaw; bool Pass; } Stands[] = {
-		{"at the pole of the start", 38 - 2.2, 113.45, 0, true}, {"at the pole of the end", 22 - 2.2, 113.45, 0, true}, {"in the lane of the west street", 2.3, 40, 90, true}, {"in the lane of the main street", 25.75, 78, 90, true}, {"on the far side of the parked car", 4.9, 58, 90, false}, {"in the middle of the crossing with the signals", 27.6, 48.5, 60, false},
+		{"at the pole of the start", 42 - 2.2, 114.22, 0, true}, {"in the lane of the west street", 2.45, 40, 90, true}, {"in the lane of the main street", 22.65, 78, 90, true}, {"on the far side of the parked car", 4.9, 58, 90, false}, {"in the middle of the crossing with the signals", 24.7, 48.6, 60, false},
 	};
 	for (const auto& S : Stands)
 	{
@@ -117,7 +126,7 @@ int main(int Argc, char** Argv)
 		Check(!R.Touches && (!S.Pass || (R.Passed > 2 && R.Longest < Fleet::Patience)), Say("the learner stands %s: %d cars came past, stood %.0f s at most, nearest %.2f m, %d touches, %d put elsewhere  %s", S.What, R.Passed, R.Longest, R.Least, R.Touches, W.F.Moves, R.First.c_str()));
 	}
 	// it stands like a car that broke down, and drives off just when somebody goes round it: they let it go and come in behind it
-	for (auto S : {Stands[2], Stands[3]})
+	for (auto S : {Stands[1], Stands[2]})
 	{
 		if (Only >= 0 && Case++ != Only) continue;
 		if (S.X < 10) S.Y = 22;                     // it must not stop in the crossing
@@ -156,7 +165,7 @@ int main(int Argc, char** Argv)
 		{
 			if (N++ % 9) continue;
 			Yard2 W(5, 1, 3 + N % 5);
-			const Street& R = W.Map.Streets[K]; const double A = R.Heading(Way), D = (R.Half > 4.2 ? 2.2 : R.Half / 2) + Left; const Point P{(Way > 0 ? R.X0 : R.X1) + S * std::cos(A) - D * std::sin(A), (Way > 0 ? R.Y0 : R.Y1) + S * std::sin(A) + D * std::cos(A)};
+			const Street& R = W.Map.Streets[K]; const double A = R.Heading(Way), D = (R.Side(Way) > 4.2 ? 2.2 : R.Side(Way) / 2) + Left; const Point P{(Way > 0 ? R.X0 : R.X1) + S * std::cos(A) - D * std::sin(A), (Way > 0 ? R.Y0 : R.Y1) + S * std::sin(A) + D * std::cos(A)};
 			Learner Me; Me.X = P.first; Me.Y = P.second; Me.Yaw = R.Heading(Way);
 			W.F.Clear(Me.X, Me.Y);
 			const Tally_ T = Run(W, Me, Hours * 800, false);

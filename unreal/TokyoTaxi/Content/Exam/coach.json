@@ -1,0 +1,235 @@
+{
+	"note": "The coach shows every item of practice.json (Sim/Coach.h): he drives it himself without a mistake and says what he is about to do before he does it. way: the corners of the way, x, y, radius, for the middle of the rear axle, from where the item begins; a name is a narrow passage, @ and the radius of its bends behind it if they have none. caps: no faster than this from one place to another. do: at the place where the front bumper is at x or y (without one: right after the one before) look:<where> [seconds], signal:left|right|off, hand:on|off, gear:P|R|N|D, window:down|up, belt:on|off, key:run|off, stop, go, wait:<seconds>, green:A|B, gas:<pedal> <seconds>, talk (nothing). before, after: on foot and in the cabin: side:0..3 (front, left, rear, right), behind, open:<metres>, shut:<metres>, press, eyes:<where>, menu:<row> [where the slide goes], menu:shut, lock, belt, start. say is also spoken (unreal/voice.ps1), so no names of buttons there; why is only read. words: what the lines for eyes, hands and feet say.",
+	"words": {
+		"look:room": "看车内后视镜", "look:left_mirror": "看左侧镜", "look:right_mirror": "看右侧镜", "look:left": "看左边", "look:right": "看右边", "look:back_left": "转头看左后方", "look:back_right": "转头看右后方", "look:dials": "看仪表", "look:ahead": "看前方远处",
+		"signal:left": "打左转灯（{left}）", "signal:right": "打右转灯（{right}）", "signal:off": "关掉转向灯",
+		"hand:on": "拉手刹（{hand}）", "hand:off": "放手刹（{hand}）", "gear:P": "挂 P（{to_p}）", "gear:R": "挂 R", "gear:N": "挂 N", "gear:D": "挂 D（{to_d}）",
+		"window:down": "打开车窗（{window}）", "window:up": "关上车窗（{window}）", "belt:on": "系安全带（{belt}）", "belt:off": "解开安全带（{belt}）", "key:run": "点火（{start}）", "key:off": "熄火（{start}）", "horn": "按喇叭",
+		"stop": "停住", "light": "看信号灯", "go": "起步",
+		"gas": "轻踩油门（{gas}）", "keep": "稳住油门", "creep": "松开刹车，慢慢蠕行", "coast": "松开油门，滑行", "brake": "轻踩刹车，减到 {} 以下", "halt": "踩刹车，慢慢停住（{brake}）", "hold": "踩住刹车（{brake}）", "rest": "离开踏板",
+		"wheel:left": "向左打", "wheel:right": "向右打", "wheel:full_left": "向左打满", "wheel:full_right": "向右打满", "wheel:back": "回方向", "wheel:keep": "把住方向", "wheel:straight": "方向盘正中",
+		"walk": "走过去（{walk}）", "door:hold": "按住 {door}", "door:press": "按 {door}", "menu:open": "{cabin} 打开菜单", "menu:move": "菜单里上下选择", "menu:slide": "左右推，调到绿色的一段", "menu:mirror": "{adjust}，把镜子调正", "menu:shut": "收起菜单（{back}）", "lock": "锁车门（{lock}）"
+	},
+	"items": [
+		{
+			"id": "board",
+			"before": [
+				{"do": "side:0", "say": "先看车头：车底有没有人、有没有东西", "why": "绕车检查从车头开始，逆时针走一圈"},
+				{"do": "side:1", "say": "走到左侧，看左边的车底和轮胎", "why": "小孩和猫最容易蹲在车的旁边"},
+				{"do": "side:2", "say": "再看车尾", "why": "上车以后这里就看不见了"},
+				{"do": "side:3", "say": "最后看右侧", "why": "前、左、后、右，四面都看过才算一圈"},
+				{"do": "behind", "say": "开门前，先看右后方有没有车过来", "why": "不看就开门，门会撞上从后面来的自行车"},
+				{"do": "open:0.9", "say": "没有人，拉开车门"},
+				{"do": "press", "say": "上车坐好"},
+				{"do": "shut:0.1", "say": "关门，到十厘米左右先停一下", "why": "确认没有夹到东西，也没有人靠近"},
+				{"do": "eyes:back_right 0.9"},
+				{"do": "shut:0", "say": "再关紧"},
+				{"do": "menu:lock", "say": "锁好车门", "why": "顺序：关门、锁门、座椅、镜子、安全带、点火"},
+				{"do": "menu:seat 0.5", "say": "调座椅：刹车踩到底，膝盖还有一点弯"},
+				{"do": "menu:back 0.5", "say": "调靠背：手腕能搭到方向盘的最上面"},
+				{"do": "menu:wheel 0.5", "say": "调方向盘：不要挡住仪表"},
+				{"do": "menu:room", "say": "调车内镜：能看见整个后窗", "why": "一边看着镜子，一边用左手调"},
+				{"do": "menu:left", "say": "左侧镜：车身占四分之一，地平线在中间"},
+				{"do": "menu:right", "say": "右侧镜也一样"},
+				{"do": "menu:shut"},
+				{"do": "belt", "say": "系好安全带", "why": "忘了系就起步，扣 10 分"},
+				{"do": "start", "say": "踩住刹车，按启动键点火"},
+				{"do": "eyes:dials 1.2", "say": "看一眼仪表，警告灯都灭了，就可以出发"}
+			]
+		},
+		{
+			"id": "start", "kmh": 15,
+			"way": [[42.5, 114.15, 22], [51.5, 112.3, 22], [76.2, 112.3, 15.35], [76.2, 70, 0]],
+			"do": [
+				{"do": ["belt:on", "wait:0.6"], "say": "先系好安全带"},
+				{"do": ["key:run", "wait:0.8"], "say": "踩住刹车，点火"},
+				{"do": ["look:room 0.8", "look:left_mirror 0.8", "look:right_mirror 0.8", "wait:2.5"], "say": "看三面镜子：车内、左侧、右侧", "why": "先知道后面和两边有没有车"},
+				{"do": ["gear:D", "wait:0.5"], "say": "踩着刹车，挂到 D"},
+				{"do": ["signal:right", "wait:3"], "say": "打右转灯，亮三秒再动", "why": "让后面的车知道你要从路边出来"},
+				{"do": ["look:back_right 0.9", "wait:1", "hand:off", "wait:0.2", "go"], "say": "最后转头看右后方，没有车，放手刹起步", "why": "镜子照不到的地方只能转头看；看完三秒以内就要动"},
+				{"x": 48, "do": "talk", "say": "油门轻轻踩，慢慢并进车道"},
+				{"x": 66, "do": "signal:off", "say": "车身走直了，关掉转向灯"},
+				{"y": 82, "do": "stop", "say": "靠左走过弯道。示范到这里"}
+			]
+		},
+		{
+			"id": "obstacle", "kmh": 14,
+			"way": [[2.45, 52, 25], [3.98, 61, 25], [3.98, 82, 25], [2.45, 91, 25], [2.45, 106, 0]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "挂 D，放手刹，起步"},
+				{"y": 38, "do": "signal:right", "say": "前面停着一辆车，先打右转灯", "why": "变线前三秒打灯，后面的车才来得及反应"},
+				{"y": 44, "do": ["look:room 0.6", "look:right_mirror 0.6", "look:back_right 0.7"], "say": "看车内镜、右侧镜，再转头看右后方", "why": "看完三秒以内开始变线，拖久了要重新看"},
+				{"y": 57, "do": "talk", "say": "慢慢向右，离车一米以上", "why": "车里的人可能突然开门；离得太近扣 20 分"},
+				{"y": 68.5, "do": "signal:off"},
+				{"y": 69.5, "do": "signal:left", "say": "过了车头，打左转灯，准备回去"},
+				{"y": 74, "do": ["look:room 0.5", "look:left_mirror 0.5", "look:back_left 0.6"], "say": "看车内镜、左侧镜，再看左后方"},
+				{"y": 97.5, "do": "signal:off", "say": "回到左边走直，关灯"},
+				{"y": 101, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "speed", "kmh": 29,
+			"way": [[77.25, -0.5, 16.4], [30, -0.5, 0]], "caps": [["y", 19, "x", 58, 17], ["x", 58, "x", 20, 20]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "挂 D，放手刹，起步"},
+				{"y": 79, "do": "talk", "say": "车身摆正，尽快加速到三十", "why": "指示速度 30：慢 5 以上扣 10 分，超过扣 20 分"},
+				{"y": 55, "do": "look:dials 0.4", "say": "快快地看一眼速度表，保持二十六到三十"},
+				{"y": 41, "do": "talk", "say": "弯前先轻点一下刹车，再慢慢减到二十以下", "why": "分几次踩：第一次是让后面的车看见刹车灯"},
+				{"y": 16, "do": "talk", "say": "进弯前松开刹车，匀速转过去"},
+				{"x": 40, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "bend", "kmh": 23,
+			"way": [[77.25, -0.5, 16.4], [19, -0.5, 0]], "caps": [["y", 20, "x", 57, 16]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "挂 D，放手刹，起步"},
+				{"y": 44, "do": "talk", "say": "直线上可以加速到二十多"},
+				{"y": 32, "do": "talk", "say": "进弯之前，在直线上减到二十以下", "why": "弯里踩刹车扣 20 分，所以减速要在弯前做完"},
+				{"y": 15, "do": "talk", "say": "松开刹车，眼睛看着弯的出口", "why": "不要盯着车头：眼睛看哪里，车就往哪里走"},
+				{"x": 56, "do": "talk", "say": "车身摆正了，再慢慢加速"},
+				{"x": 33, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "left", "kmh": 18,
+			"way": [[47.85, 73.7, 25], [47.45, 82.7, 25], [47.45, 107.6, 4.4], [25, 107.6, 0]], "caps": [["y", 101.5, "x", 38, 9]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "挂 D，放手刹，起步"},
+				{"y": 72, "do": "signal:left", "say": "离路口三十米，打左转灯"},
+				{"y": 80, "do": ["look:left_mirror 0.6", "look:back_left 0.6"], "say": "看左侧镜和左后方，靠左一米以内", "why": "左边不留空，自行车就不会钻进来"},
+				{"y": 100.8, "do": ["stop", "wait:0.6"], "say": "一时停止：停止线前完全停住", "why": "车轮不转才算停，离线两米以内；没停住就中止考试"},
+				{"do": ["look:left 0.8", "look:right 0.8", "wait:1.7"], "say": "看左，再看右"},
+				{"do": ["look:back_left 0.7", "wait:0.5", "go"], "say": "再看一眼左后方，慢慢左转", "why": "转弯前最后一眼，防止卷进左边的自行车"},
+				{"y": 105, "do": "talk", "say": "贴着左边转，后轮离路边一米以内"},
+				{"x": 35, "do": "stop", "say": "车身走直。示范到这里"}
+			]
+		},
+		{
+			"id": "signal", "kmh": 20, "clock": 23,
+			"way": [[22.65, 76, 0]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "挂 D 起步，眼睛先看远处的信号灯"},
+				{"y": 40.35, "do": ["stop", "wait:0.3"], "say": "红灯，停在停止线前", "why": "黄灯也一样：停得下就停。闯灯直接中止"},
+				{"do": "green:A", "say": "等绿灯，不要提前松刹车"},
+				{"do": ["look:left 0.6", "look:right 0.6", "wait:1.2", "go"], "say": "绿灯亮了，看左右和人行横道再走", "why": "五秒以内起步；最后一刻可能还有人在过马路"},
+				{"y": 50, "do": "talk", "say": "走直线通过，不要停在路口里"},
+				{"y": 68, "do": "stop", "say": "过完人行横道。示范到这里"}
+			]
+		},
+		{
+			"id": "right", "kmh": 18, "clock": 23,
+			"way": [[22.65, 19.5, 20], [23.35, 27.5, 20], [23.35, 51, 6.2], [60, 51, 0]], "caps": [["y", 42, "x", 34, 12]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "signal:right", "wait:0.5", "go"], "say": "挂 D，打右转灯，起步", "why": "离路口三十米就要打灯，这里马上就打"},
+				{"y": 17, "do": ["look:right_mirror 0.6", "look:back_right 0.6"], "say": "看右侧镜和右后方，靠近中线", "why": "右转前离中线 0.5 米以内"},
+				{"y": 40.35, "do": ["stop", "wait:0.3"], "say": "红灯，停在停止线前"},
+				{"do": "green:A", "say": "等绿灯"},
+				{"do": ["look:right 0.7", "look:back_right 0.6", "wait:1.3", "go"], "say": "绿灯：看右边的人行横道和右后方"},
+				{"y": 47, "do": "talk", "say": "开到路口中心的内侧，再慢慢右转", "why": "切得太早扣 5 分；车速不超过 15"},
+				{"x": 33, "do": "talk", "say": "转完回正方向，靠左走"},
+				{"x": 39.5, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "s", "kmh": 11, "side": 1.2,
+			"way": [[22.65, 85, 25], [22.45, 91, 25], [22.45, 100.5, 3.9], "S 路 1", [2.45, 80.87, 5], [2.45, 105, 0]], "caps": [["y", 97, "x", 4.5, 6]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "signal:left", "wait:0.5", "go"], "say": "挂 D，打左转灯，靠左慢慢走"},
+				{"y": 92.5, "do": ["look:left_mirror 0.6", "look:back_left 0.6"], "say": "看左侧镜和左后方", "why": "进去之前最后一眼：左后轮旁边有没有自行车"},
+				{"y": 98, "do": "talk", "say": "松开刹车，怠速慢慢进去", "why": "S 路里不踩油门，快慢只用刹车控制"},
+				{"x": 17, "do": "talk", "say": "第一个弯向左，车头沿着外侧走", "why": "后轮比前轮走得靠内，车头要尽量走外侧"},
+				{"y": 92.4, "do": "talk", "say": "早一点回方向，准备向右打", "why": "两个弯中间几乎没有直线，回慢了就来不及"},
+				{"y": 84, "do": "signal:right", "say": "出口之前，打右转灯"},
+				{"x": 11.5, "do": ["look:left 0.6", "look:right 0.6", "look:back_right 0.6"], "say": "看左、看右，再看右后方"},
+				{"x": 8.4, "do": "signal:right"},
+				{"x": 6, "do": "signal:right"},
+				{"y": 85, "do": "talk", "say": "转出去，靠左走"},
+				{"y": 94, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "crank", "kmh": 11, "side": 1.2,
+			"way": [[47.85, 25, 25], [47.6, 31, 25], [47.6, 39.45, 4.7], "直角弯 1@4.0", [22.65, 27.45, 4.8], [22.65, 60, 0]], "caps": [["y", 36, "x", 24, 5]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "signal:left", "wait:0.5", "go"], "say": "挂 D，打左转灯，靠左慢慢走"},
+				{"y": 29, "do": ["look:left_mirror 0.6", "look:back_left 0.6"], "say": "看左侧镜和左后方"},
+				{"y": 37, "do": "talk", "say": "怠速慢慢进去，走在路的中间偏外", "why": "直角弯里不踩油门，用刹车控制速度"},
+				{"x": 41, "do": "talk", "say": "车头快到对面路缘，方向盘向左打满", "why": "打早了，左后轮会压上里面的角"},
+				{"y": 32, "do": "talk", "say": "第二个弯：等车头快到对面，再向右打满", "why": "小心车头碰到标杆，也看着右后轮"},
+				{"x": 30.6, "do": "signal:right", "say": "出口之前，打右转灯"},
+				{"x": 29.4, "do": ["look:left 0.6", "look:right 0.6", "look:back_right 0.6"], "say": "看左、看右，再看右后方"},
+				{"x": 28.4, "do": "signal:right"},
+				{"x": 25.6, "do": "signal:right"},
+				{"y": 30, "do": "talk", "say": "转出去，靠左走"},
+				{"y": 34.4, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "hill", "kmh": 12,
+			"way": [[71.1, 3.6, 14], [82.7, 17.5, 10], [82.7, 72, 0]], "caps": [["y", 33, "y", 70, 9.5]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "挂 D 起步，左转上坡，靠左走"},
+				{"y": 31.2, "do": ["stop", "wait:0.5"], "say": "在坡的中间停稳，踩住刹车"},
+				{"do": ["hand:on", "wait:0.5"], "say": "拉起手刹，车就不会后溜"},
+				{"do": ["look:room 0.7", "look:right_mirror 0.7", "wait:1.4"], "say": "看车内镜和右侧镜", "why": "和平地起步一样，每次都要确认"},
+				{"do": ["look:back_right 0.7", "wait:0.8", "gas:0.5 0.7", "hand:off", "go"], "say": "看右后方，先踩油门，车头抬起再放手刹", "why": "先放手刹会后溜：0.3 米扣 10 分，1 米中止"},
+				{"y": 38, "do": "talk", "say": "坡顶看不见对面，保持十二以下"},
+				{"y": 47, "do": "talk", "say": "下坡轻踩刹车，慢慢下去", "why": "下坡也是徐行，不能挂空挡"},
+				{"y": 64.5, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "rail", "kmh": 12,
+			"way": [[47.85, 22.5, 25], [48.38, 28.5, 25], [48.38, 37.5, 5.9], [80, 37.5, 0]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "signal:right", "wait:0.5", "go"], "say": "挂 D，打右转灯，起步"},
+				{"y": 25, "do": ["look:right_mirror 0.6", "look:back_right 0.6"], "say": "看右侧镜和右后方，慢慢右转"},
+				{"x": 52, "do": "window:down", "say": "打开车窗，听有没有警报声"},
+				{"x": 59.6, "do": ["stop", "wait:0.6"], "say": "停止线前完全停住", "why": "道口前不停，直接中止考试"},
+				{"do": ["quiet", "look:left 0.9", "look:right 0.9", "wait:1.9", "go"], "say": "看左、看右，对面有空位再走", "why": "对面堵着就进去，会停在铁轨上"},
+				{"x": 61.5, "do": "talk", "say": "一口气通过，中间不停、不换挡"},
+				{"x": 69, "do": ["stop", "window:up"], "say": "过完了，停稳，关上车窗"}
+			]
+		},
+		{
+			"id": "blind", "kmh": 18,
+			"way": [[47.85, 76, 0]], "caps": [["y", 38, "y", 54, 9]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "挂 D，放手刹，起步"},
+				{"y": 29, "do": "talk", "say": "前面路口两边被树挡住，减到十二以下", "why": "没有信号灯，也看不见左右：必须徐行，不徐行扣 20 分"},
+				{"y": 41, "do": ["look:left 0.7", "look:right 0.7"], "say": "看左、看右，慢慢探出去"},
+				{"y": 49, "do": "talk", "say": "没有车，保持慢速通过"},
+				{"y": 64, "do": "stop", "say": "示范到这里，停车"}
+			]
+		},
+		{
+			"id": "goal", "kmh": 12, "caps": [["x", 19, "x", 43, 8.5]],
+			"way": [[2.45, 112.3, 16.4], [26.5, 112.3, 18], [35.2, 114.22, 18], [60, 114.22, 0]],
+			"do": [
+				{"do": ["gear:D", "wait:0.3", "hand:off", "wait:0.2", "go"], "say": "起步，匀速转过弯道"},
+				{"x": 18.6, "do": "signal:left", "say": "到了路口，打左转灯", "why": "再早打，别人会以为你要在这个路口左转"},
+				{"x": 23, "do": ["look:room 0.5", "look:left_mirror 0.5", "look:back_left 0.6"], "say": "看车内镜、左侧镜，再看左后方"},
+				{"x": 31, "do": "talk", "say": "慢慢靠左，离路边三十厘米以内"},
+				{"x": 41.97, "do": ["stop", "wait:0.6"], "say": "车头和标杆对齐，停住", "why": "前后差 0.3 米以内"},
+				{"do": ["hand:on", "wait:0.5", "gear:P", "wait:0.4"], "say": "拉手刹，挂 P", "why": "忘了手刹、P 或熄火，每样扣 5 分"},
+				{"do": ["key:off", "signal:off", "wait:0.4"], "say": "熄火，关掉转向灯"},
+				{"do": ["belt:off", "wait:0.5"], "say": "解开安全带"}
+			],
+			"after": [
+				{"do": "menu:seat 0.95", "say": "座椅往后推，下车不碰方向盘"},
+				{"do": "menu:back 0.8"},
+				{"do": "menu:shut"},
+				{"do": "eyes:back_right 0.9", "say": "开门前，转头看右后方", "why": "下车也扣分：不看就开门扣 10 分"},
+				{"do": "open:0.1", "say": "开到十厘米左右先停一下"},
+				{"do": "eyes:back_right 0.9"},
+				{"do": "open:0.9", "say": "没有人，再打开"},
+				{"do": "press", "say": "下车"},
+				{"do": "shut:0.1", "say": "关门也一样，先停一下"},
+				{"do": "behind"},
+				{"do": "shut:0", "say": "再关紧"},
+				{"do": "lock", "say": "锁好车门，全部完成"}
+			]
+		}
+	]
+}

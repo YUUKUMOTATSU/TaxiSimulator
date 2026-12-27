@@ -100,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
 | 上下车；开门、关门 | ○：按住转动车门，松手停住 | 按住 Y |
 | 座椅、靠背、方向盘、镜子、门锁 | 长按 □ 打开，左摇杆或十字键选和调，× 确定 | Tab，方向键，回车 |
 | 在车外走路 / 看 / 锁车 | 左摇杆 / 右摇杆 / □ | W A S D / 鼠标 / ; |
-| 菜单（单项练习、带提示走路线、模拟考试、错题本、小测、自由练习） | 长按 OPTIONS | Esc |
+| 菜单（教练示范、单项练习、带提示走路线、模拟考试、错题本、小测、自由练习） | 长按 OPTIONS | Esc |
 | 回到这一项的入口重来 | OPTIONS | 退格 |
 | 成绩表 | 触摸板，或从菜单打开 | F3 |
 | 直接开始模拟考试 | | F4 |
@@ -112,7 +112,14 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
 
 考官一直在旁边打分：100 分起扣，70 分合格，项目、分数和中止条件照警察庁的场内考试标准。
 
-启动后先出菜单，三种练法打分方法完全一样，差别只在提示：
+启动后先出菜单。没学过的项目先看**教练示范**：教练自己把车开一遍，14 个单项和 4 条考试路线都有。
+
+- 每个动作之前先说一句做什么（中文语音和字幕），下面一行小字写为什么。话没说完动作就要到了时，画面会放慢，不会错过。
+- 左下角一直显示现在眼睛看哪里、手、脚和方向盘在做什么，接下来做什么、还有几米。
+- × 暂停，□ 半速慢放，CREATE 换视角（驾驶座、车后、俯视），OPTIONS 从头再看，△“我来开”：从这一项的入口换你自己做。键盘是同样动作的键（空格、G、C、退格、I）。
+- 每个示范都让考官打过分：100 分，一步不漏。
+
+自己开有三种练法，打分方法完全一样，差别只在提示：
 
 | | 下一步做什么 | 扣分什么时候显示 | 出现中止项目 |
 |---|---|---|---|
@@ -133,13 +140,13 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
   3. 试开到出发点，这一段不扣分。停好后考官宣布开始。
   4. 考官一段一段报路，字幕可以选中文、日文、两种都要或不显示。走错了考官会带你绕回来。
   5. 停到终点杆子旁边，拉手刹、挂 P、熄火，看后方，下车关门锁车，考试结束，这时才公布成绩表。
-- 考官的日语声音用 Windows 自带的语音合成在本机生成：先在 设置 → 时间和语言 → 语音 → 添加语音 里装日语，再运行一次下面这条。没有生成时只有字幕。
+- 考官的日语声音和教练的中文声音用 Windows 自带的语音合成在本机生成：先在 设置 → 时间和语言 → 语音 → 添加语音 里装日语（中文版 Windows 已经有中文），再运行一次下面这条。没有生成时只有字幕。
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File unreal\voice.ps1
   ```
 
-  想换男声，在后面加 `-Voice Ichiro`；说得太快，加 `-Rate 0.9`。读错的词写进 `TokyoTaxi/Content/Exam/readings.csv`，字幕不受影响。
+  想换男声，在后面加 `-Voice Ichiro`；说得太快，加 `-Rate 0.9`。教练的声音用 `-Coach Huihui`、`-CoachRate 1` 换。读错的词写进 `TokyoTaxi/Content/Exam/readings.csv`，字幕不受影响。
 
 - 考试中不显示数值，也不提示扣分。撞上、闯红灯、低于 70 分等会当场中止：画面停住，告诉你原因，可以从这个课题前重来（成绩不算正式），也可以看成绩表。想低于 70 分也开完，把 `DefaultExam.ini` 的 `KeepGoing` 改成 True。
 - 成绩表每一行写明哪一段、哪条口令、当时的数值和标准。
@@ -155,7 +162,7 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
 - 走错路不扣分，绕回来的路上犯的错照样扣。
 - 每次练习和考试都存成一个文本，在 `TokyoTaxi\Saved\Exam`：每 0.1 秒一行位置、速度、踏板、灯、视线，前面列出每处扣分的时间、地点、当时的数值、标准和条文。用记事本或 Excel 打开。觉得扣错了，看这个文件。
 
-要点卡和步骤在 `TokyoTaxi/Content/Exam/practice.json`，每条规则的正确做法在 `right.csv`，小测的题目在 `quiz.csv`，都可以直接改。
+教练示范说的话和动作在 `TokyoTaxi/Content/Exam/coach.json`（改了句子要重新生成声音），要点卡和步骤在 `practice.json`，每条规则的正确做法在 `right.csv`，小测的题目在 `quiz.csv`，都可以直接改。
 
 扣多少分、怎么写在 `TokyoTaxi/Content/Exam/points.csv`，判断用的界限（多少米、多少秒）在同一个目录的 `judge.json`，每个数旁边有说明，标着「標準」的来自警察庁标准，其余是可以调的初始值。改完重新启动就生效。
 

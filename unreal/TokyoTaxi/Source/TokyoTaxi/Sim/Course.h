@@ -198,6 +198,7 @@ struct Course : Yard
 		for (Island& I : Islands) I.Close();
 		for (const Json& O : J["areas"].A) Paints.push_back({O["color"].Text("white"), Clean(Rounded(Corners(O["pts"]), 0)), 0, O["lift"].Num()});
 		for (const Json& O : J["zebras"].A) Zebra(O);
+		for (const Json& O : J["hatches"].A) Hatch(O);
 		for (const Json& O : J["lines"].A) Line(O);
 		for (const Json& O : J["props"].A) Place(O, J["solid"]);
 		for (const Json& O : J["rows"].A) Row(O, J["solid"]);
@@ -324,6 +325,31 @@ private:
 			const double A = First + I * (S + G);
 			for (const Point& Q : Outline{{A, -H}, {A + S, -H}, {A + S, H}, {A, H}}) P.push_back({X0 + Q.first * Cx - Q.second * Cy, Y0 + Q.first * Cy + Q.second * Cx});
 			Paints.push_back({O["color"].Text("white"), P, 1});
+		}
+	}
+
+	// Slanting stripes over a convex area that nobody has to drive on: "angle" of the stripes, their "width", and "step" from one to the next.
+	void Hatch(const Json& O)
+	{
+		const Outline P = Clean(Rounded(Corners(O["pts"]), 0));
+		const double A = Rad(O["angle"].Num(45)), Nx = -std::sin(A), Ny = std::cos(A), W = O["width"].Num(0.3), Step = std::max(O["step"].Num(1.2), 0.2);
+		const auto Cut = [&](const Outline& Q, double D, double Side)         // what lies on that side of a line along the stripes
+		{
+			Outline R;
+			for (size_t I = 0, K = Q.size() - 1; I < Q.size(); K = I++)
+			{
+				const double U = (Q[K].first * Nx + Q[K].second * Ny - D) * Side, V = (Q[I].first * Nx + Q[I].second * Ny - D) * Side;
+				if ((U < 0) != (V < 0)) { const double T = U / (U - V); R.push_back({Q[K].first + (Q[I].first - Q[K].first) * T, Q[K].second + (Q[I].second - Q[K].second) * T}); }
+				if (V >= 0) R.push_back(Q[I]);
+			}
+			return R;
+		};
+		double Low = 1e9, High_ = -1e9;
+		for (const Point& Q : P) { const double D = Q.first * Nx + Q.second * Ny; Low = std::min(Low, D); High_ = std::max(High_, D); }
+		for (double D = Low + Step / 2; D < High_; D += Step)
+		{
+			const Outline S = Clean(Cut(Cut(P, D, 1), D + W, -1));
+			if (S.size() > 2 && std::abs(SignedArea(S)) > 0.01) Paints.push_back({O["color"].Text("white"), S, 1, O["lift"].Num()});
 		}
 	}
 

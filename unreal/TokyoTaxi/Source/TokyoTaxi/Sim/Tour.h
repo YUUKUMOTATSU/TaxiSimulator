@@ -33,6 +33,7 @@ struct Move                                     // from one street into another
 	int Side = 0;                               // 1 left, -1 right
 	bool Bend = false, Signal = false, End = false, Narrow = false, Slow = false;      // no crossing; with a signal; the street ends there; into or out of a narrow passage; not to be used without need
 	double Wide = 0;                            // how far the crossing goes on along the first street
+	std::vector<Corner> Via;                    // a bend that is no simple arc: its corners, in the lane
 };
 
 struct Roads
@@ -71,11 +72,18 @@ struct Roads
 		{
 			const Json &F = O["from"], &T = O["to"];
 			Move M;
-			M.Id = O["id"].Text(); M.Say = O["say"].Text(); M.Bend = true; M.Wide = 14;
+			M.Id = O["id"].Text(); M.Say = O["say"].Text(); M.Bend = true;
 			M.From = {Map.Find(F.At(0).Text()), F.At(1).Num() < 0 ? -1 : 1}; M.To = {Map.Find(T.At(0).Text()), T.At(1).Num() < 0 ? -1 : 1};
 			if (M.From.On < 0 || M.To.On < 0) { Error += " link " + M.Id + ";"; continue; }
 			const auto Along = [&](const Node& N, double V) { const Street& S = Map.Streets[(size_t)N.On]; const bool Flat = std::abs(S.Cx) > 0.5; return S.Along(Flat ? V : S.X0, Flat ? S.Y0 : V, N.Way); };
 			M.S = Along(M.From, F.At(2).Num()); M.ToS = Along(M.To, T.At(2).Num());
+			for (const Json& V : O["via"].A) M.Via.push_back({V.At(0).Num(), V.At(1).Num(), V.At(2).Num()});
+			{                                                                 // how long it is
+				const auto Place_ = [&](const Node& N, double S) { const Street& R = Map.Streets[(size_t)N.On]; const double A = R.Heading(N.Way); return Point{(N.Way > 0 ? R.X0 : R.X1) + S * std::cos(A), (N.Way > 0 ? R.Y0 : R.Y1) + S * std::sin(A)}; };
+				Point A = Place_(M.From, M.S); const Point B = Place_(M.To, M.ToS);
+				if (M.Via.empty()) M.Wide = (std::abs(B.first - A.first) + std::abs(B.second - A.second)) * 0.7854;
+				else { for (const Corner& V : M.Via) { M.Wide += std::hypot(V.X - A.first, V.Y - A.second); A = {V.X, V.Y}; } M.Wide += std::hypot(B.first - A.first, B.second - A.second) - 2; }
+			}
 			for (const Ramp& R : Hills) for (const Node& N : {M.From, M.To}) { const Street& S = Map.Streets[(size_t)N.On]; M.Slow |= std::abs(S.Left((R.X0 + R.X1) / 2, (R.Y0 + R.Y1) / 2, 1)) < 1; }
 			All.push_back(M);
 		}
@@ -129,9 +137,7 @@ inline double BendRadius(const Places& Map, const Move& M)
 {
 	const std::string& From = Map.Streets[(size_t)M.From.On].Id;
 	const bool Clock = From == "外周路南侧" ? M.From.Way < 0 : From == "外周路北侧" ? M.From.Way > 0 : (From == "外周路西侧") == (M.From.Way > 0);
-	static const std::vector<std::pair<std::string, std::pair<double, double>>> R = {{"西北弯道", {9.5, 7.25}}, {"东北弯道", {11, 8}}, {"东南弯道", {13, 12}}, {"西南弯道", {7, 7.25}}};
-	for (const auto& Q : R) if (Q.first == M.Id) return Clock ? Q.second.first : Q.second.second;
-	return 8;
+	return M.Id.find("坡道") != std::string::npos ? 8 : Clock ? 16.4 : 12.2;      // the middle line has 14.2 m
 }
 
 struct Leg_                                     // one part of the test
@@ -163,7 +169,7 @@ struct Tour
 		return O;
 	}
 
-	double Length() const { double L = 0; for (size_t I = 0; I < Legs.size(); ++I) L += Legs[I].Length() + (Legs[I].Is == Leg_::Go::Move ? Legs[I].M.Bend ? 16 : Legs[I].M.Wide : 0); return L; }
+	double Length() const { double L = 0; for (size_t I = 0; I < Legs.size(); ++I) L += Legs[I].Length() + (Legs[I].Is == Leg_::Go::Move ? Legs[I].M.Wide : 0); return L; }
 
 	bool Read(const std::string& Text, const Places& Map, const Roads& Net, const Words& W, std::string& Error)
 	{
@@ -177,7 +183,7 @@ struct Tour
 			for (const int Way : {1, -1})
 			{
 				const Street& R = Map.Streets[I];
-				if (std::abs(Wrap(Yaw - R.Heading(Way))) < 0.5 && std::abs(R.Left(X, Y, Way)) < R.Half && R.Along(X, Y, Way) > 0 && R.Along(X, Y, Way) < R.L) { Now = {(int)I, Way}; S = R.Along(X, Y, Way); }
+				if (std::abs(Wrap(Yaw - R.Heading(Way))) < 0.5 && R.Holds(X, Y) && R.Along(X, Y, Way) > 0 && R.Along(X, Y, Way) < R.L) { Now = {(int)I, Way}; S = R.Along(X, Y, Way); }
 			}
 		First = Now.On; FirstWay = Now.Way;
 		if (Now.On < 0) { Error = "the car is parked beside every street"; return false; }
@@ -366,7 +372,7 @@ private:
 		{
 			const Leg_& Q = All[I];
 			Before += Crossings(Q.M, I == At && H == M.From ? C.S : Q.Begin) + (I > At && All[I - 1].Is == Leg_::Go::Move && !All[I - 1].M.Bend);
-			if (I > At) Far += (All[I - 1].Is == Leg_::Go::Move ? All[I - 1].M.Bend ? 16 : All[I - 1].M.Wide : 0) + Q.Length();
+			if (I > At) Far += (All[I - 1].Is == Leg_::Go::Move ? All[I - 1].M.Wide : 0) + Q.Length();
 			if (I >= Said)
 			{
 				// two turns close together are asked for in one go: after the first there is no time left to signal

@@ -184,7 +184,7 @@ struct Examiner
 		if (!Now.Passing.empty()) return Map.Junctions[(size_t)Now.Passing.back().J].Id;
 		for (const Box& B : Map.Bends) if (B.Inside(Bx, By)) return B.Id;
 		if (Now.On < 0) return Yard ? Yard->Title : "";
-		for (const Berth& B : Map.Berths) if (B.On == Now.On && B.Way == Now.Way && std::abs(B.Pole - Now.S) < L.BerthM) return B.Id;
+		if (const Berth* B = Near()) return B->Id;
 		return Map.Streets[(size_t)Now.On].Id;
 	}
 	Stand_ At() const { return {Now.On, Now.In ? Now.InWay : Now.Way, Now.In ? Now.InS : Now.S, Now.D, Now.In ? 0 : Now.H, Now.In, Resting()}; }
@@ -287,9 +287,16 @@ private:
 	bool Resting() const { return Now.Rest >= L.Still; }
 	std::vector<Due> Both(double Since) const { return {{Since, T, Eyes::Bits(See::Left, See::BackLeft), 0}, {Since, T, Eyes::Bits(See::Right, See::BackRight), 0}}; }
 	bool Turning(double Least = 0.35) const { for (const Pass& P : Now.Passing) if (std::abs(P.Turned) > Least) return true; return false; }
-	bool OnStreet(double X, double Y) const { for (const Street& S : Map.Streets) { const double A = S.Along(X, Y, 1); if (A > 0 && A < S.L && std::abs(S.Left(X, Y, 1)) < S.Half) return true; } return false; }
+	bool OnStreet(double X, double Y) const { for (const Street& S : Map.Streets) { const double A = S.Along(X, Y, 1); if (A > 0 && A < S.L && S.Holds(X, Y)) return true; } return false; }
 	double KerbGap(double X, double Y) const { double Best = 1e9, Ex, Ey; for (const Island& I : Yard->Islands) Best = std::min(Best, I.Edge(X, Y, Ex, Ey)); return Best - Yard->Half; }      // of a tyre, however far
-	const Berth* AtBerth() const { for (const Berth& B : Map.Berths) if (B.On == Now.On && B.Way == Now.Way && std::abs(B.Pole - Now.S) < L.BerthM && Now.D > 0) return &B; return nullptr; }
+	const Berth* Near() const                                                 // the pole it is at; where the test ends if it begins at the same one
+	{
+		const auto By_ = [this](const Berth& B) { return B.On == Now.On && B.Way == Now.Way && std::abs(B.Pole - Now.S) < L.BerthM; };
+		if (Goal >= 0 && Odo > 60 && By_(Map.Berths[(size_t)Goal])) return &Map.Berths[(size_t)Goal];
+		for (const Berth& B : Map.Berths) if (By_(B)) return &B;
+		return nullptr;
+	}
+	const Berth* AtBerth() const { return Now.D > 0 ? Near() : nullptr; }
 	bool NearBlock(double More = 30) const
 	{
 		if (Now.On < 0) return false;
@@ -297,7 +304,7 @@ private:
 		for (const Block& B : Map.Blocks) if (B.On == Now.On && B.Side == Now.Way && S > B.From - More && S < B.To + More) return true;
 		return false;
 	}
-	double LeftGap() const { return Map.Streets[(size_t)Now.On].Half - Now.D - Hull.Wide / 2; }
+	double LeftGap() const { return Map.Streets[(size_t)Now.On].Side(Now.Way) - Now.D - Hull.Wide / 2; }
 
 	// The other cars and the people: who had to slow down for it, how near it came to them, and what it cannot help because of them.
 	void Traffic()
@@ -370,7 +377,7 @@ private:
 			{
 				const Street& R = Map.Streets[I];
 				const double A = R.Along(Fx, Fy, W), H = std::abs(Wrap(Yaw - R.Heading(W)));
-				if (A < -1 || A > R.L + Hull.Long || std::abs(R.Left(Bx, By, W)) > R.Half + 0.3) continue;
+				if (A < -1 || A > R.L + Hull.Long || !R.Holds(Bx, By, 0.3)) continue;
 				const double Q = H - ((int)I == Now.On && W == Now.Way ? 0.2 : 0);      // stays with the one it was on
 				if (H < 0.78 && Q < Best) { Best = Q; On = (int)I; Way = W; }
 			}
@@ -622,8 +629,8 @@ private:
 		const int Side = ((int)std::lround(R.Heading(Q.Way) / 1.5707963) + Now.Lever + 4) % 4;
 		for (const Junction& K : Map.Junctions)
 		{
-			const double X = (K.X0 + K.X1) / 2, Y = (K.Y0 + K.Y1) / 2, S = R.Along(X, Y, Q.Way);
-			if (K.Arms[Side].Is && std::abs(R.Left(X, Y, Q.Way)) < R.Half && S > Now.S - 5 && S < Q.S) return true;
+			const double X = K.Mx, Y = K.My, S = R.Along(X, Y, Q.Way);
+			if (K.Arms[Side].Is && R.Holds(X, Y) && S > Now.S - 5 && S < Q.S) return true;
 		}
 		return false;
 	}
@@ -686,7 +693,7 @@ private:
 		if (!K.Tight)                                          // where the front wheels pass the middle of the crossing
 		{
 			double X, Y, W;
-			const double Cx = (K.X0 + K.X1) / 2, Cy = (K.Y0 + K.Y1) / 2;
+			const double Cx = K.Mx, Cy = K.My;
 			M->C->WheelAt(0, 0, X, Y, W);
 			if (std::abs((Cx - X) * Cos + (Cy - Y) * Sin) < 0.3) P.Inner = std::max(P.Inner, (Cy - Y) * Cos - (Cx - X) * Sin);
 			M->C->WheelAt(1, 0, X, Y, W);
@@ -761,12 +768,16 @@ private:
 		// to the side in time
 		if (A.On >= 0 && !P.Way.empty())
 		{
-			const double Half = Map.Streets[(size_t)A.On].Half - Hull.Wide / 2, Want = ToLeft ? L.NearLeft : L.NearRight;
+			const double Half = Map.Streets[(size_t)A.On].Side(A.Way) - Hull.Wide / 2, Want = ToLeft ? L.NearLeft : L.NearRight;
 			const auto At = [&P](double S) { double D = P.Way.front().D; for (const Sample& Q : P.Way) if (Q.S <= S) D = Q.D; return D; };
 			const auto Gap = [&](double D) { return ToLeft ? Half - D : D - Hull.Wide / 2; };
-			const double End = At(A.Edge), Early = At(A.Edge - L.Short), Far = At(A.Edge - L.TurnSignal), Base = At(A.Edge - 10), Room = A.Edge - P.Way.front().S;
+			const double End = At(A.Edge), Early = At(A.Edge - L.Short), Far = At(A.Edge - L.TurnSignal), Room = A.Edge - P.Way.front().S;
+			double From10 = A.Edge - 10;                                        // and not in the bend or turn before it
+			const auto Curved = [&](double S) { const Street& R = Map.Streets[(size_t)A.On]; const double H = R.Heading(A.Way), X = (A.Way > 0 ? R.X0 : R.X1) + S * std::cos(H), Y = (A.Way > 0 ? R.Y0 : R.Y1) + S * std::sin(H); for (const Box& B : Map.Bends) if (B.Inside(X, Y)) return true; for (const Junction& B : Map.Junctions) if (&B != &K && X > B.X0 - 6 && X < B.X1 + 6 && Y > B.Y0 - 6 && Y < B.Y1 + 6) return true; return false; };
+			while (From10 < A.Edge - 1 && Curved(From10)) From10 += 0.5;
+			const double Base = At(From10);
 			double Swing = 0;
-			for (const Sample& Q : P.Way) if (Q.S > A.Edge - 10 && Q.S < A.Edge + 3 && Q.T <= Begun + 0.2) Swing = std::max(Swing, (Base - Q.D) * Side);
+			for (const Sample& Q : P.Way) if (Q.S > From10 && Q.S < A.Edge + 3 && Q.T <= Begun + 0.2) Swing = std::max(Swing, (Base - Q.D) * Side);
 			const bool None = (End - Far) * Side < 0.15;
 			if (Swing > L.Swing) Book_(ToLeft ? (To.Narrow ? "narrow_swing" : "cross_left_swing") : "cross_right_swing", Swing);
 			else if (Hurry) {}                                                 // no time to move over
@@ -793,7 +804,7 @@ private:
 		const double Deg = Now.H * 57.29577951308232;
 		if (!Now.Side)
 		{
-			if (std::abs(Deg) < 0.7) { Now.Straight = true; Now.StraightT = T; Now.StraightD = Now.D; }
+			if (std::abs(Deg) < 0.7 || (Resting() && std::abs(Deg) < 2)) { Now.Straight = true; Now.StraightT = T; Now.StraightD = Now.D; }
 			else if (std::abs(Deg) > 2 && Now.Straight) { Now.Side = true; Now.SideT = Now.StraightT; Now.SideD = Now.StraightD; Now.Peak = Deg; }
 		}
 		else if (Deg * Now.Peak < 0 || std::abs(Deg) < 0.7)
@@ -852,7 +863,7 @@ private:
 		{
 			const double Lead = Q.T0 - B->T0, Need = std::min(L.ChangeSignal, Q.RoomS - 1);
 			if (Lead < std::max(0.0, Need)) Want(Book_("change_signal_late", std::max(0.0, Lead)), {On});
-			else if (B->T1 < Q.T1 - 0.7) Want(Book_("change_signal_early"), {On});
+			else if (B->T1 < Q.T1 - 0.7 && !Lit(Q.Side, Q.T1 - 0.7, Q.T1)) Want(Book_("change_signal_early"), {On});
 			else if (Lead > L.SoonS && !B->Used && !B->Told && Odo - B->Odo0 - (T - Q.T0) * Kmh / 3.6 > L.SoonM * 2 / 3) Want(Book_("change_signal_soon", Lead), {On});
 			if (B->T1 > 1e17) Served(Why::Change, Q.Side);
 			else if (B->T1 - Q.T1 > L.OffS) Want(Book_("change_signal_kept", B->T1 - Q.T1, L.OffS), {{Q.T1, B->T1, 0, 2}});
@@ -874,7 +885,7 @@ private:
 		{
 			if (L.Felt(Push, L.Side2)) Raise(Now.BendCase, "bend_big", Push, L.Side1);
 			else if (L.Felt(Push, L.Side1)) Raise(Now.BendCase, "bend_small", Push, L.Side1);
-			if (std::abs(M->C->Steer) > 0.05 && Kmh > L.BendKmh && M->Brake > L.BendFoot && !InFront(18)) Now.BendT += Now.Dt;
+			if (std::abs(M->C->Steer) > 0.05 && Kmh > L.BendKmh && M->Brake > L.BendFoot && !InFront(18) && !M->Them.First) Now.BendT += Now.Dt;
 			if (Now.BendT > L.BendS) { Raise(Now.BendCase, "bend_brake", Kmh); Now.BendT = -1e9; }
 		}
 		else if (!Turning(0.09) && !Helping)
@@ -985,7 +996,8 @@ private:
 	void Railway()
 	{
 		if (Map.RailOn < 0) return;
-		const bool Front = Map.Rail.Inside(Fx, Fy), In = Front || Map.Rail.Inside(Fx - Hull.Long * Cos, Fy - Hull.Long * Sin) || Map.Rail.Inside(Bx, By);
+		const bool Front = Map.Rail.Inside(Fx, Fy); bool In = Front;
+		for (int I = 1; I <= 8; ++I) In |= Map.Rail.Inside(Fx - Hull.Long * Cos * I / 8, Fy - Hull.Long * Sin * I / 8);      // the track is narrower than the car is long
 		if (Front && !Now.OnRail)
 		{
 			if (M->Alarm) Book_("rail_alarm");
@@ -1012,7 +1024,7 @@ private:
 			if (Off >= L.Pole) Book_("pole", Off, L.Pole);
 			const Street& R = Map.Streets[(size_t)B->On];
 			double Gap[2];
-			for (int I = 0; I < 2; ++I) { const double A = I ? M->C->S.Front - M->C->S.WheelBase : M->C->S.Front; Gap[I] = R.Half - R.Left(Now.X + A * Cos - Hull.Wide / 2 * Sin, Now.Y + A * Sin + Hull.Wide / 2 * Cos, B->Way); }
+			for (int I = 0; I < 2; ++I) { const double A = I ? M->C->S.Front - M->C->S.WheelBase : M->C->S.Front; Gap[I] = R.Side(B->Way) - R.Left(Now.X + A * Cos - Hull.Wide / 2 * Sin, Now.Y + A * Sin + Hull.Wide / 2 * Cos, B->Way); }
 			if (std::abs(Gap[0] - Gap[1]) >= L.Askew) Book_("park_askew", std::abs(Gap[0] - Gap[1]), L.Askew);      // one of its ends is then too far away as well: the same mistake
 			else if (std::max(Gap[0], Gap[1]) >= L.SideM) Book_("park_far", std::max(Gap[0], Gap[1]), L.SideM);
 			if (Led && &Map.Berths[(size_t)std::max(Goal, 0)] == B && Goal >= 0 && !(Now.PullSide > 0 && Now.PullOn == Now.On && Odo - Now.PullOdo < 60))      // round the bend and to the side in one go: a change of lane as well

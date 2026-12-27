@@ -7,7 +7,7 @@ import argparse
 
 from PIL import Image, ImageDraw
 
-PAINT = {"white": "#ffffff", "yellow": "#f0b429", "orange": "#d9772b", "black": "#222222"}
+PAINT = {"white": "#ffffff", "paint_white": "#ffffff", "asphalt_new": "#4b4b4d", "asphalt": "#5f6062", "paver_light": "#b9b7b1", "lawn": "#7fa35a", "gutter": "#8d8b85", "yellow": "#f0b429", "orange": "#d9772b", "black": "#222222"}
 TOP = {"lawn": "#7fa35a", "kerb": "#b9b6ae", "asphalt": "#6b6b6b"}
 
 

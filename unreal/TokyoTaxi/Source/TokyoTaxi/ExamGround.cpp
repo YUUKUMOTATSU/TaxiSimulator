@@ -203,7 +203,7 @@ void Wear(FBuilder& B, const sim::Course& Map)
 		}
 	};
 	for (const sim::Prop& P : Map.Props)
-		if (P.Mesh == "mark_stop") for (int32 K = 0; K < 3; ++K) Drips(P.X - (K - 0.4) * 1.6 * -std::sin(P.Yaw), P.Y - (K - 0.4) * 1.6 * std::cos(P.Yaw), P.Yaw + UE_DOUBLE_HALF_PI, 5);
+		if (P.Mesh == "sign_stop") for (int32 K = 0; K < 3; ++K) { const double A = 2.4, D = -1.5 - K * 1.6, C = std::cos(P.Yaw), S = std::sin(P.Yaw); Drips(P.X + A * C - D * S, P.Y + A * S + D * C, P.Yaw + UE_DOUBLE_HALF_PI, 5); }      // the sign stands on the left
 		else if (P.Mesh == "parked_car") Drips(P.X, P.Y, P.Yaw, 7);
 	for (const sim::Spot& S : Map.Spots) Drips(S.X + 1.2 * std::cos(S.Yaw), S.Y + 1.2 * std::sin(S.Yaw), S.Yaw, 6);
 }

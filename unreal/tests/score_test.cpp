@@ -85,12 +85,12 @@ static void Hairs()
 	// a hair over the standard is nothing an examiner could feel or read off a needle; clearly over is written down with its value
 	const struct { const char* Key; double X, Y, Yaw, Kmh, Hair, Clear; std::function<void(Moment&, Car&, Dash&, double)> Set; } All[] =
 	{
-		{"rev", 25.75, 60, 1.5708, 0, 3048, 3400, [](Moment&, Car& C, Dash& D, double V) { C.G = Gear::P; D.Rpm = V; }},
-		{"jump", 25.75, 60, 1.5708, 6, 0.42, 0.47, [](Moment& M, Car& C, Dash&, double V) { M.Throttle = 0.5; C.Ax = V * 9.81; }},
-		{"brake_rough", 25.75, 60, 1.5708, 8, 0.402, 0.46, [](Moment& M, Car& C, Dash&, double V) { M.Brake = 0.5; C.Ax = -V * 9.81; }},
-		{"brake_sharp", 25.75, 60, 1.5708, 25, 0.43, 0.46, [](Moment& M, Car& C, Dash&, double V) { M.Brake = 0.5; C.Ax = -V * 9.81; }},
-		{"sharp_wheel", 25.75, 60, 1.5708, 25, 0.301, 0.36, [](Moment&, Car& C, Dash&, double V) { C.Ay = V * 9.81; }},
-		{"slow_crest", 83.25, 0, 1.5708, 0, 12.9, 13.2, [](Moment&, Car& C, Dash&, double V) { C.U = V / 3.6; }},
+		{"rev", 22.65, 60, 1.5708, 0, 3048, 3400, [](Moment&, Car& C, Dash& D, double V) { C.G = Gear::P; D.Rpm = V; }},
+		{"jump", 22.65, 60, 1.5708, 6, 0.42, 0.47, [](Moment& M, Car& C, Dash&, double V) { M.Throttle = 0.5; C.Ax = V * 9.81; }},
+		{"brake_rough", 22.65, 60, 1.5708, 8, 0.402, 0.46, [](Moment& M, Car& C, Dash&, double V) { M.Brake = 0.5; C.Ax = -V * 9.81; }},
+		{"brake_sharp", 22.65, 60, 1.5708, 25, 0.43, 0.46, [](Moment& M, Car& C, Dash&, double V) { M.Brake = 0.5; C.Ax = -V * 9.81; }},
+		{"sharp_wheel", 22.65, 60, 1.5708, 25, 0.301, 0.36, [](Moment&, Car& C, Dash&, double V) { C.Ay = V * 9.81; }},
+		{"slow_crest", 82.7, 0, 1.5708, 0, 12.9, 13.2, [](Moment&, Car& C, Dash&, double V) { C.U = V / 3.6; }},
 	};
 	for (const auto& Q : All)
 	{
@@ -103,7 +103,7 @@ static void Hairs()
 	// one wheel has been up for long when the other one of its axle goes up as well: that one begins at nought
 	for (const bool On : {false, true})
 	{
-		const Lines L = Shown(25.75, 30, 1.5708, 6, On ? 8.5 : 7.4, [](Moment&, Car&, Gauges& G, Dash&, double T)
+		const Lines L = Shown(22.65, 30, 1.5708, 6, On ? 8.5 : 7.4, [](Moment&, Car&, Gauges& G, Dash&, double T)
 		{
 			for (const int W : {0, 1}) { const double From = W ? 7.0 : 1.0; if (T >= From) { if (T < From + 0.02) G.News.push_back({W, Contact::Up, 0, 6, Contact::Clear}); G.Wheel[W].Is = Contact::Up; } }
 		});

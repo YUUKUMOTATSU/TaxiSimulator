@@ -51,6 +51,8 @@ private:
 	void Quiz(const AExamPawn& Me, double W, double H);
 	void Route(const AExamPawn& Me, double W, double H);
 	double Coach(const AExamPawn& Me, double X, double Y);
+	/** ExamCoachHud.cpp: the coach drives. Low: where his words end. */
+	void Show(const AExamPawn& Me, double W, double H, double Low);
 	void Wheel(const AExamPawn& Me, double Right, double Bottom);
 	void Film(const AExamPawn& Me, double W, double H);
 	void FilmMap(const AExamPawn& Me, double W, double H);

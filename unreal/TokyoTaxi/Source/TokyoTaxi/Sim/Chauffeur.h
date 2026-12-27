@@ -87,6 +87,16 @@ struct Chauffeur
 			if (I + 1 < Parts.size() && P.Q.Is == Leg_::Go::Move && !(P.Q.M.Side == 0 && !P.Q.M.Bend)) Join(P, Parts[I + 1], W);
 		}
 		{ const Part& P = Parts.back(); const Point A = Spot(P.Q.M.From, P.Q.M.S + 30, P.Out); W.push_back({A.first, A.second, 0}); }
+		for (size_t I = 1; I + 2 < W.size(); ++I)                             // two that follow each other closely share the room between them
+		{
+			const auto Tan = [&W](size_t K) { const double A = std::atan2(W[K].Y - W[K - 1].Y, W[K].X - W[K - 1].X), B = std::atan2(W[K + 1].Y - W[K].Y, W[K + 1].X - W[K].X); return std::tan(std::abs(Wrap(B - A)) / 2); };
+			const double Room = std::hypot(W[I + 1].X - W[I].X, W[I + 1].Y - W[I].Y), A = Tan(I), B = Tan(I + 1), Over = W[I].R * A + W[I + 1].R * B - Room;
+			if (Over <= 0 || A < 1e-6 || B < 1e-6) continue;
+			// a shift in the lane gives way first, then a bend of the outer road, then the turn into the S or out of it
+			const bool First = (A < 0.3) != (B < 0.3) ? A < 0.3 : std::max(W[I].R, W[I + 1].R) >= 10 ? W[I].R > W[I + 1].R : W[I].R < W[I + 1].R;
+			Corner& K = First ? W[I] : W[I + 1];
+			K.R = std::max(K.R - (Over + 0.02) / (First ? A : B), 3.4);
+		}
 		Plan P("", W, L.Kmh);
 		L.Ways = P.L.Ways;
 		P.L = L;
@@ -134,7 +144,17 @@ private:
 	};
 
 	bool OnStreet(const Node& N) const { return N.On < (int)Map.Streets.size(); }
-	double Half(const Node& N) const { return OnStreet(N) ? Map.Streets[(size_t)N.On].Half : 1.75; }
+	double Half(const Node& N) const { return OnStreet(N) ? Map.Streets[(size_t)N.On].Side(N.Way) : 1.75; }
+	// Is the kerb round this corner to the left a sharp one?
+	bool Sharp(const Move& M) const
+	{
+		if (M.Bend || M.Side <= 0 || !OnStreet(M.From) || !OnStreet(M.To)) return false;
+		const Point A = Spot(M.From, 0, Half(M.From)), B = Spot(M.To, 0, Half(M.To));
+		const bool Flat = std::abs(Map.Streets[(size_t)M.From.On].Cx) > 0.5;
+		const double X = Flat ? B.first : A.first, Y = Flat ? A.second : B.second;
+		double Gap = 1e9, U, V; for (const Island& I : C.Islands) Gap = std::min(Gap, I.Edge(X, Y, U, V));
+		return Gap < 0.9;                                                     // 3 m round leaves 1.24 m
+	}
 	double Cruise(const Node& N) const { return !OnStreet(N) ? 0 : Half(N) > 4.2 ? 2.2 : Half(N) / 2; }
 	Point Spot(const Node& N, double S, double D) const
 	{
@@ -170,7 +190,7 @@ private:
 		const double E = P.Q.M.S, B = P.Q.Begin, H = Half(N), Room = E - B;
 		const Leg_* Was = I ? &Parts[I - 1].Q : nullptr;
 		const bool Turn = P.Q.Is == Leg_::Go::Move && !P.Q.M.Bend && P.Q.M.Side != 0;
-		double Out = P.Q.Is == Leg_::Go::Pole ? H - Wide / 2 - (Has(P, "park_far") ? 0.42 : 0.17) : !Turn ? Cruise(N) : P.Q.M.Side < 0 ? 1.22 : P.Q.M.Narrow ? 1.8 : H - Wide / 2 - (H > 4.2 ? 0.85 : 0.55);
+		double Out = P.Q.Is == Leg_::Go::Pole ? H - Wide / 2 - (Has(P, "park_far") ? 0.42 : 0.17) : !Turn ? Cruise(N) : P.Q.M.Side < 0 ? 1.22 : P.Q.M.Narrow ? H - Wide / 2 - 0.88 : H - Wide / 2 - (H > 4.2 ? 0.85 : Sharp(P.Q.M) ? 0.7 : 0.55);
 		std::vector<Block const*> Things;
 		for (const Block& K : Map.Blocks) if (K.On == N.On && K.Side == N.Way && From(K, N) > B && From(K, N) < E) Things.push_back(&K);
 		const auto Beside = [&](const Block& K)                               // its place in the lane to pass what stands there
@@ -185,10 +205,10 @@ private:
 		{
 			if (!OnStreet(Was->M.From)) In = H > 4.2 ? 2.25 : Was->M.Side < 0 ? 1.75 : 1.75;
 			else if (Was->M.Bend) In = Cruise(N);
-			else In = Was->M.Side > 0 ? H - Wide / 2 - 0.55 : H > 4.2 ? 2.0 : 1.6;
+			else In = Was->M.Side > 0 ? H - Wide / 2 - (Sharp(Was->M) ? 0.9 : 0.55) : H > 4.2 ? 2.0 : 1.6;
 			if (!Things.empty() && From(*Things[0], N) < B + 25) In = Beside(*Things[0]);      // at once where it has to be
 			if (P.Q.Is == Leg_::Go::Pole && Room < 12) In = H - 1.8;
-			if (Room < 34 && P.Q.Is == Leg_::Go::Move) In = Was->M.Bend || (std::abs(In - Out) < 0.3 && !P.Q.M.Bend) ? Out : In;
+			if (Room < 34 && P.Q.Is == Leg_::Go::Move) In = Was->M.Bend || Room < 10 || (std::abs(In - Out) < 0.3 && !P.Q.M.Bend) ? Out : In;
 		}
 		P.In = In; P.Out = Out;
 		double Now = In, Free = B + 4;
@@ -228,22 +248,29 @@ private:
 		const bool Quiet = Has(P, "turn_signal_none") || Has(P, "change_signal_none");
 		if (P.Q.Is == Leg_::Go::Pole)                                         // to the side: a change of lane as well
 		{
-			const bool Near = Room < 12;                                      // round the bend and to the side in one go
-			if (!Quiet) Act_(Near ? B - 17 : std::max(B + 3.5, E - 34)).List.push_back({Do::Blink, -1, 1, 0, 0});
-			if (!Has(P, "look_change")) Look(Act_(Near ? B - 15.5 : std::max(B + 4, E - 30)), {See::Room, See::LeftMirror, See::BackLeft});
+			const bool Near = Room < 12, Soon = !Near && Room < 30;           // round the bend and to the side in one go; or shortly after it
+			if (!Quiet) Act_(Near ? B - 17 : Soon ? B - 7 : std::max(B + 3.5, E - 34)).List.push_back({Do::Blink, -1, 1, 0, 0});
+			if (!Has(P, "look_change")) Look(Act_(Near ? B - 15.5 : Soon ? B - 3.5 : std::max(B + 4, E - 30)), {See::Room, See::LeftMirror, See::BackLeft});
 			if (Near) { P.Bends.push_back({E - 9.5, Now, 12}); P.Bends.push_back({E - 4.5, Out, 12}); Now = Out; }
-			else Shift(Out, E - 18, E - 8);
+			else
+			{
+				const double S0 = E - (Soon ? 16.5 : 18);
+				if (!Has(P, "look_change")) for (const See G : {See::LeftMirror, See::BackLeft}) Act_(S0 - 3.5).List.push_back({Do::Look, -1, (double)(int)G, 0.5, 1.5});      // again if it was too long ago
+				Shift(Out, S0, E - 8);
+			}
 		}
 		else if (Turn)
 		{
 			const bool Slow = Room < 34;
-			const double Least = B + 3.5, S1 = Slow ? std::min(B + 16, E - 6) : E - 16.5, S0 = std::max(S1 - 10.5, B + 4), On = std::max(Least, std::min(S0 - 17, E - 32));
-			if (!Quiet) { Act_(On).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); if (Room < 60) for (const double S : {B + 7.0, E - 1.5}) Act_(S).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); }      // again: it springs back after the bend
+			const double Least = B + 3.5, Last = Slow ? std::min(B + 16, E - 6) : E - 16.5, S0 = std::max(Last - 10.5, B + (Slow && Was && !Was->M.Bend && Was->M.Side > 0 ? 5.5 : 4)), S1 = Last - S0 < 6 ? std::max(Last, std::min(E - (P.Q.M.Side > 0 ? 4.5 : 2), S0 + 6)) : Last, On = std::min(std::max(Least, std::min(S0 - 17, E - 32)), std::max(E - 9, B - 9));
+			if (!Quiet) { Act_(On).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); if (Room < 60) for (const double S : {B + 7.0, B + 12.0, E - 1.5}) if (S < E - 1) Act_(S).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); }      // again: it springs back after the bend
 			if (std::abs(Out - Now) > 0.05)
 			{
 				const See Glass = P.Q.M.Side > 0 ? See::LeftMirror : See::RightMirror, Behind = P.Q.M.Side > 0 ? See::BackLeft : See::BackRight;
 				if (!Quiet) { Look(Act_(S0 - 9), {See::Room, Glass, Behind}); for (const See G : {Glass, Behind}) Act_(S0 - 0.8).List.push_back({Do::Look, -1, (double)(int)G, 0.5, 1.9}); }      // again if it was too long ago
-				Shift(Out, S0, S1);
+				const double Long = std::max(S1 - S0, 0.5), Round = 0.45 * Long / std::tan(std::atan(std::abs(Out - Now) / Long) / 2);
+				Shift(Out, S0, S0 + Long);
+				for (size_t K = P.Bends.size() - 2; K < P.Bends.size(); ++K) P.Bends[K].R = std::min(S0 < B + 6 ? 18.0 : 25.0, Round);
 			}
 		}
 		D = Now;
@@ -269,10 +296,9 @@ private:
 			const double S = ((U.first - A.first) * Ry - (U.second - A.second) * Rx) / K;
 			W.push_back({A.first + Px * S, A.second + Py * S, R});
 		};
-		if (M.Id == "坡道北口") { if (M.From.Way > 0) { W.push_back({83.25, 63, 8}); W.push_back({F.first, 73, 8}); } else { W.push_back({B.first, 72, 9}); W.push_back({86.75, 60, 9}); } }
-		else if (M.Id == "坡道南口") Put(E, F, M.From.Way > 0 ? 9 : 14);
+		if (!M.Via.empty()) W.insert(W.end(), M.Via.begin(), M.Via.end());
 		else if (M.Bend) Put(E, F, BendRadius(Map, M));
-		else Put(E, F, !OnStreet(M.To) ? 4.7 : !OnStreet(M.From) ? 4.8 : M.Side > 0 ? 4.4 : 5.9);
+		else Put(E, F, !OnStreet(M.To) ? Map.Narrows[(size_t)M.To.On - Map.Streets.size()]->Middle[1].R > 0 ? 3.85 : 4.7 : !OnStreet(M.From) ? 4.8 : M.Side > 0 ? Sharp(M) ? 4.0 : 4.4 : 5.9);
 		if (!OnStreet(M.To))                                                  // through the narrow passage
 		{
 			const std::vector<Corner>& V = Map.Narrows[(size_t)M.To.On - Map.Streets.size()]->Middle;
@@ -320,7 +346,7 @@ private:
 			if (Has(Q, "switch_back"))
 				for (int I = 0; I < 2; ++I) P.At(S0 + 9 + I * 0.9).Stop().Look(See::BackLeft, 0.6).Wait(0.8).Look(See::BackLeft, 2).Put(Do::Back, 0.6).Go();
 			P.At(End - 3).Put(Do::Clear).Both();
-			if (L.M.Side) P.At(End + 0.3).Blink(L.M.Side).At(End + 1.8).Blink(L.M.Side);
+			if (L.M.Side) { if (Map.Narrows[(size_t)N.On - Map.Streets.size()]->Middle[1].R > 0) P.At(End - 1.2).Blink(L.M.Side); P.At(End + 0.3).Blink(L.M.Side).At(End + 1.8).Blink(L.M.Side); }
 			return End;
 		}
 		if (Was && Was->Q.Is == Leg_::Go::Pole) Leave(P, Q, S0, At0);
@@ -336,15 +362,15 @@ private:
 			Cap_(Along(R.To) + 1, Along(E) + 1, 21);
 			if (Has(Q, "look_away")) Look(Group_(R.From + 16), See::Left, 3.2);
 		}
-		if (L.Is == Leg_::Go::Move && L.M.Bend) Cap_(Along(E) - 1, Along(E) + 14, L.M.Id.find("坡道") != std::string::npos ? 11 : 15);
-		for (const Block& K : Map.Blocks) if (K.On == N.On && K.Side == N.Way && From(K, N) > B && From(K, N) < E) Cap_(Along(From(K, N)) - 26, Along(From(K, N)) + 26, 13);
+		if (L.Is == Leg_::Go::Move && L.M.Bend) Cap_(Along(E) - 1, Along(E) + std::max(14.0, L.M.Wide - 2), L.M.Id.find("坡道") != std::string::npos ? 11 : 15);
+		for (const Block& K : Map.Blocks) if (K.On == N.On && K.Side == N.Way && From(K, N) > B && From(K, N) < E) Cap_(Along(From(K, N)) - (Was && Was->Q.M.Bend && From(K, N) - B < 26 ? From(K, N) - B + 38 : 26), Along(From(K, N)) + 26, 13);
 		// blind crossings on the way
 		for (const Junction& K : Map.Junctions)
 			for (const Arm& A : K.Arms)
 			{
 				if (!A.Is || !A.Blind || A.On != N.On || A.Way != N.Way || A.Edge < B || A.Edge > E - 1) continue;
-				Cap_(Along(A.Edge) - 9, Along(A.Edge) + 9, Has(Q, "slow_blind") ? 18 : 10);
-				if (!Has(Q, "look_blind")) { Group& U = Group_(A.Edge - (Has(Q, "slow_blind") ? 8.5 : 5)); Put(U, Do::Clear); Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); }
+				Cap_(Along(A.Edge) - 9, Along(A.Edge) + ((&A - &K.Arms[0]) % 2 ? K.Y1 - K.Y0 : K.X1 - K.X0) + 2.5, Has(Q, "slow_blind") ? 18 : 10);
+				if (!Has(Q, "look_blind")) { Group& U = Group_(A.Edge - (Has(Q, "slow_blind") ? 8.5 : 5)); Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); Put(U, Do::Clear); for (const See K2 : {See::Left, See::Right}) U.List.push_back({Do::Look, -1, (double)(int)K2, 0.6, 2.5}); }      // and again if it had to wait
 			}
 		// lines
 		bool Stopped = false;
@@ -384,11 +410,13 @@ private:
 		}
 		if (L.Is == Leg_::Go::Move && !L.M.Bend && L.M.Side)
 		{
-			Cap_(Along(E) - 3, Along(E) + 9, L.M.Side > 0 ? 9.5 : 11.5);
-			Cap_(Along(E) - 42, Along(E), 17);
+			Cap_(Along(E) - (Was && Was->Q.M.Bend && E - B < 12 ? E - B + 24 : 3), Along(E) + 9, L.M.Side > 0 ? 9.5 : 11.5);      // slow before the bend if it comes right behind one
+			Cap_(E - B < 45 && Was && !Was->Q.M.Bend ? S0 : Along(E) - 42, Along(E), E - B >= 45 || !Was ? 17 : Was->Q.M.Bend ? 15 : 14);
 			if (!Stopped)
 			{
-				Group& U = Group_(E - 6.5);
+				double At = E - 6.5;                                          // who has waited at the lamp looks again
+				for (const StopLine& K : Map.Lines) if (K.On == N.On && K.Way == N.Way && K.Is == StopLine::Kind::Signal && K.S > B && K.S < E) At = std::max(At, K.S - 0.3);
+				Group& U = Group_(At);
 				Put(U, Do::Clear);
 				if (L.M.Side > 0) { if (!Has(Q, "look_left")) { Look(U, See::LeftMirror); Look(U, See::BackLeft); } }
 				else if (!Has(Q, "hint_right_look")) { Look(U, See::Right); Look(U, See::BackRight); }
@@ -411,7 +439,7 @@ private:
 		}
 		if (L.Is == Leg_::Go::Pole)
 		{
-			Cap_(Along(E) - (E - B < 12 ? 34 : 22), Along(E) + 5, 11);
+			Cap_(Along(E) - (E - B < 30 ? E - B + 24 : 22), Along(E) + 5, 11);
 			Group& U = Group_(E - (Has(Q, "pole") ? 0.42 : 0.04));
 			U.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(U, Do::Wait, 0.5);
 			if (Q.Trial) { Put(U, Do::Hand, 1); Put(U, Do::Wait, 0.3); Put(U, Do::Blink, 0); Put(U, Do::Wait, 3.2); }
@@ -427,11 +455,11 @@ private:
 		}
 		if (Map.Streets[(size_t)N.On].Id == "坡道" && L.Is == Leg_::Go::Move)     // over the top and down
 		{
-			const double Top = N.Way > 0 ? 25 : 17.5;
+			const double Top = N.Way > 0 ? 25 : 16;
 			const bool Crest = Has(Q, "slow_crest"), Steep = Has(Q, "slow_steep");
 			if (!Crest) Cap_(Along(B) - 12, Along(Top) + 2, 10);
 			else Cap_(Along(B) - 12, Along(Top), 15.5);
-			if (!Steep) Cap_(Along(Top), Along(E) + 14, 10);
+			if (!Steep) Cap_(Along(Top) + (Crest ? 1.8 : 0), Along(E) + 14, 10);
 			else { Cap_(Along(Top) + 2, Along(E), 15.5); Cap_(Along(E), Along(E) + 14, 10); }
 		}
 		// in the order they come along the street
@@ -440,7 +468,8 @@ private:
 		for (Group& V : Q.Todo) if (V.S == Rail && V.List[0].What == Do::Stop) for (Group& U : Q.Todo)
 		{
 			if (U.S >= Rail || U.S < Rail - 9 || !std::all_of(U.List.begin(), U.List.end(), [](const Act& K) { return K.What == Do::Look || K.What == Do::Blink; })) continue;
-			for (const Act& K : U.List) { V.List.insert(V.List.end() - 1, K); V.List[V.List.size() - 2].At = -1; }
+			for (const Act& K : U.List) { const bool Lamp_ = K.What == Do::Blink; const size_t I = Lamp_ ? 1 : V.List.size() - 1; V.List.insert(V.List.begin() + (long)I, K); V.List[I].At = -1; }      // the lamp as soon as it stands
+			if (std::any_of(U.List.begin(), U.List.end(), [](const Act& K) { return K.What == Do::Look; })) V.List.insert(V.List.end() - 1, {Do::Wait, -1, 1.1, 0, 0});      // it looks first and moves off then
 			U.List.clear();
 		}
 		for (Group& U : Q.Todo)
@@ -463,8 +492,7 @@ private:
 		if (!At0("look_go")) P.Look(See::BackRight).Wait(0.6);
 		P.Put(Do::Hand, 0).Go();
 		if (At0("belt")) P.At(S0 + 4).Put(Do::Belt, 1);
-		if (At0("go_signal_kept")) P.L.Caps.push_back({S0, S0 + 34, 12});
-		if (!At0("go_signal_none")) P.At(S0 + (At0("go_signal_kept") ? 31 : 17)).Blink(0);
+		if (!At0("go_signal_none")) P.At(S0 + 19).Blink(0);
 		(void)Q;
 	}
 };

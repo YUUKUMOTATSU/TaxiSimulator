@@ -92,6 +92,8 @@ void AExamHud::DrawHUD()
 	const double Low = Words(*Me, W, H - (Desk.IsTest() ? 40 : 90));
 	Prompt(*Me, W, Me->bShowHelp && !Me->IsOnFoot() ? FMath::Min(Low, H - 180) : Low);      // above the list of buttons
 	Cabin(*Me, W, H);
+	const bool bShow = Me->IsShown();
+	if (bShow) Show(*Me, W, H, FMath::Min(Low, H - 60));
 	if (Desk.IsTest())                                                       // as in the real one: nothing but the windows and the examiner's voice
 	{
 		Notes(*Me, 24, H - 24);
@@ -99,7 +101,7 @@ void AExamHud::DrawHUD()
 		if (Me->GetAsk() != AExamPawn::EAsk::None) Ask(*Me, W, H);
 		return;
 	}
-	if (Me->IsOnFoot()) { Coach(*Me, 24, 20); Notes(*Me, 24, Cards(*Me, 24, H - 24) - 4); Score(*Me, W - 24, H - 24); return; }
+	if (Me->IsOnFoot()) { Coach(*Me, 24, 20); if (!bShow) Notes(*Me, 24, Cards(*Me, 24, H - 24) - 4); Score(*Me, W - 24, H - 24); return; }
 	if (Me->IsInside() && !Me->IsTopView()) { Seat(*Me, W, H); return; }
 
 	// what to try here
@@ -158,16 +160,16 @@ void AExamHud::DrawHUD()
 	// what happened, newest first
 	Y = 555;
 	const TArray<AExamPawn::FNote>& List = Me->GetNotes();
-	if (List.Num())
+	if (List.Num() && !bShow)
 	{
 		Box(X, Y, 400, 16 + List.Num() * 26, Back);
 		for (int32 I = 0; I < List.Num(); ++I) Say(List[I].Text, X + 18, Y + 8 + I * 26, 12, List[I].Level == 2 ? Red : List[I].Level == 1 ? Amber : Dim, I == 0);
 	}
-	Cards(*Me, 24, Me->bShowHelp ? H - 154 : H - 24);
+	if (!bShow) Cards(*Me, 24, Me->bShowHelp ? H - 154 : H - 24);
 	Score(*Me, W - 24, H - 44);
 	Say(FString::Printf(TEXT("%.0f 帧/秒"), Fps), W - 116, H - 34, 11, Dim);
 
-	if (Me->bShowHelp) Help(*Me, 24, H - 144);
+	if (Me->bShowHelp && !bShow) Help(*Me, 24, H - 144);
 }
 
 /** Text in the middle of a place Wide across; Latin letters are about half as wide as the others. */
@@ -182,7 +184,7 @@ double AExamHud::Words(const AExamPawn& Me, double W, double Bottom)
 {
 	const int32 How = Me.SubtitlesNow();
 	const FExamDesk::FLine* L = Me.GetDesk().Speaking(GetWorld()->GetTimeSeconds());
-	if (!L || !How || Me.GetAsk() == AExamPawn::EAsk::Pause) return Bottom;
+	if (!L || !How || (Me.IsShown() && !Me.GetDesk().IsLed()) || Me.GetAsk() == AExamPawn::EAsk::Pause) return Bottom;
 	const bool bJa = (How & 1) != 0, bZh = (How & 2) != 0;
 	const double Tall = bJa && bZh ? 84 : 48;
 	double Long = 0;
@@ -308,7 +310,7 @@ double AExamHud::Cards(const AExamPawn& Me, double X, double Bottom)
 void AExamHud::Score(const AExamPawn& Me, double Right, double Bottom)
 {
 	const FExamDesk& Desk = Me.GetDesk();
-	if (!Desk.IsOpen()) return;
+	if (!Desk.IsOpen() || Me.IsShown()) return;
 	const sim::Sheet& S = Desk.Judge.Paper;
 	const FString Text = Desk.IsTest() ? FString::Printf(TEXT("模拟考试   %s"), *Clock(Desk.Judge.T)) : FString::Printf(TEXT("%s   %s"), Desk.IsTips() ? TEXT("走路线") : TEXT("练习"), S.Ended() ? TEXT("按标准已中止") : *FString::Printf(TEXT("%d 分"), S.Score()));
 	const double Wide = Desk.IsTest() ? 210 : (S.Ended() ? 220 : 160) + (Desk.IsTips() ? 24 : 0);
@@ -442,6 +444,7 @@ void AExamHud::Seat(const AExamPawn& Me, double W, double H)
 	Say(FString::Printf(TEXT("%.0f 帧/秒"), Fps), W - 100, Y + 9, 11, Dim);
 
 	double Top = Y - 8;
+	if (Me.IsShown()) { Coach(Me, 500, 16); Wheel(Me, W - 24, Y - 12); return; }
 	Coach(Me, 500, 16);                                                      // beside the room mirror
 	if (Me.bShowHelp)
 	{

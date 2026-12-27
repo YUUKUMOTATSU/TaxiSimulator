@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Sim/Coach.h"
 #include "Sim/Practice.h"
 
 class AExamYard;
@@ -12,7 +13,7 @@ public:
 	struct FLine { FString Key, Ja, Zh; double At = -99, For = 0; };          // the examiner's words, when and for how long
 
 	/** Reads judge.json, points.csv and the examiner's part of the course. False when this course has none. */
-	bool Open(const AExamYard& Yard, const sim::Body& Hull);
+	bool Open(const AExamYard& Yard, const sim::Body& Hull, double Axle);      // Axle: from the middle of the weight back to the rear axle, m
 	enum class EMode : uint8 { Free, Item, Tips, Test };                      // drive about; one item with its steps; the whole route with cards, never stopped; as the real one
 	/** Puts the old sheet away and takes a new one. bLead: the examiner leads along the route. */
 	void Begin(EMode To, const FString& From, bool bLead = false, const sim::Item* What = nullptr);
@@ -65,6 +66,8 @@ public:
 	sim::Items Items;
 	sim::Advice Advice;
 	sim::Quiz Quiz;
+	sim::Demos Shows;                                                         // what the coach shows of the items
+	bool bShown = false;                                                      // he drives, not the player: nothing is kept of it
 	sim::Drill Drill;                                                         // the item that is being practised
 	FString CardId;                                                           // which card belongs to the part of the route that comes next, and since when
 	double CardAt = -99;

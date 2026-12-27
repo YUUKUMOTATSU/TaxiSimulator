@@ -30,31 +30,54 @@ void AExamPawn::OpenPage(EPage To)
 		Desk.Save();
 		Desk.LookBack();
 		const sim::Item* Now = Desk.Drill.What;
-		const bool bGoing = Desk.Judge.Odo > 1 || Now || Desk.IsLed();
-		if (bGoing && !Desk.IsOver()) Add(Now ? TEXT("继续：") + FExamDesk::Say(Now->Name) : Desk.IsTips() ? FString(TEXT("继续走路线")) : FString(TEXT("继续")), FString(), TEXT("go"));
-		if (Now)
+		const bool bGoing = Desk.Judge.Odo > 1 || Now || Desk.IsLed(), bCoach = Coach.Is();
+		if (bCoach)
 		{
+			if (!bShowOver) Add(TEXT("继续看示范"), FString(), TEXT("go"));
+			Add(TEXT("轮到我来开"), Now ? FExamDesk::Say(Now->Name) : FString(TEXT("带提示走这条路线")), TEXT("mine"));
+			Add(TEXT("再看一遍示范"), FString(), TEXT("again"));
+		}
+		else if (bGoing && !Desk.IsOver()) Add(Now ? TEXT("继续：") + FExamDesk::Say(Now->Name) : Desk.IsTips() ? FString(TEXT("继续走路线")) : FString(TEXT("继续")), FString(), TEXT("go"));
+		if (Now && !bCoach)
+		{
+			Add(TEXT("看教练示范：") + FExamDesk::Say(Now->Name), TEXT("教练开给你看，边开边说"), TEXT("show:") + FExamDesk::Say(Now->Id));
 			const std::vector<const sim::Item*> List = Desk.Costs.Order(Desk.Items);
 			const size_t At = (size_t)(std::find(List.begin(), List.end(), Now) - List.begin());
 			const sim::Item* Next = List[(At + 1) % List.size()];
 			Add(TEXT("再来一次：") + FExamDesk::Say(Now->Name), TEXT("回到入口"), TEXT("again"));
 			Add(TEXT("下一项：") + FExamDesk::Say(Next->Name), Price(*Next), TEXT("item:") + FExamDesk::Say(Next->Id));
-			if (Desk.Drill.Over()) Row = 1;
+			if (Desk.Drill.Over()) Row = 2;
 		}
 		FString First;
 		for (const sim::Tally::One& O : Desk.Costs.All) if (const sim::Item* I = Desk.Items.Find(O.Id); I && O.Cost > 0 && First.Len() < 24) First += (First.IsEmpty() ? TEXT("先练：") : TEXT("、")) + FExamDesk::Say(I->Name);
+		Add(TEXT("教练示范"), FString::Printf(TEXT("教练先开一遍，边开边说：%d 项练习和 %d 条路线"), (int32)Desk.Items.All.size(), Desk.Ways.Num()), TEXT("page:shows"));
 		Add(TEXT("单项练习"), First.IsEmpty() ? FString::Printf(TEXT("%d 项，下一步做什么一直显示"), (int32)Desk.Items.All.size()) : First, TEXT("page:items"));
 		if (Desk.HasRoute()) Add(TEXT("带提示走路线"), TEXT("每个项目前显示要点，扣分不中断"), TEXT("page:tips"));
 		if (Desk.HasRoute()) Add(TEXT("模拟考试"), FString::Printf(TEXT("和正式考试一样，%d 条路线随机抽"), Desk.Ways.Num()), TEXT("page:test"));
 		Add(TEXT("错题本和回放"), Desk.Olds.Num() ? FString::Printf(TEXT("%d 份记录"), Desk.Olds.Num()) : FString(TEXT("还没有记录")), TEXT("page:book"));
 		Add(TEXT("规则小测"), TEXT("3 道选择题"), TEXT("page:quiz"));
 		Add(TEXT("自由练习"), TEXT("选一个地方随便开"), TEXT("page:places"));
-		if (Desk.Judge.Odo > 3 || Desk.Judge.Paper.List.size()) Add(TEXT("这一次的成绩表"), FString::Printf(TEXT("%d 分"), Desk.Judge.Paper.Score()), TEXT("sheet"));
+		if (!bCoach && (Desk.Judge.Odo > 3 || Desk.Judge.Paper.List.size())) Add(TEXT("这一次的成绩表"), FString::Printf(TEXT("%d 分"), Desk.Judge.Paper.Score()), TEXT("sheet"));
 		Add(FString(TEXT("字幕：")) + Words[Subtitles], FString(), TEXT("words"));
 		Add(bShowHelp ? TEXT("收起按键说明") : TEXT("显示按键说明"), FString(), TEXT("help"));
 		Add(TEXT("退出游戏"), FString(), TEXT("quit"));
 	}
 	if (To == EPage::Items) for (const sim::Item* I : Desk.Costs.Order(Desk.Items)) Add(FExamDesk::Say(I->Name), Price(*I), TEXT("item:") + FExamDesk::Say(I->Id));
+	if (To == EPage::Shows)
+	{
+		for (const sim::Item& I : Desk.Items.All) Add(FExamDesk::Say(I.Name), FString(), TEXT("show:") + FExamDesk::Say(I.Id));
+		for (int32 I = 0; I < Desk.Ways.Num(); ++I) Add(TEXT("示范路线：") + FExamDesk::Say(Desk.Ways[I].Tour.Title), FString::Printf(TEXT("整场考试，%.1f 公里"), Desk.Ways[I].Tour.Length() / 1000), FString::Printf(TEXT("drive:%d"), I));
+	}
+	if (To == EPage::Shown)
+	{
+		const sim::Item* I = Desk.Drill.What;
+		Add(TEXT("轮到你来开"), I ? FExamDesk::Say(I->Name) : FString(TEXT("带提示走这条路线")), TEXT("mine"));
+		Add(TEXT("再看一遍"), FString(), TEXT("again"));
+		if (I) { const size_t At = (size_t)(I - Desk.Items.All.data()); if (At + 1 < Desk.Items.All.size()) Add(TEXT("下一个示范：") + FExamDesk::Say(Desk.Items.All[At + 1].Name), FString(), TEXT("show:") + FExamDesk::Say(Desk.Items.All[At + 1].Id)); else if (Desk.Ways.Num()) Add(TEXT("下一个示范：整场考试"), FString(), TEXT("drive:0")); }
+		else if (Desk.GetWay() + 1 < Desk.Ways.Num()) Add(TEXT("下一条示范路线"), FString(), FString::Printf(TEXT("drive:%d"), Desk.GetWay() + 1));
+		Add(TEXT("示范列表"), FString(), TEXT("page:shows"));
+		Add(TEXT("主菜单"), FString(), TEXT("page:main"));
+	}
 	const auto Around = [&]
 	{
 		Add(FString(TEXT("其他车和行人：")) + (bOthers ? TEXT("有") : TEXT("没有")), FString(), TEXT("others"));
@@ -112,7 +135,7 @@ void AExamPawn::PressPage(uint32 E)
 	if (N && (E & (ExUp | ExDown))) for (int32 K = 0; K < N; ++K) { Row = (Row + ((E & ExDown) ? 1 : N - 1)) % N; bLeaving = false; if (!Rows[Row].bHead) break; }
 	if (N && (E & (ExYes | ExHand))) { const FString Id = Rows[Row].Id; Pick(Id); return; }
 	if (!(E & (ExAct | ExMain | ExBack))) return;
-	if (Page == EPage::Main) { if (Desk.IsOver() && Desk.IsLed()) return; OpenPage(EPage::None); }      // after a whole drive there is nothing to go back to
+	if (Page == EPage::Main) { if (Desk.IsOver() && Desk.IsLed() && !Coach.Is()) return; OpenPage(EPage::None); }      // after a whole drive there is nothing to go back to
 	else if (Page == EPage::Quiz) Pick(TEXT("back"));
 	else OpenPage(EPage::Main);
 }
@@ -125,7 +148,7 @@ bool AExamPawn::Pick(const FString& Id)
 	const int32 Number = FCString::Atoi(*What);
 	if (Id == TEXT("page:test") || Id == TEXT("page:tips")) { bForTips = Id == TEXT("page:tips"); if (!bForTips) Desk.Draw(); OpenPage(EPage::Route); return true; }
 	if (Kind == TEXT("way")) { Desk.Take(Desk.GetWay() + 1); OpenPage(EPage::Route); Row = 1; return true; }
-	if (Kind == TEXT("page")) { if (What == TEXT("quiz")) Asked.clear(); OpenPage(What == TEXT("items") ? EPage::Items : What == TEXT("book") ? EPage::Book : What == TEXT("places") ? EPage::Places : What == TEXT("quiz") ? EPage::Quiz : EPage::Main); return true; }
+	if (Kind == TEXT("page")) { if (What == TEXT("quiz")) Asked.clear(); OpenPage(What == TEXT("items") ? EPage::Items : What == TEXT("shows") ? EPage::Shows : What == TEXT("book") ? EPage::Book : What == TEXT("places") ? EPage::Places : What == TEXT("quiz") ? EPage::Quiz : EPage::Main); return true; }
 	if (Kind == TEXT("words")) { Subtitles = (Subtitles + 1) % 4; const int32 At = Row; OpenPage(EPage::Main); Row = At; return true; }
 	if (Kind == TEXT("others") || Kind == TEXT("night") || Kind == TEXT("rain"))
 	{
@@ -153,6 +176,9 @@ bool AExamPawn::Pick(const FString& Id)
 	bLeaving = bSure;
 	if (Kind == TEXT("again")) OnceMore();
 	else if (Kind == TEXT("item")) { if (const sim::Item* I = Desk.Items.Find(TCHAR_TO_UTF8(*What))) Practise(*I); }
+	else if (Kind == TEXT("show")) Show(What);
+	else if (Kind == TEXT("drive")) ShowRoute(Number);
+	else if (Kind == TEXT("mine")) TakeOver();
 	else if (Kind == TEXT("tips")) WalkThrough();
 	else if (Kind == TEXT("test")) SetTest(true);
 	else if (Kind == TEXT("spot")) GoTo(Number);
@@ -195,7 +221,8 @@ void AExamPawn::WalkThrough()
 
 void AExamPawn::OnceMore()
 {
-	if (Desk.IsTest()) SetTest(true);
+	if (Coach.Is()) { if (Desk.Drill.What) Show(FExamDesk::Say(Desk.Drill.What->Id)); else ShowRoute(Desk.GetWay()); }
+	else if (Desk.IsTest()) SetTest(true);
 	else if (Desk.IsTips()) WalkThrough();
 	else if (Desk.Drill.What) Practise(*Desk.Drill.What);
 	else GoTo(Spot);

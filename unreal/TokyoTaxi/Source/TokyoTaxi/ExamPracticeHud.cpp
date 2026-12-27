@@ -85,12 +85,12 @@ void AExamHud::Page(const AExamPawn& Me, double W, double H)
 	if (P == EPage::Quiz) { Quiz(Me, W, H); return; }
 	if (P == EPage::Route) { Route(Me, W, H); return; }
 	const sim::Item* On = nullptr;                                            // the card of the chosen item stands beside the list
-	if (Rows.IsValidIndex(Me.GetRow())) if (FString Id = Rows[Me.GetRow()].Id; Id.RemoveFromStart(TEXT("item:"))) On = Desk.Items.Find(TCHAR_TO_UTF8(*Id));
-	const bool bSide = P == EPage::Items || P == EPage::Book || P == EPage::Places;
+	if (Rows.IsValidIndex(Me.GetRow())) if (FString Id = Rows[Me.GetRow()].Id; Id.RemoveFromStart(TEXT("item:")) || Id.RemoveFromStart(TEXT("show:"))) On = Desk.Items.Find(TCHAR_TO_UTF8(*Id));
+	const bool bSide = P == EPage::Items || P == EPage::Book || P == EPage::Places || P == EPage::Shows;
 	const int32 Most = 15, N = Rows.Num(), Top = FMath::Clamp(Me.GetRow() - Most / 2, 0, FMath::Max(0, N - Most)), Shown = FMath::Min(N, Most);
 	const double RowH = 48, Wide = P == EPage::Book ? 1080 : 860, Side = 560, Tall = 150 + Shown * RowH, All = Wide + (bSide ? Side + 16 : 0), X = (W - All) / 2, Y = (H - Tall) / 2;
 	Box(X, Y, Wide, Tall, Paper);
-	Say(P == EPage::Main ? TEXT("修了検定 练习") : P == EPage::Items ? TEXT("单项练习") : P == EPage::Book ? TEXT("错题本和回放") : TEXT("自由练习"), X + 32, Y + 22, 24, White, true);
+	Say(P == EPage::Main ? TEXT("修了検定 练习") : P == EPage::Items ? TEXT("单项练习") : P == EPage::Shows ? TEXT("教练示范") : P == EPage::Shown ? TEXT("示范结束") : P == EPage::Book ? TEXT("错题本和回放") : TEXT("自由练习"), X + 32, Y + 22, 24, White, true);
 	if (P == EPage::Items && Desk.Costs.Drives) Say(FString::Printf(TEXT("扣分最多的 3 项排在最前（最近 %d 次）"), Desk.Costs.Drives), X + 230, Y + 38, 12, Dim);
 	for (int32 I = 0; I < Shown; ++I)
 	{
@@ -123,6 +123,11 @@ void AExamHud::Page(const AExamPawn& Me, double W, double H)
 		Say(Rows[Me.GetRow()].Text, Sx + 26, Y + 22, 20, White, true);
 		Wrap(Me.GetYard()->Spots[Me.GetRow()].Hint, Sx + 26, Y + 84, 14, Side - 52, White);
 	}
+	else if (P == EPage::Shows)
+	{
+		Say(TEXT("整场考试的示范"), Sx + 26, Y + 22, 20, White, true);
+		Wrap(Me.Named(TEXT("教练从点火开始，把这条路线完整开一遍，一分不扣。考官照常说路线，屏幕上写着眼睛、手、脚和方向盘正在做什么，下一个动作还有多少米。大约十二分钟，随时可以按 {start} 自己来开。")), Sx + 26, Y + 84, 14, Side - 52, White);
+	}
 	else if (P == EPage::Book)
 	{
 		Say(TEXT("回放"), Sx + 26, Y + 22, 20, White, true);
@@ -141,7 +146,7 @@ void AExamHud::Route(const AExamPawn& Me, double W, double H)
 	const double Tall = 900, Left = 600, Wide = Left + 760, X = (W - Wide) / 2, Y = (H - Tall) / 2;
 	Box(X, Y, Wide, Tall, Paper);
 	double G[4] = {1e9, 1e9, -1e9, -1e9};
-	for (const sim::Street& R : Map.Streets) { G[0] = FMath::Min3(G[0], R.X0 - R.Half, R.X1 - R.Half); G[1] = FMath::Min3(G[1], R.Y0 - R.Half, R.Y1 - R.Half); G[2] = FMath::Max3(G[2], R.X0 + R.Half, R.X1 + R.Half); G[3] = FMath::Max3(G[3], R.Y0 + R.Half, R.Y1 + R.Half); }
+	for (const sim::Street& R : Map.Streets) { const double E = FMath::Max(R.Lw, R.Rw); G[0] = FMath::Min3(G[0], R.X0 - E, R.X1 - E); G[1] = FMath::Min3(G[1], R.Y0 - E, R.Y1 - E); G[2] = FMath::Max3(G[2], R.X0 + E, R.X1 + E); G[3] = FMath::Max3(G[3], R.Y0 + E, R.Y1 + E); }
 	const double K = FMath::Min((Wide - Left - 60) / (G[2] - G[0]), (Tall - 90) / (G[3] - G[1])), Mx = X + Left + (Wide - Left - (G[2] - G[0]) * K) / 2, My = Y + (Tall - (G[3] - G[1]) * K) / 2;
 	const auto To = [&](const sim::Point& P) { return FVector2D(Mx + (P.first - G[0]) * K, My + (G[3] - P.second) * K); };      // north is up
 	Box(X + Left, Y + 20, Wide - Left - 20, Tall - 40, FLinearColor(0.055f, 0.09f, 0.05f, 0.95f));
@@ -154,16 +159,16 @@ void AExamHud::Route(const AExamPawn& Me, double W, double H)
 		const sim::Street& R = Map.Streets[(size_t)I];
 		double From = R.L, End = 0;
 		for (const sim::Move& M : Desk.Net.All) for (const bool bTo : {false, true}) if (const sim::Node& Q = bTo ? M.To : M.From; Q.On == I) { const double S = bTo ? M.ToS : M.S, A = Q.Way > 0 ? S : R.L - S; From = FMath::Min(From, A); End = FMath::Max(End, A); }
-		Band({sim::Chart::On(R, 1, From, 0), sim::Chart::On(R, 1, End, 0)}, R.Half * 2, Road);
+		Band({sim::Chart::On(R, 1, From, (R.Lw - R.Rw) / 2), sim::Chart::On(R, 1, End, (R.Lw - R.Rw) / 2)}, R.Lw + R.Rw, Road);
 	}
 	for (const sim::Passage* P : Map.Narrows) Band(sim::Chart::Through(*P, 1), 3.5, Road);
 	for (const sim::Move& M : Desk.Net.All)
 		if (M.Bend)
 		{
 			const sim::Street &A = Map.Streets[(size_t)M.From.On], &B = Map.Streets[(size_t)M.To.On];
-			std::vector<sim::Point> P = {sim::Chart::On(A, M.From.Way, M.S, 0)};
-			sim::Chart::Bow(P, sim::Point(P[0]), A.Heading(M.From.Way), sim::Chart::On(B, M.To.Way, M.ToS, 0), B.Heading(M.To.Way));
-			Band(P, FMath::Min(A.Half, B.Half) * 2, Road);
+			std::vector<sim::Point> P = {sim::Chart::On(A, M.From.Way, M.S, (A.Side(M.From.Way) - A.Side(-M.From.Way)) / 2)};
+			sim::Chart::Bow(P, sim::Point(P[0]), A.Heading(M.From.Way), sim::Chart::On(B, M.To.Way, M.ToS, (B.Side(M.To.Way) - B.Side(-M.To.Way)) / 2), B.Heading(M.To.Way));
+			Band(P, FMath::Min(A.Lw + A.Rw, B.Lw + B.Rw), Road);
 		}
 
 	// the way; the first things shine before the later ones as the mark runs along
@@ -311,7 +316,7 @@ double AExamHud::Coach(const AExamPawn& Me, double X, double Y)
 	if (D.Over())
 	{
 		Say(D.Missed() ? FString::Printf(TEXT("走完了，漏了 %d 步"), D.Missed()) : FString(TEXT("每一步都做到了")), X + 22, Ly + 2, 16, D.Missed() ? Amber : Green, true);
-		Say(Me.Named(TEXT("{again} 再来一次     {menu} 下一项")), X + 22, Ly + 44, 13, White);
+		Say(Me.Named(Me.IsShown() ? TEXT("看完了，{start} 轮到你来开") : TEXT("{again} 再来一次     {menu} 下一项")), X + 22, Ly + 44, 13, White);
 		return Y + Tall + 8;
 	}
 	for (int32 K = From; K < To; ++K)

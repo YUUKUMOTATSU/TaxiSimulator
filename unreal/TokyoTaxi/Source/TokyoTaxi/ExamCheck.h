@@ -57,6 +57,7 @@ private:
 	void AddCourse();                                                         // and on the whole course
 	void AddDrives();
 	void AddDesk();                                                           // the examiner in the game: looks, window, door, mock test, sheet, record
+	void AddShows(bool bAll);                                                 // the coach: some pictures, or everything he shows to the end
 	void AddPractice();                                                       // menus, items, the route with cards
 	void AddFilm();                                                           // looking at a drive again, the book of mistakes, the questions
 	void AddOthers();
@@ -99,7 +100,7 @@ private:
 	FString StoppedBy;                                                             // what stopped it before it was taken up again
 	sim::Fleet::Escort Eyes;                                                  // how the learner minds the others
 	bool bMinds = false;
-	bool bTests = false, bRing = false;                                       // bRing: the level crossing is still to begin
+	bool bTests = false, bShows = false, bRing = false;                                       // bRing: the level crossing is still to begin
 	double Over = -1;                                                         // when the learner was through
 	int32 Part = 0, Parts = 0;
 	double Off = 0;                                                           // metres between the car of the film and the place of the mistake, the worst

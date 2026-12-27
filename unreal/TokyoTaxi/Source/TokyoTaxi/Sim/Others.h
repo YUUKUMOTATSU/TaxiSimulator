@@ -34,6 +34,7 @@ struct Others                                   // what the examiner sees of the
 	bool Any = false;
 	double Ahead = 1e9, AheadKmh = 0;           // metres of road to the car in front, and its speed
 	bool Wait = false;                          // waiting is right now: somebody is in the way or goes first
+	bool First = false;                         // in a bend: somebody goes first at the crossing right behind it
 	double Beside = 1e9;                        // metres between the bodies of this car and another one next to it
 	double Person = 1e9;                        // and to the nearest person
 	bool Zebra = false;                         // the bumper is on a zebra that somebody is using right in front of it

@@ -431,10 +431,11 @@ def planter(P, x, y, L, seed):
 
 
 def school():
-    """42 x 8 m, two storeys: hall with a glass front and a canopy in the middle, class rooms, stairs outside, machines on the roof."""
+    """53.5 x 11.5 m: two storeys, 8 m deep, before them a covered way that is open for a piece on the right; hall with a glass front in the middle, class rooms, stairs outside, machines on the roof."""
     P, rng = Part("school_house"), rng_of("school")
-    L, W = 42.0, 8.0
-    F = sides(L, W)
+    L, W, y0 = 53.5, 8.0, 1.75                                           # y0: middle of the house itself
+    e = y0 - W / 2                                                       # its front
+    F = sides(L, W, 0, y0)
     m = "wall_cream"
     for i, (f, l) in enumerate(F):
         for k in range(2):
@@ -453,25 +454,31 @@ def school():
                 P.b(f, s0 - .08, s1 + .08, 0, .05, z1 + .03, z1 + .09, m, .008)
         P.b(f, -l / 2 - .02, l / 2 + .02, 0, .03, 3.40, 3.62, "wall_blue", .005)
         P.b(f, -l / 2 - .03, l / 2 + .03, -.3, .05, -.1, .15, "concrete", .015)
-        for s in (-20.7, -12.6, -6.3, 6.3, 12.6, 20.7) if l > 20 else (-3.7, 3.7):
+        for s in (-26.4, -17.0, -6.3, 6.3, 17.0, 26.4) if l > 20 else (-3.7, 3.7):
             P.m.tube(f.p([[s, .07, .12], [s, .07, 7.1]]), .045, "unit_white", 10)
             for z in (1.0, 3.0, 5.0, 6.8):
                 P.b(f, s - .07, s + .07, 0, .11, z, z + .03, "galv", .004)
-    P.b(X, -L / 2 + .2, L / 2 - .2, -W / 2 + .2, W / 2 - .2, 6.95, 7.15, "concrete", .01)
-    for a, b, c, d in ((-L / 2, L / 2, -W / 2, -W / 2 + .2), (-L / 2, L / 2, W / 2 - .2, W / 2), (-L / 2, -L / 2 + .2, -W / 2, W / 2), (L / 2 - .2, L / 2, -W / 2, W / 2)):
+    P.b(X, -L / 2 + .2, L / 2 - .2, e + .2, y0 + W / 2 - .2, 6.95, 7.15, "roof_flat", .01)
+    for a, b, c, d in ((-L / 2, L / 2, e, e + .2), (-L / 2, L / 2, e + W - .2, e + W), (-L / 2, -L / 2 + .2, e, e + W), (L / 2 - .2, L / 2, e, e + W)):
         P.b(X, a, b, c, d, 7.1, 7.75, m, .01)
         P.b(X, a - .03, b + .03, c - .03, d + .03, 7.75, 7.80, "alu", .01)
     f = F[0][0]
     # canopy, steps, doormat, lights and signs of the entrance
-    P.b(f, -5.5, 5.5, 0, 2.4, 3.05, 3.3, "panel_white", .02), P.b(f, -5.52, 5.52, 0, 2.43, 3.3, 3.36, "alu", .01)
-    for s in (-3.4, 0, 3.4):
-        P.b(f, s - .5, s + .5, 1.1, 1.3, 3.035, 3.052, "yard_lens", .003)
-    for s in (-5.2, 5.2):
-        P.m.cyl(X.at(s, -W / 2 - 2.2, 0), .07, 0, 3.05, "panel_white", 20), P.m.cyl(X.at(s, -W / 2 - 2.2, 0), .10, 0, .05, "alu", 20)
-    P.b(f, -5.6, 5.6, 0, 2.5, -.06, .10, "paver_mid", .012), P.b(f, -1.3, 1.3, .3, 1.3, .10, .112, "mat_dark", .004)
-    P.b(f, 5.5, 7.1, 0, 2.5, -.06, .02, "paver_mid", .01)
+    for a, b in ((-26.75, 6.0), (14.8, 26.75)):
+        P.b(f, a, b, 0, 3.4, 3.05, 3.3, "panel_white", .02), P.b(f, a - .02, b + .02, 0, 3.43, 3.3, 3.36, "alu", .01), P.b(f, a + .1, b - .1, .05, 3.3, 3.36, 3.372, "roof_flat", .004)
+        n = round((b - a) / 4.4)
+        for i in range(n + 1):
+            s = a + .3 + (b - a - .6) * i / n
+            P.m.cyl(X.at(s, e - 3.15, 0), .07, 0, 3.05, "panel_white", 20), P.m.cyl(X.at(s, e - 3.15, 0), .10, 0, .13, "alu", 20)
+            if i < n:
+                P.b(f, s + 1.7, s + 2.7, 1.5, 1.7, 3.035, 3.052, "yard_lens", .003)
+    P.b(f, 6.0, 14.8, 0, .7, 3.05, 3.17, "panel_white", .012)            # where the way is open only a narrow ledge goes on
+    P.b(f, -26.75, 26.75, 0, 3.45, -.06, .10, "paver_mid", .012), P.b(f, -1.3, 1.3, .3, 1.3, .10, .112, "mat_dark", .004)
+    P.b(f, -8.6, -4.4, 1.0, 2.9, 3.37, 4.5, m, .015), P.b(f, -8.7, -4.3, .9, 3.0, 4.5, 4.58, "alu", .01), P.b(f, -7.9, -5.1, 2.9, 2.93, 3.7, 4.2, "unit_grille", .004)
+    for i in range(6):
+        P.b(f, 7.0 + i * 1.35, 7.4 + i * 1.35, 2.5, 2.9, .10, .52, "concrete", .02)
     letters(P, f, 0, 7.05, "自動車教習所", .75, "wall_blue", d=.0, font=HEAVY, depth=.06)
-    letters(P, f, 0, 3.27, "受付・配車", .17, "wall_blue", d=2.43, font=HEAVY, depth=.012)
+    letters(P, f, 0, 3.27, "受付・配車", .17, "wall_blue", d=3.43, font=HEAVY, depth=.012)
     P.b(f, 7.4, 9.6, .0, .06, .95, 2.15, "alu", .012), P.b(f, 7.46, 9.54, .055, .065, 1.01, 2.09, "sign_paper", .003)      # the notice board
     letters(P, f, 8.5, 1.99, "本日の教習・検定", .12, "sign_navy", d=.066, font=HEAVY, depth=.002)
     for r in range(3):
@@ -487,22 +494,22 @@ def school():
         P.m.tube([f.p([-8.5, .097, 5.25]), f.p([-8.5 + l * math.sin(a), .097, 5.25 + l * math.cos(a)])], w, "sign_ink", 6)
     # in front of it: drinks, benches, flowers
     for i, b in enumerate(("can_a", "unit_white")):
-        vending(P, -7.0 - i * 1.15, -W / 2 - .85, i, b)
-    P.b(X, -9.9, -9.3, -W / 2 - .7, -W / 2 - .2, 0, .95, "can_b", .02)
-    bench(P, 7.0, -W / 2 - .55), bench(P, 9.4, -W / 2 - .55)
-    planter(P, -13.5, -W / 2 - .5, 3.0, 1), planter(P, 13.5, -W / 2 - .5, 3.0, 2), planter(P, 17.5, -W / 2 - .5, 3.0, 3), planter(P, -17.5, -W / 2 - .5, 3.0, 4)
+        vending(P, -11.3 - i * 1.15, e - .85, i, b)
+    P.b(X, -14.2, -13.6, e - .7, e - .2, .1, 1.05, "can_b", .02)
+    bench(P, 16.6, e - .55), bench(P, 19.0, e - .55)
+    planter(P, -17.5, e - .5, 3.0, 1), planter(P, 12.6, e - .5, 3.0, 2), planter(P, 22.8, e - .5, 3.0, 3), planter(P, -21.5, e - .5, 3.0, 4)
     # what a roof carries
-    P.b(X, 12, 16, -1.5, 1.5, 7.15, 9.6, m, .02), P.b(X, 11.8, 16.2, -1.7, 1.7, 9.6, 9.72, "concrete", .02), P.b(X, 11.96, 12, -.45, .45, 7.2, 9.2, "door_steel", .005)
+    P.b(X, 18, 22, y0 - 1.5, y0 + 1.5, 7.15, 9.6, m, .02), P.b(X, 17.8, 22.2, y0 - 1.7, y0 + 1.7, 9.6, 9.72, "concrete", .02), P.b(X, 17.96, 18, y0 - .45, y0 + .45, 7.2, 9.2, "door_steel", .005)
     for k in range(6):
-        u = FRONT.at(-15 + k * 1.5, 1.0, 7.25)
+        u = FRONT.at(7.2 + k * 1.5, 1.0 - y0, 7.25)
         P.b(u, -.6, .6, -.4, .4, 0, 1.6, "unit_white", .02)
-        P.m.lathe(X.at(-15 + k * 1.5, -1.0, 8.85), [(.36, 0), (.36, .05), (.33, .05), (.33, .01), (.0001, .01)], "unit_grille", 24)
+        P.m.lathe(X.at(7.2 + k * 1.5, y0 - 1.0, 8.85), [(.36, 0), (.36, .05), (.33, .05), (.33, .01), (.0001, .01)], "unit_grille", 24)
         for z in np.arange(.15, 1.5, .09):
             P.b(u, -.52, .52, .4, .41, z, z + .03, "unit_grille", .001)
-    P.b(X, 17.2, 19.2, -1.0, 1.0, 7.3, 8.9, "unit_white", .1)
-    for y in (-W / 2 + .5, W / 2 - .5):
-        P.m.tube([[-L / 2 + .5, y, 8.1], [11, y, 8.1]], .02, "galv", 8), P.m.tube([[-L / 2 + .5, y, 7.8], [11, y, 7.8]], .015, "galv", 8)
-        for s in np.arange(-L / 2 + .5, 11.1, 1.75):
+    P.b(X, 23.2, 25.2, y0 - 1.0, y0 + 1.0, 7.3, 8.9, "unit_white", .1)
+    for y in (e + .5, e + W - .5):
+        P.m.tube([[-L / 2 + .5, y, 8.1], [17, y, 8.1]], .02, "galv", 8), P.m.tube([[-L / 2 + .5, y, 7.8], [17, y, 7.8]], .015, "galv", 8)
+        for s in np.arange(-L / 2 + .5, 17.1, 1.75):
             P.m.tube([[s, y, 7.15], [s, y, 8.1]], .018, "galv", 8)
     # stairs outside, at the left end
     q = F[3][0]
@@ -521,33 +528,8 @@ def school():
         P.m.tube(q.p([[s, 1.22, z], [s, 1.22, z + 1.05]]), .016, "galv", 6)
     for s in (2.9, -.7):
         P.m.cyl(Frame(q.p([s, 1.2, 0])), .05, 0, 3.55, "galv", 12)
-    for s in (-13.0, -10.5, 10.5, 13.0, 15.5):
+    for s in (-20.0, -13.0, -10.5, 10.5, 13.0, 15.5, 21.0):
         cooler(P, F[1][0], s, 0)
-    return P.done()
-
-
-def shed():
-    """8 x 5 m, near the level crossing: tools and tyres of the school."""
-    P, rng = Part("small_house"), rng_of("shed")
-    F = sides(8.0, 5.0)
-    holes = [[(-3.4, -2.0, 1.0, 2.1, 2), (.0, 1.4, 1.0, 2.1, 2)], [(-3.0, -1.4, 1.0, 2.1, 2), (1.2, 2.8, 1.0, 2.1, 2)], [(-1.6, -.2, 1.0, 2.1, 2)], [(-.6, .6, 1.2, 2.1, 2)]]
-    for (f, l), h in zip(F, holes):
-        wall(P, f, l, .1, 2.9, h, "side_grey", rng)
-        P.b(f, -l / 2 - .02, l / 2 + .02, -.3, .03, -.1, .12, "concrete", .012)
-        for z in np.arange(.35, 2.8, .2):                                # boards
-            for a, b in zip([-l / 2, *[q[1] + .05 for q in sorted(h)]], [*[q[0] - .05 for q in sorted(h)], l / 2]):
-                P.b(f, a, b, 0, .008, z, z + .012, "joint_grey", 0)
-    f = F[0][0]
-    P.b(f, 2.2, 3.15, -.02, .035, .12, 2.15, "door_steel", .006), P.b(f, 2.28, 2.36, .035, .08, 1.0, 1.14, "alu", .004), P.b(f, 2.05, 3.3, 0, .7, 2.35, 2.40, "alu", .01), P.b(f, 2.0, 3.35, 0, 1.0, -.1, .08, "concrete", .015)
-    slope(P, [[-4.35, -2.95, 2.95], [4.35, -2.95, 2.95]], [[-4.35, 2.9, 3.5], [4.35, 2.9, 3.5]], "roof_steel", 14, .12, .01)
-    for s in (-1, 1):
-        q = np.array([[s * 4.0, -2.5, 2.88], [s * 4.0, 2.5, 2.88], [s * 4.0, 2.5, 3.42]])
-        P.m.add(q if s > 0 else q[::-1], np.tile([s, 0, 0.0], (3, 1)), [[0, 1, 2]], "side_grey")
-    P.m.quads([[[4, 2.5, 2.88], [-4, 2.5, 2.88], [-4, 2.5, 3.42], [4, 2.5, 3.42]]], "side_grey")
-    gutter(P, (-4.35, -2.98), (4.35, -2.98), 2.86, [((-3.9, -2.56), (-3.9, -2.98))], "alu")
-    cooler(P, F[3][0], 1.4, 0), meter(P, F[2][0], 1.6, 1.4, 2.8)
-    for k in range(4):                                                   # old tyres
-        P.m.lathe(X.at(-4.55, -1.2, .02 + k * .2), [(.2, .01), (.29, 0), (.315, .04), (.315, .15), (.29, .19), (.2, .18), (.18, .1), (.2, .01)], "tyre", 28)
     return P.done()
 
 
@@ -567,7 +549,6 @@ def car(i):
 
 def build():
     yield school()
-    yield shed()
     yield from houses()
     yield flats("flats_a", 44.0, 11.0, 10, "side_cream", 1)
     yield flats("flats_b", 30.0, 12.0, 7, "side_brick", 2)

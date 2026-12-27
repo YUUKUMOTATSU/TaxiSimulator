@@ -50,7 +50,7 @@ void AExamPawn::BeginPlay()
 	Voice->Loud = (float)Set->VoiceLoud;
 	Voice->RegisterComponent();
 	Voice->Start();
-	Desk.Voice = [this](const FString& Key) { return Voice->Speak(Key); };
+	Desk.Voice = [this](const FString& Key) { return Coach.Is() && !Desk.IsLed() ? 0.0 : Voice->Speak(Key); };      // in one item the coach speaks, not the examiner
 	GoTo(0);
 	SetView(0);
 	if (bMenus && Desk.IsOpen()) OpenPage(EPage::Main);
@@ -90,7 +90,7 @@ bool AExamPawn::AreBackLampsOn() const { return BackBeam && BackBeam->IsVisible(
 void AExamPawn::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	if (Yard) Yard->bHeld = IsFrozen();
+	if (Yard) Yard->bHeld = IsFrozen() || bShowWaits;
 	Voice->bHeld = IsFrozen();
 	Shake(Dt);
 	Sound->Rpm = (float)Dash.Rpm;
@@ -119,7 +119,7 @@ void AExamPawn::Note(const FString& Text, int32 Level)
 
 FString AExamPawn::Prompt() const
 {
-	if (Ask != EAsk::None || bSheet || IsFrozen()) return FString();
+	if (Ask != EAsk::None || bSheet || IsFrozen() || Coach.Is()) return FString();
 	const char* P = Board.Prompt(BoardIn);
 	if (!P && !Board.Menu) P = Stuck.Says;
 	return P ? Named(UTF8_TO_TCHAR(P)) : FString();
@@ -135,6 +135,7 @@ void AExamPawn::GoTo(int32 Index)
 
 void AExamPawn::Park(double X, double Y, double Yaw)
 {
+	EndShow();
 	Teleport(X, Y, Yaw);
 	Car.G = sim::Gear::P;
 	bHand = true;
@@ -154,12 +155,14 @@ void AExamPawn::Park(double X, double Y, double Yaw)
 	Car.S.Traction = Traction;
 	if (!Yard) return;
 	Voice->Hush();
-	if (Judged != Yard->Opened) { Judged = Yard->Opened; Yard->Others->Fleet = sim::Fleet(); Desk.Open(*Yard, {School->Nose, School->Long, School->Wide}); }
+	if (Judged != Yard->Opened) { Judged = Yard->Opened; Yard->Others->Fleet = sim::Fleet(); Desk.Open(*Yard, {School->Nose, School->Long, School->Wide}, Car.S.WheelBase - Car.S.Front); }
 	if (!bVoiced && Desk.Speech.All.size())
 	{
 		bVoiced = true;
 		TArray<FString> Keys;
 		for (const auto& P : Desk.Speech.All) Keys.Add(FExamDesk::Say(P.Key));
+		const auto Add = [&Keys](const sim::Tip& T) { if (!T.Say.empty()) Keys.AddUnique(CoachKey(T.Say)); };
+		for (const sim::Demo& D : Desk.Shows.All) { for (const sim::Tip& T : D.Tips) Add(T); for (const auto* L : {&D.Before, &D.After}) for (const sim::Deed& K : *L) Add(K.Said); }
 		Voice->Load(Keys);
 	}
 	Desk.Begin(false, Yard->Spots.IsValidIndex(Spot) ? Yard->Spots[Spot].Id : FString());
@@ -317,7 +320,7 @@ void AExamPawn::Touch(const sim::Act& A)
 	using Do = sim::Act::Do;
 	switch (A.What)
 	{
-	case Do::Blink: SetBlinker((int32)A.A); break;
+	case Do::Blink: SetBlinker((int32)A.A); BlinkTurned = 0; break;             // pushed once more, it springs back after the next bend only
 	case Do::Hand: SetHandBrake(A.A > 0); break;
 	case Do::Shift: SelectGear((sim::Gear)(int32)A.A); break;
 	case Do::Door:
@@ -521,6 +524,11 @@ uint32 AExamPawn::Read(sim::CarInput& In, float Dt)
 		Script(In);
 		A = 0;
 	}
+	else if (Coach.Is())
+	{
+		Lead(In, Dt);
+		if (bAsking || Page != EPage::None) In.Throttle = 0;
+	}
 	In.HandBrake = bHand;
 	Pedals = In;
 	bHorn = (A & ActHorn) != 0 && !IsOnFoot();
@@ -544,6 +552,7 @@ void AExamPawn::Press(uint32 E)
 	if (Desk.IsTest() && (E & ExMain)) E |= ExPause;
 	if (Film.bOn) { PressFilm(E); return; }
 	if (Page != EPage::None) { PressPage(E); return; }
+	if (Coach.Is() && !bSheet && Ask == EAsk::None) { if (E & ExMain) OpenPage(EPage::Main); else PressShow(E); return; }
 	if (Ask != EAsk::None)
 	{
 		if (E & ExUp) Chosen = (Chosen + Choices.Num() - 1) % Choices.Num();
@@ -623,12 +632,12 @@ void AExamPawn::Press(uint32 E)
 void AExamPawn::OnBoard(float Dt)
 {
 	const bool bWasFoot = IsOnFoot(), bWasDoor = Dash.Door;
-	const sim::See At = Desk.IsOpen() ? Desk.Judge.Sight.Find(LookYaw, LookPitch) : sim::See::Ahead;
+	const sim::See At = !Desk.IsOpen() ? sim::See::Ahead : Coach.Is() ? Desk.Judge.Sight.Find(ShowYaw, ShowNod) : Desk.Judge.Sight.Find(LookYaw, LookPitch);
 	LookFor = At == LookAt ? LookFor + Dt : 0;
 	LookAt = At;
 	BoardIn.Look = LookFor > 0.25 ? At : sim::See::Ahead;
-	BoardIn.Act = !Board.Menu && Ask == EAsk::None && !bSheet && (Held & ExAct);
-	BoardIn.Lift = Board.Menu && (Held & ExYes);
+	BoardIn.Act = Coach.Is() ? ShowIn.Act : !Board.Menu && Ask == EAsk::None && !bSheet && (Held & ExAct);
+	BoardIn.Lift = Board.Menu && (Coach.Is() ? ShowIn.Lift : (Held & ExYes) != 0);
 	BoardIn.Odo = Desk.Judge.Odo; BoardIn.Kmh = FMath::Abs(Car.Kmh()); BoardIn.Brake = Pedals.Brake;
 	BoardIn.Belt = Dash.Belt; BoardIn.Runs = Dash.Runs(); BoardIn.Hand = bHand; BoardIn.Park = Car.G == sim::Gear::P;
 	Board.Step(BoardIn, Dt);
@@ -656,7 +665,7 @@ FVector AExamPawn::SeatShift() const { return FVector(-(Board.Seat.At - 0.5) * 2
 void AExamPawn::Drive(const sim::CarInput& Wanted, float Dt)
 {
 	if (Film.bOn) Roll(Dt);
-	if (IsFrozen()) return;
+	if (IsFrozen() || bShowWaits) return;
 	OnBoard(Dt);
 	sim::CarInput In = Wanted;
 	if (Desk.Judge.Helping || ((Desk.IsTest() || Desk.IsLed()) && Desk.IsOver())) { In.Throttle = 0; In.Brake = 0.9; }      // the examiner's foot on the second brake
@@ -664,7 +673,7 @@ void AExamPawn::Drive(const sim::CarInput& Wanted, float Dt)
 	Car.Grip = Yard ? FMath::Lerp(1.0, 0.70, (double)Yard->Air.Wet) : 1.0;    // a wet road
 	ATaxiPawn::Drive(In, Dt);
 	Dash.Step(Car, In.Throttle, Dt);
-	if (IsOnFoot()) Stuck.Reset();
+	if (IsOnFoot() || Coach.Is()) Stuck.Reset();
 	else Stuck.Step(Car, Dash, bHand, In.Throttle, In.Brake, Desk.IsTest() ? 3 : 0.5, Desk.Drill.What && !Desk.Drill.What->Cold && !Desk.Drill.What->Foot, Dt);
 	const double Was = Driven;
 	Driven += FMath::Abs(Car.U) * Dt;
@@ -695,7 +704,7 @@ void AExamPawn::Judge(const sim::CarInput& In, float Dt)
 	M.Horn = Honk > 0 || bHorn;
 	Sound->bHorn = M.Horn && Dash.Live() && !IsFrozen();
 	M.Dark = Yard && Yard->IsNight(); M.Lights = bLampsOn;
-	M.Look = LookYaw; M.Nod = LookPitch;
+	M.Look = Coach.Is() ? ShowYaw : LookYaw; M.Nod = Coach.Is() ? ShowNod : LookPitch;
 	M.Hits = MoveTemp(Knocks);
 	Knocks.clear();
 	using EDriver = sim::Guide::Driver;
@@ -709,8 +718,8 @@ void AExamPawn::Judge(const sim::CarInput& In, float Dt)
 		M.Them = Yard->Others->Fleet.Look(Yard->Sim.Clock);
 	}
 	if (Yard) Desk.Step(M, Driver, Yard->Sim.Clock, Board, Dt, GetWorld()->GetTimeSeconds());
-	if (!Desk.IsLed()) for (const FExamDesk::FLine& S : Desk.Said) Note(TEXT("考官：") + S.Zh);
-	if (!Desk.IsOver() || bWas) return;
+	if (!Desk.IsLed() && !Coach.Is()) for (const FExamDesk::FLine& S : Desk.Said) Note(TEXT("考官：") + S.Zh);
+	if (!Desk.IsOver() || bWas || Coach.Is()) return;
 	if (Desk.IsLed() && Desk.IsStopped()) { Open(EAsk::Stopped); return; }     // the picture stays, and the learner chooses
 	bSheet = true; SheetAt = 0;
 	Note(Desk.IsTips() ? FString(TEXT("路线走完了")) : Desk.Judge.Paper.Ended() ? FString::Printf(TEXT("考官：考试中止。%s"), *FExamDesk::Say(Desk.Judge.Paper.Ended()->R->Zh)) : FString(TEXT("考官：辛苦了，考试结束")));

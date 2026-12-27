@@ -26,7 +26,7 @@ int main(int Argc, char** Argv)
 	for (int I = 0; I < 4; ++I) if (!Ways[(size_t)I].Read(Text(("routes/route_" + std::to_string(I + 1) + ".json").c_str()), Map, Net, Speech, Error)) { std::printf("FAIL cannot read: %s\n", Error.c_str()); return 1; }
 
 	struct Job { size_t Way; double At; bool Clean; };
-	std::vector<Job> Jobs = {{2, 796, true}, {1, 802, true}, {0, 1121, true}, {3, 926, true}, {2, 920, true}};      // the lamp of a turn while it stands, and moving up at the red light
+	std::vector<Job> Jobs = {{2, 796, true}, {1, 802, true}, {0, 1093, true}, {3, 926, true}, {2, 920, true}};      // the lamp of a turn while it stands, and moving up at the red light
 	for (size_t W = 0; W < 4; ++W) for (double A = 5 + 13 * (double)W; A < 1500; A += Every) Jobs.push_back({W, A, false});
 	// a brake in a bend, one hard push from full speed, no hand brake on the hill, too far from the line, on a zebra or the rails, and not looking again before it turns or changes lanes
 	static const std::set<std::string> Fair = {"bend_brake", "brake_once", "hint_hill_hand", "hint_hill_look", "line_far", "on_zebra", "rail_inside", "look_left", "look_change", "go_signal_early"};

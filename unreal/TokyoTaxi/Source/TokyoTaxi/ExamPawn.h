@@ -5,7 +5,9 @@
 #include "Sim/Buttons.h"
 #include "Sim/Controls.h"
 #include "Sim/Crossing.h"
+#include "Sim/Coach.h"
 #include "Sim/Dash.h"
+#include "Sim/Fleet.h"
 #include "Sim/Gauges.h"
 #include "Sim/Pupil.h"
 #include "TaxiPawn.h"
@@ -81,7 +83,7 @@ public:
 	static constexpr int32 SheetRows = 14;                                    // lines of the sheet on the screen
 
 	/** The menus of practice: rows to choose from. Id says what happens: "item:left", "page:book", "tips"... (Pick). */
-	enum class EPage : uint8 { None, Main, Items, Book, Places, Quiz, Route };
+	enum class EPage : uint8 { None, Main, Items, Book, Places, Quiz, Route, Shows, Shown };
 	struct FRow { FString Text, Side, Id; bool bHead = false; };
 	EPage GetPage() const { return Page; }
 	const TArray<FRow>& GetRows() const { return Rows; }
@@ -96,6 +98,19 @@ public:
 	void WalkThrough();
 	/** The same once more: the item from its entrance, or this place of the course. */
 	void OnceMore();
+	/** The coach drives this item, or one of the routes, and says before everything he does what it is (ExamCoach.cpp). */
+	bool Show(const FString& Id);
+	bool ShowRoute(int32 Way);
+	/** On a route he minds the cars and people that are there now. */
+	void MindOthers();
+	bool IsShown() const { return Coach.Is(); }
+	bool IsShowOver() const { return bShowOver; }
+	bool IsShowStopped() const { return bShowStop; }
+	bool IsShowSlow() const { return bShowSlow; }
+	double GetShowRate() const { return ShowRate; }
+	const sim::Coach& GetCoach() const { return Coach; }
+	/** The file of the voice that says this. */
+	static FString CoachKey(const std::string& Say);
 	const std::vector<sim::Quiz::Asked>& GetAsked() const { return Asked; }
 	int32 GetAskedAt() const { return AskedAt; }
 
@@ -171,8 +186,20 @@ private:
 	void Choose(EChoice C);
 	void SetLock(bool bOn);
 	FVector SeatShift() const;                                                // centimetres the eyes are from where they belong
-	bool IsFrozen() const { return Ask == EAsk::Pause || Page != EPage::None || Film.bOn || (bSheet && !Desk.IsTest() && !Desk.IsOver()); }
+	bool IsFrozen() const { return Ask == EAsk::Pause || Page != EPage::None || Film.bOn || bShowStop || (bSheet && !Desk.IsTest() && !Desk.IsOver()); }
 	void PressPage(uint32 E);
+	void PressShow(uint32 E);
+	void StartShow(const sim::Demo& What);
+	void EndShow();
+	void Lead(sim::CarInput& In, float DtIn);
+	void SetShowRate(double Rate);
+	void TakeOver();
+	double Reach() const;                                                     // from the rear axle to the bumper, m
+	sim::Coach Coach;
+	sim::Boarding::Input ShowIn;
+	sim::Fleet::Escort ShowEyes;                                              // how he minds the others on a route
+	double ShowBase = 1, ShowRate = 1, ShowYaw = 0, ShowNod = 0;              // how fast the world went before, and goes now beside that; where he looks
+	bool bShowStop = false, bShowSlow = false, bShowOver = false, bShowWaits = false, bShowMinds = false;
 	void PressFilm(uint32 E);
 	void PressSheet(uint32 E);
 	void Roll(float Dt);                                                      // the film: puts the car where it was

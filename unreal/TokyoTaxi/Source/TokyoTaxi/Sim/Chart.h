@@ -48,7 +48,7 @@ struct Chart
 	{
 		Line.clear(); Pins.clear();
 		const size_t N = Map.Streets.size();
-		const auto Lane = [&](const Node& Q, double S) { const Street& R = Map.Streets[(size_t)Q.On]; return On(R, Q.Way, S, R.Half / 2); };
+		const auto Lane = [&](const Node& Q, double S) { const Street& R = Map.Streets[(size_t)Q.On]; return On(R, Q.Way, S, R.Side(Q.Way) / 2); };
 		const auto Pin_ = [&](const std::string& Text, size_t At) { Pins.push_back({Text, Line[At].first, Line[At].second, At}); };
 		for (const Leg_& L : T.Legs)
 		{
@@ -64,6 +64,11 @@ struct Chart
 			if ((size_t)G.On < N) { To = Lane(G, L.M.ToS); Hb = Map.Streets[(size_t)G.On].Heading(G.Way); }
 			else { const std::vector<Point> P = Through(*Map.Narrows[(size_t)G.On - N], G.Way); To = P[0]; Hb = std::atan2(P[1].second - P[0].second, P[1].first - P[0].first); }
 			const size_t Was = Line.size();
+			for (size_t I = 0; I + 1 < L.M.Via.size(); ++I)                       // half way between two of its corners it goes straight from one to the next
+			{
+				const Corner &A = L.M.Via[I], &B = L.M.Via[I + 1]; const double H = std::atan2(B.Y - A.Y, B.X - A.X);
+				Bow(Line, Point(Line.back()), Ha, {(A.X + B.X) / 2, (A.Y + B.Y) / 2}, H); Ha = H;
+			}
 			Bow(Line, Point(Line.back()), Ha, To, Hb);
 			if (L.M.Bend || !L.M.Side) continue;
 			const std::string Side = L.M.Side > 0 ? "左转" : "右转";

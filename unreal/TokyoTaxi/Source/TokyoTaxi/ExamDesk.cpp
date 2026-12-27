@@ -19,7 +19,7 @@ std::string Page(const TCHAR* Name)
 }
 }
 
-bool FExamDesk::Open(const AExamYard& Yard, const sim::Body& Hull)
+bool FExamDesk::Open(const AExamYard& Yard, const sim::Body& Hull, double Axle)
 {
 	Save();
 	bOpen = bRoute = false;
@@ -33,6 +33,7 @@ bool FExamDesk::Open(const AExamYard& Yard, const sim::Body& Hull)
 	if (!bOpen) return false;
 	if (!Speech.Read(Page(TEXT("words.csv")), Error)) UE_LOG(LogGinza, Error, TEXT("exam: words.csv:%s"), *Say(Error));
 	if (!Items.Read(Page(TEXT("practice.json")), Error)) UE_LOG(LogGinza, Error, TEXT("exam: practice.json:%s"), *Say(Error));
+	if (!Shows.Read(Page(TEXT("coach.json")), Items, Yard.Sim, Axle, Error)) UE_LOG(LogGinza, Error, TEXT("exam: coach.json:%s"), *Say(Error));
 	if (!Advice.Read(Page(TEXT("right.csv")), Judge.Book, Items, Error)) UE_LOG(LogGinza, Error, TEXT("exam: right.csv:%s"), *Say(Error));
 	if (!Quiz.Read(Page(TEXT("quiz.csv")), Judge.Book, Error)) UE_LOG(LogGinza, Error, TEXT("exam: quiz.csv:%s"), *Say(Error));
 	Drill = sim::Drill();
@@ -80,6 +81,7 @@ void FExamDesk::Draw()
 void FExamDesk::Begin(EMode To, const FString& From, bool bLead, const sim::Item* What)
 {
 	Save();
+	bShown = false;
 	Mode = To; bLed = bLead && bRoute; bOver = bLeft = false; Name = From; After = 0; CardId.Reset(); CardAt = -99;
 	File.Reset(); Cards.Reset(); Said.Reset(); Lines.Reset(); Marks.Clear(); Talk = 0; Half = FLine();
 	if (!bOpen) return;
@@ -178,13 +180,13 @@ void FExamDesk::Step(const sim::Moment& Seen, sim::Guide::Driver Driver, const s
 	if (Drill.What) Drill.Step(Seen, Judge, Signals, Board);
 	for (const int32 I : Judge.News) Card(I, Now);
 	if (!Judge.Paper.Missing().empty()) UE_LOG(LogGinza, Error, TEXT("exam: no such rule:%s"), *Say(Judge.Paper.Missing()));
-	bOver = IsLed() ? Lead.Is == sim::Guide::Stage::Over : Judge.Done || (IsTest() && Judge.Paper.Ended());
+	bOver = IsLed() ? Lead.Is == sim::Guide::Stage::Over : (Judge.Done && (!Drill.What || Drill.Over())) || (IsTest() && Judge.Paper.Ended());      // an item goes on to its last step: the car is locked
 	if (bOver || Judge.News.size()) Save();
 }
 
 void FExamDesk::Save()
 {
-	if (!bOpen || !bKeep || Tape.Lines.empty() || (Judge.Odo < 3 && Judge.Paper.List.empty())) return;
+	if (!bOpen || !bKeep || bShown || Tape.Lines.empty() || (Judge.Odo < 3 && Judge.Paper.List.empty())) return;
 	if (File.IsEmpty()) File = Folder / (FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S")) + TEXT(" ") + KindName() + TEXT(".txt"));
 	const std::string Page = Tell();
 	if (!FFileHelper::SaveArrayToFile(TArrayView<const uint8>((const uint8*)Page.data(), (int32)Page.size()), *File)) UE_LOG(LogGinza, Warning, TEXT("exam: cannot write %s"), *File);

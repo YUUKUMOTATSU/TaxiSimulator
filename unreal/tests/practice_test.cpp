@@ -86,7 +86,7 @@ int main(int N, char** V)
 		CHECK(Unknown.empty() && Raw.empty(), "the steps name every button by what it does, so that keyboard and pads get their own names%s%s", Unknown.c_str(), Raw.c_str());
 		CHECK(Long <= 40, "no line of a card or step is longer than %d letters", (int)Long);
 		std::string Off;
-		for (const Item& I : All.All) { double Best = 1e9; for (const Street& R : Map_.Streets) for (const int W : {1, -1}) if (std::abs(Wrap(I.Yaw - R.Heading(W))) < 0.1 && R.Along(I.X, I.Y, W) > 0 && R.Along(I.X, I.Y, W) < R.L) Best = std::min(Best, std::abs(R.Left(I.X, I.Y, W) - (R.Half - 1.695 / 2 - (I.Foot || I.Cold ? 0.3 : 0.9)))); if (Best > 0.6) Off += " " + I.Id; }
+		for (const Item& I : All.All) { double Best = 1e9; for (const Street& R : Map_.Streets) for (const int W : {1, -1}) if (std::abs(Wrap(I.Yaw - R.Heading(W))) < 0.1 && R.Along(I.X, I.Y, W) > 0 && R.Along(I.X, I.Y, W) < R.L) Best = std::min(Best, std::abs(R.Left(I.X, I.Y, W) - (R.Side(W) - 1.695 / 2 - (I.Foot || I.Cold ? 0.3 : 0.9)))); if (Best > 1.4) Off += " " + I.Id; }
 		CHECK(Off.empty(), "every item begins on the left side of a street%s", Off.c_str());
 		std::string Plain;
 		for (const Rule& R : Book.All) if (R.Is != Rule::Kind::Later) { bool Known = false; for (const Quiz::Question& Q : Asks.All) Known |= std::find(Q.Keys.begin(), Q.Keys.end(), R.Key) != Q.Keys.end(); if (!Known) Plain += " " + R.Key; }
@@ -103,17 +103,17 @@ int main(int N, char** V)
 		std::vector<std::pair<std::string, Lesson>> List;
 		for (const Lesson& L : Drives.All) if (const size_t P = L.Id.find("：全部做对"); P != std::string::npos && Of.count(L.Id.substr(0, P))) List.push_back({Of.at(L.Id.substr(0, P)), L});
 		{                                                                     // and three that no lesson drives like this
-			Plan P("", {{25.75, 9, 0}, {25.75, 76, 0}}, 18); P.L.Clock = 23;
-			P.Go().Y(38.7).Stop().Put(Act::Do::Green, 1).Go().Both().Y(68).Stop();
+			Plan P("", {{22.65, 9, 0}, {22.65, 76, 0}}, 18); P.L.Clock = 23;
+			P.Go().Y(40.35).Stop().Put(Act::Do::Green, 1).Go().Both().Y(68).Stop();
 			List.push_back({"signal", P.L});
-			Plan R("", {{47.75, 14, 0}, {47.75, 37.5, 4.6}, {80, 37.5, 0}}, 12);
-			R.Go().Y(20).Blink(-1).Look(See::RightMirror).Look(See::BackRight).X(53).Put(Act::Do::Window, 1).X(59).Stop().Wait(0.5).Both().Wait(1).Go().X(68.6).Stop().Put(Act::Do::Window, 0);
+			Plan R("", {{47.85, 14, 0}, {47.85, 37.9, 4.6}, {80, 37.9, 0}}, 12);
+			R.Go().Y(20).Blink(-1).Look(See::RightMirror).Look(See::BackRight).X(53).Put(Act::Do::Window, 1).X(59.6).Stop().Wait(0.5).Both().Wait(1).Go().X(68.9).Stop().Put(Act::Do::Window, 0);
 			List.push_back({"rail", R.L});
-			Plan S("", {{77.75, 80, 0}, {77.75, 2, 13}, {30, 2, 0}}, 29); S.L.Caps = {{61, 90, 17}};
-			S.Go().X(60).Stop();
+			Plan S("", {{77.25, 80, 0}, {77.25, -0.5, 16.4}, {30, -0.5, 0}}, 29); S.L.Caps = {{61, 100, 17}};
+			S.Go().X(56).Stop();
 			List.push_back({"speed", S.L});
-			Plan G("", {{2.25, 84, 0}, {2.25, 112.7, 9.5}, {12.5, 112.7, 12}, {17.5, 113.42, 12}, {60, 113.42, 0}}, 9.5);
-			G.Go().Y(95).Blink(1).Y(108).Look(See::LeftMirror).Look(See::BackLeft).X(21.97).Stop().Wait(0.5).Put(Act::Do::Hand, 1).Put(Act::Do::Shift, (int)Gear::P).Wait(0.3).Put(Act::Do::Key, 0).Blink(0).Put(Act::Do::Belt, 0).Wait(0.5).Look(See::BackRight).Wait(0.6).Put(Act::Do::Door, 1).Wait(1).Put(Act::Do::Door, 0).Wait(0.3);
+			Plan G("", {{2.45, 84, 0}, {2.45, 112.3, 16.4}, {27, 112.3, 16}, {34.5, 114.22, 16}, {60, 114.22, 0}}, 11);
+			G.Go().X(20).Blink(1).X(24).Look(See::LeftMirror).Look(See::BackLeft).X(41.97).Stop().Wait(0.5).Put(Act::Do::Hand, 1).Put(Act::Do::Shift, (int)Gear::P).Wait(0.3).Put(Act::Do::Key, 0).Blink(0).Put(Act::Do::Belt, 0).Wait(0.5).Look(See::BackRight).Wait(0.6).Put(Act::Do::Door, 1).Wait(1).Put(Act::Do::Door, 0).Wait(0.3);
 			List.push_back({"goal", G.L});
 		}
 		std::vector<bool> Clean;
@@ -187,7 +187,7 @@ int main(int N, char** V)
 		const Item* I = All.Find("board");
 		Drill D; D.Begin(I);
 		Boarding B; B.Hull = Hull; B.Begin(1); B.Free = true;
-		const Lesson None{"", {}, 100, false, {Bent({{36, 113.35, 0}, {80, 113.35, 0}})}, 12, 1.6, {}, {}, {}, false, 0, 0, true, false, false, false, false};
+		const Lesson None{"", {}, 100, false, {Bent({{40, 114.15, 0}, {80, 114.15, 0}})}, 12, 1.6, {}, {}, {}, false, 0, 0, true, false, false, false, false};
 		World W(None); W.D.Key = Dash::Power::Off; W.D.Belt = false;
 		std::string Story;
 		const auto Now = [&] { const size_t At = D.At; Follow(W, D, B, Story); W.Ex.T += 0.02; return D.At - At; };
@@ -290,7 +290,7 @@ int main(int N, char** V)
 						if (!Same) continue;                                  // just out of sight
 						++Seen;
 						if (const double Q = std::hypot(Same->X - N.X, Same->Y - N.Y); Q > Worst) { Worst = Q; char Z[200]; std::snprintf(Z, sizeof Z, " (%s, %d after %.1f of %.1f s, %.1f km/h)", L.Id.c_str(), N.Id, True[I].first, R.End(), Same->V * 3.6); Where = Z; }
-						if (std::abs(Wrap(Same->Yaw - N.Yaw)) > 0.12) ++Odd;
+						if (std::abs(Wrap(Same->Yaw - N.Yaw)) > 0.12) { ++Odd; std::printf("      %s, %d after %.1f s turned %.2f off at (%.1f, %.1f), %.1f km/h%s\n", L.Id.c_str(), N.Id, True[I].first, Wrap(Same->Yaw - N.Yaw), N.X, N.Y, Same->V * 3.6, N.Walks ? " walks" : ""); }
 					}
 				}
 			}

@@ -42,6 +42,7 @@ struct Orders                                   // what hands, feet and eyes do 
 	CarInput In;
 	double Look = 0, Nod = 0;
 	std::vector<Act> Touched;                   // Blink, Hand, Shift, Door, Window, Belt, Key
+	int Gaze = -1, Halt = -1; double To = -1;   // for whoever explains it: the act it looks for, the act it is stopping for, and the speed it slows down to, km/h; -1: none
 	bool Over = false;
 };
 
@@ -57,6 +58,11 @@ struct Pupil
 	explicit Pupil(const Lesson& From, double Reach = 3.44) : L(&From), Front(Reach) { Take(0); }
 	void Pose(const CarSpec& S, double& X, double& Y, double& Yaw) const { Eye.Pose(S, 0, X, Y, Yaw); }
 	void Place(double Along) { Eye.At = Along; }                              // rear axle along the way
+	size_t Due() const { return Next; }                                       // the act that comes next, or is going on
+	double Bumper() const { return Eye.At + Front; }                          // metres along the way
+	bool Quiet() const { return Glances.empty(); }                            // looks nowhere in particular
+	bool Stands() const { return Held; }                                      // with the foot on the brake, until an act lets it go
+	size_t Gate = (size_t)-1;                                                 // does not begin this act yet, nor what comes after it
 
 	Orders Step(const Car& C, const Gauges& G, const Signals& Clock, double Dt)
 	{
@@ -84,13 +90,13 @@ struct Pupil
 			}
 			Stood = 0;
 		}
-		while (Next < L->Acts.size() && !Busy)
+		while (Next < L->Acts.size() && Next < Gate && !Busy)
 		{
 			const Act& A = L->Acts[Next];
 			if (A.At >= 0 && A.At > S && A.What != Act::Do::Stop && A.What != Act::Do::Light) break;
 			switch (A.What)
 			{
-			case Act::Do::Look: if (A.C > 0 && std::any_of(Looked.begin(), Looked.end(), [&](const Seen_& Q) { return Q.What.At == (See)(int)A.A && Time - Q.When < A.C; })) break; Glances.push_back({(See)(int)A.A, A.B}); Looked.push_back({Glances.back(), Run, Time}); break;
+			case Act::Do::Look: if (A.C > 0 && std::any_of(Looked.begin(), Looked.end(), [&](const Seen_& Q) { return Q.What.At == (See)(int)A.A && Time - Q.When < A.C; })) break; Glances.push_back({(See)(int)A.A, A.B, (int)Next}); Looked.push_back({Glances.back(), Run, Time}); break;
 			case Act::Do::Go: Held = false; break;
 			case Act::Do::Hold: Held = true; break;
 			case Act::Do::Foot: Foot = A.A; break;
@@ -127,14 +133,14 @@ struct Pupil
 		if (Glances.empty()) Checks = false;
 		if (Checks && !Held && !Own && C.U < 0.3) { In.Brake = 0.3; Tap = 0; Hold = 0; }      // looks first, then goes
 		else if (Held && !Own) { In.Brake = Foot; Tap = 0; Hold = 0; }
-		else if (!Own) Drive(C, S, In, Clock, Dt);
+		else if (!Own) Drive(C, S, In, Clock, Dt, O);
 		// eyes
 		if (!Glances.empty())
 		{
 			if (Ahead > 0) Ahead -= Dt;                                       // back to the road for a moment, or it would be away from it for too long
 			else
 			{
-				Eyes::Middle(Glances.front().At, O.Look, O.Nod); Away += Dt;
+				Eyes::Middle(Glances.front().At, O.Look, O.Nod); O.Gaze = Glances.front().Of; Away += Dt;
 				if ((Glances.front().Left -= Dt) <= 0) { Glances.pop_front(); if (!Glances.empty() && C.U > 0.5 && Away + Glances.front().Left > 2.2) { Ahead = 0.3; Away = 0; } }
 			}
 		}
@@ -144,7 +150,7 @@ struct Pupil
 	}
 
 private:
-	struct Gaze { See At; double Left; };
+	struct Gaze { See At; double Left; int Of; };
 	std::deque<Gaze> Glances;
 	struct Seen_ { Gaze What; double Where, When; };
 	std::vector<Seen_> Looked;
@@ -157,11 +163,11 @@ private:
 	void Take(size_t I) { Now_.Way = L->Ways[I]; Now_.Kmh = L->Kmh; Eye = Pilot(&Now_); }
 
 	// Up to the speed that everything ahead allows, and down again in good time; from 20 km/h with a first light touch.
-	void Drive(const Car& C, double S, CarInput& In, const Signals& Clock, double Dt)
+	void Drive(const Car& C, double S, CarInput& In, const Signals& Clock, double Dt, Orders& O)
 	{
 		const double V = std::max(0.0, C.U), Reach = Clamp(0.9 + 0.55 * V, 1.3, 7);
 		double Want = L->Kmh / 3.6, Need = 0;
-		const auto Limit = [&](double Gap, double Speed) { if (Gap <= 0) Want = std::min(Want, Speed); if (V > Speed) { const double A = (V * V - Speed * Speed) / (2 * std::max(Gap, 0.05)); Need = std::max(Need, A); } Want = std::min(Want, std::sqrt(Speed * Speed + 2 * 1.3 * std::max(Gap, 0.0))); };
+		const auto Limit = [&](double Gap, double Speed) { if (Gap <= 0) Want = std::min(Want, Speed); if (V > Speed) { const double A = (V * V - Speed * Speed) / (2 * std::max(Gap, Speed > 1 && V < Speed + 0.2 ? 1 : 0.05)); if (A > Need) { Need = A; O.To = Speed * 3.6; } } Want = std::min(Want, std::sqrt(Speed * Speed + 2 * 1.3 * std::max(Gap, 0.0))); };
 		for (const Cap& Q : L->Caps) if (S < Q.To) Limit(Q.From - S, Q.Kmh / 3.6);
 		double First = 1e9;                                                   // the next bend
 		for (double D = 0; D < 4 + V * V / 2; D += 0.7)
@@ -174,7 +180,7 @@ private:
 		if (!Free && Here < 0.02 && First < 1e8 && V * V - 6.3 < 3.2 * First) Limit(First, 2.5);      // slower into it when it will have to stop
 		bool Halt = false; double Until = 0;
 		const auto Red = [&](const Act& A) { if (A.What != Act::Do::Light) return false; const Lamp Lit = Clock.Car(A.A > 0 ? "A" : "B"); return Lit == Lamp::Red || (Lit == Lamp::Yellow && A.At - S > V * V / 5.8); };
-		for (size_t I = Next; I < L->Acts.size(); ++I) if ((L->Acts[I].What == Act::Do::Stop || Red(L->Acts[I])) && L->Acts[I].At >= 0) { Until = L->Acts[I].At - S; Halt = true; Limit(Until - 0.02, 0); break; } else if (L->Acts[I].What == Act::Do::Way) break;
+		for (size_t I = Next; I < L->Acts.size(); ++I) if ((L->Acts[I].What == Act::Do::Stop || Red(L->Acts[I])) && L->Acts[I].At >= 0) { Until = L->Acts[I].At - S; Halt = true; const double Was = Need; Limit(Until - 0.02, 0); if (Need > Was) O.Halt = (int)I; break; } else if (L->Acts[I].What == Act::Do::Way) break;
 		if (Halt && Until < 0.03) { In.Brake = 0.3; return; }
 		if (this->Far < 1e8) { const double Goes = this->Far > 0.6 ? Speed : 0; Limit(this->Far - 0.05, Goes); if (this->Far < 0.3 + 0.4 * V && Goes < 0.5) { In.Brake = V > 0.6 ? 0.2 : 0.3; Hold = 0; Tap = 0; return; } }
 		if (Tap == 0 && Need > 1.2) Tap = !L->Hard && V * 3.6 > 19 ? 1 : 3;
@@ -186,11 +192,11 @@ private:
 			Tap = 0;
 		}
 		const double E = Want - V;
-		Hold = Clamp(Hold + E * 0.2 * Dt, 0, 0.5);
+		Hold = Clamp(Hold + E * (E < 0 && Here >= 0.02 ? 0.4 : 0.2) * Dt, 0, 0.5);
 		In.Throttle = Clamp(E * 0.25 + Hold, 0, 0.8);
 		const double Ease = Slope < -0.02 ? 0.2 : 0.5;                        // downhill the car does not slow down by itself
 		if (this->Far < 1e8 && !Free && Here >= 0.02 && V > 2.75) { In.Throttle = 0; Hold = 0; }      // it will have to stop behind the bend: rolls through it
-		if (E < -Ease) { In.Throttle = 0; if (this->Far > 1e8 || Need > 0.8 || Here < 0.02 || V < 2.75) In.Brake = Clamp((-E - Ease) * 0.6, 0, 0.3); }
+		if (E < -Ease) { In.Throttle = 0; if (Need > 0.8 || (Here < 0.02 && std::abs(C.Steer) < 0.04) || V < 2.75 || E < -1.2) In.Brake = Clamp((-E - Ease) * 0.6, 0, 0.3); }
 	}
 
 	// Back: into R and this far back the way it came. Roll: the foot off the brake on a slope.

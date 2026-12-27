@@ -1,7 +1,6 @@
-"""What stands about on the driving school's course: signs, signals, the level crossing, obstacles, fence, hedges, trees, grass; buildings are in town.py.
+"""What stands about on the driving school's course: signs, signals, the level crossing, obstacles, fence, hedges, trees, grass; buildings are in town.py and yard.py.
 
-Where they stand is written in Content/Exam/course.json. Axes: metres, z up, the ground at 0. What faces somebody (signs, signals) looks towards -y, and
-a word on the road is read driving towards +y: turned by the driver's direction minus 90 degrees it is right for them. Cars, hedges, fences run along x.
+Where they stand is written in Content/Exam/course.json. Axes: metres, z up, the ground at 0. What faces somebody (signs, signals) looks towards -y. Cars, hedges, fences run along x.
 """
 import math
 import os
@@ -17,6 +16,7 @@ sys.path += [os.path.join(HERE, "..", "ginza"), os.path.join(HERE, "..", "mihama
 import people                                                            # noqa: E402
 import street                                                            # noqa: E402
 import town                                                              # noqa: E402
+import yard                                                              # noqa: E402
 from bodywork import without                                             # noqa: E402
 from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, WIPERS, pane_at, plates, stamp      # noqa: E402
 from facade import HEAVY, LATIN_SANS, SANS, Part, letters                # noqa: E402
@@ -100,17 +100,6 @@ def signs():
         P.b(FRONT, -w / 2, w / 2, -.012, .0, .70, 1.0, "sign_paper", .006)
         P.b(FRONT, -w / 2 + .015, w / 2 - .015, 0, .0012, .715, .985, "sign_navy", .0004)
         letters(P, FRONT, 0, .85, text, .17, "sign_paper", d=.0012, font=SANS, depth=.0012)
-        yield P.done()
-
-
-def words():
-    """Lettering on the road, five times as long as it is wide."""
-    for name, text, w, h in (("mark_stop", "止まれ", .95, 1.75), ("mark_slow", "徐行", 1.0, 2.0)):
-        P = Part(name)
-        for i, c in enumerate(text):
-            q, n, t = street._flat_text(c, HEAVY, 1.0)
-            v = np.c_[q[:, 0] * w, ((len(text) - 1) / 2 - i) * (h + .35) + q[:, 2] * h, np.full(len(q), .007)]
-            P.m.add(v, np.tile([0, 0, 1.0], (len(v), 1)), street.fix(v, t), "paint_white")
         yield P.done()
 
 
@@ -333,19 +322,10 @@ def fence():
     return P.done()
 
 
-def rail(name="hill_rail"):
-    """2 m of white hand rail along x, on the kerbs of the hill."""
-    P = Part(name)
-    P.m.cyl(X.at(-1, 0, 0), .024, 0, .8, "panel_white", 12)
-    for z in (.42, .79):
-        P.m.tube([[-1, 0, z], [1, 0, z]], .02, "panel_white", 10, caps=False)
-    return P.done()
-
-
 def build(car_meshes):
     """[(mesh, kind)] of everything."""
     out = []
-    for P in (*signs(), *words(), *crossing(), *obstacles(), yard_lamp(), hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), rail(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), street.tree("tree_a", 11, 6.4, 1.7, 2.2, 9000), street.tree("tree_b", 12, 7.4, 2.0, 2.4, 10000)):
+    for P in (*signs(), *crossing(), *obstacles(), yard_lamp(), hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), *yard.build(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), street.tree("tree_a", 11, 6.4, 1.7, 2.2, 9000), street.tree("tree_b", 12, 7.4, 2.0, 2.4, 10000)):
         out.append((P.m, "props"))
         if P.g.n:
             out.append((P.g, "props"))

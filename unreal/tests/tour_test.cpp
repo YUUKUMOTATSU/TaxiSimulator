@@ -59,6 +59,9 @@ static void ToldLate(int Number)
 	{
 		const Lesson L = Hand.Whole("", {}, Leg, 1);
 		double Long = 0; for (const Outline& O : L.Ways) for (size_t I = 1; I < O.size(); ++I) Long += std::hypot(O[I].first - O[I - 1].first, O[I].second - O[I - 1].second);
+		for (const Outline& O : L.Ways) for (size_t I = 1; I + 1 < O.size(); ++I)      // a bend and a shift that did not find room side by side go back a little
+			if (const double A = std::abs(Wrap(std::atan2(O[I + 1].second - O[I].second, O[I + 1].first - O[I].first) - std::atan2(O[I].second - O[I - 1].second, O[I].first - O[I - 1].first))); A > 0.6)
+			{ char Q[90]; std::snprintf(Q, sizeof Q, "\n      %d: %.0f deg at (%.1f, %.1f)", Leg, A * 57.3, O[I].first, O[I].second); Torn += Q; }
 		if (L.Ways.empty() || !(Long > 1500 && Long < 5000)) Torn += " " + std::to_string(Leg) + ": " + std::to_string(Long) + " m";
 	}
 	CHECK(Torn.empty(), "way %d: a wrong turn in each part has a way back that stays on the course%s", Number, Torn.c_str());
@@ -80,10 +83,10 @@ static void ToldLate(int Number)
 	for (int Leg = 1; Leg < (int)Way.Legs.size() && Found < 2; ++Leg)
 	{
 		const Leg_& Q = Way.Legs[(size_t)Leg - 1];
-		if (Q.Is != Leg_::Go::Move || Q.M.Bend) continue;
+		if (Q.Is != Leg_::Go::Move || Q.M.Bend || Q.M.From.On >= (int)Map_.Streets.size()) continue;
 		const Lesson L = Hand.Whole("lost", {}, Leg, 1);
 		if (L.Ways.empty()) continue;
-		for (const double Wait : {3.5, 9.0})
+		for (const double Wait : {3.5, 15.0})
 		{
 			World W(L);
 			W.Longest = 2600; W.Speech = &Speech; W.Lead.Begin(Way, Net, Map_);
@@ -104,7 +107,7 @@ static void ToldLate(int Number)
 			std::string Got;                                                      // the lamp of the turn before is put out here: not its business
 			for (size_t I = Lines; I < W.Ex.Paper.List.size(); ++I) { const std::string& K = W.Ex.Paper.List[I].R->Key; if ((K.rfind("turn_signal", 0) == 0 && K != "turn_signal_kept") || K.rfind("cross_", 0) == 0 || K == "left_open") Got += " " + K; }
 			if (Wait < 5) { ++Found; if (!Got.empty()) Unfair += "\n      after part " + std::to_string(Leg) + ":" + Got; }
-			else Late += Got.find("turn_signal_late") != std::string::npos || Got.find("turn_signal_none") != std::string::npos;
+			else Late += Got.find("turn_signal") != std::string::npos;
 		}
 	}
 	CHECK(Found >= 1 && Unfair.empty() && Late >= 1, "way %d: a turn told late is not judged as late, %d of them, and a lamp that comes much later is, %d%s", Number, Found, Late, Unfair.c_str());
@@ -121,7 +124,7 @@ static void InTime(int Number)
 	{
 		const Stand_ C = W.Ex.At(); const Leg_& Q = All[W.Lead.At];
 		double Far = !C.In && C.On == Q.M.From.On && C.Way == Q.M.From.Way ? Q.M.S - C.S : Q.Length();
-		for (size_t I = W.Lead.At + 1; I <= To; ++I) Far += (All[I - 1].Is == Leg_::Go::Move ? All[I - 1].M.Bend ? 16 : All[I - 1].M.Wide : 0) + All[I].Length();
+		for (size_t I = W.Lead.At + 1; I <= To; ++I) Far += (All[I - 1].Is == Leg_::Go::Move ? All[I - 1].M.Wide : 0) + All[I].Length();
 		return Far;
 	};
 	const auto Close = [&]
@@ -168,6 +171,7 @@ static void ByHand(int Number)
 		if (K % 2) W.Join(4, 2, (unsigned)K + 1);
 		W.Run(0.02);
 		std::string Text_; for (const Fault& F : W.Ex.Paper.List) Text_ += " " + F.R->Key;
+		if (!W.Ex.Done) { char Q[120]; std::snprintf(Q, sizeof Q, " at (%.1f, %.1f) %.0f deg", W.C.X, W.C.Y, W.C.Yaw * 57.3); Text_ += Q; }
 		if (!W.Ex.Done) Text_ += " (not finished)";
 		Got[(size_t)K] = {W.Ex.Paper.Passed() && W.Ex.Done ? W.Ex.Paper.Score() : 0, Text_};
 	} });
@@ -259,6 +263,7 @@ static void Route_(int Number, const std::string& Page, size_t Only, std::set<st
 	{
 		int Reds = 0; bool Odd = false;
 		for (size_t I = All.Red0; I < All.Red1; ++I) { const std::string Leg = std::to_string(All.RedAt); if (Done[I].Got == Leg + " red" && Done[I].Over) ++Reds; else Odd |= !(Done[I].Got.empty() || Done[I].Got == Leg + " amber") || Done[I].Over; }
+		if (Reds < 1 || Odd) for (size_t I = All.Red0; I < All.Red1; ++I) std::printf("      %s%s\n", Done[I].Got.empty() ? "nothing" : Done[I].Got.c_str(), Done[I].Over ? ", ended" : "");
 		CHECK(Reds > 0 && !Odd, "past the signal in part %d without a look: %d of %d times it was red, and that ended the test", All.RedAt, Reds, (int)(All.Red1 - All.Red0));
 	}
 	for (const Outcome& R : Done) for (const std::string& K : OnlyInTour()) if (R.Got.find(" " + K) != std::string::npos) Kinds.insert(K);

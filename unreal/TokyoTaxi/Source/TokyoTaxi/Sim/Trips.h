@@ -55,7 +55,7 @@ struct Trips
 		std::set<std::string> Kinds;
 		for (size_t I = 0; I < Way.Legs.size(); ++I)
 			for (const std::string& K : Hand.Can(I)) { Kinds.insert(Named(K)); const Rule* R = Book.Find(Named(K)); if (!R) Error += " no rule " + K; else if (R->Is == Rule::Kind::Stop) Ends.push_back({(int)I + 1, K}); else Left[I].push_back(K); }
-		const std::vector<std::vector<std::string>> Starts = {{"mirrors"}, {"look_go"}, {"go_signal_none"}, {"belt"}, {"seat"}, {"go_signal_kept"}};
+		const std::vector<std::vector<std::string>> Starts = {{"mirrors"}, {"look_go"}, {"go_signal_none"}, {"belt"}, {"seat"}};      // and not the lamp kept on: the bend comes too soon and turns it off
 		for (size_t Round = 0; !Left.empty() || Round < Starts.size(); ++Round)
 		{
 			Trip Q; Q.Id = "many mistakes " + std::to_string(Round + 1); Q.Keep = true; Q.Clock = 3 + 7.0 * (double)Round;

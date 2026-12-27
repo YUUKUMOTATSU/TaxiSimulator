@@ -19,7 +19,7 @@ static Rules Book;
 
 static bool OnStreet_(const Node& N) { return N.On < (int)Map_.Streets.size(); }
 static const std::vector<Corner>& Middle(const Node& N) { return Map_.Narrows[(size_t)N.On - Map_.Streets.size()]->Middle; }
-static double LaneAt(const Node& N) { return Map_.Streets[(size_t)N.On].Half > 4.2 ? 2.2 : 1.75; }
+static double LaneAt(const Node& N) { const double H = Map_.Streets[(size_t)N.On].Side(N.Way); return H > 4.2 ? 2.2 : H / 2; }
 // So far along a street, on its own lane.
 static Point OnLane(const Node& N, double Along)
 {
@@ -75,7 +75,7 @@ private:
 		std::vector<Corner> V = {{C.X - Rear * std::cos(C.Yaw), C.Y - Rear * std::sin(C.Yaw), 0}};
 		const auto [A, Z] = Lane_(Q.From, true); const auto [E, F] = Lane_(Q.To, false);
 		const double Px = Z.first - A.first, Py = Z.second - A.second, Rx = F.first - E.first, Ry = F.second - E.second, X = Px * Ry - Py * Rx;
-		if (std::abs(X) > 1) { const double U = ((E.first - A.first) * Ry - (E.second - A.second) * Rx) / X; V.push_back({A.first + Px * U, A.second + Py * U, Q.Bend ? BendRadius(Map_, Q) : 4.6}); }
+		if (std::abs(X) > 1) { const double U = ((E.first - A.first) * Ry - (E.second - A.second) * Rx) / X; if (!Q.Via.empty()) V.insert(V.end(), Q.Via.begin(), Q.Via.end()); else V.push_back({A.first + Px * U, A.second + Py * U, Q.Bend ? std::min(BendRadius(Map_, Q), std::max(4.0, std::hypot(A.first + Px * U - V[0].X, A.second + Py * U - V[0].Y) - 0.2)) : Q.Narrow ? 3.8 : 4.6}); }
 		else if (OnStreet_(Q.From) && OnStreet_(Q.To)) { const Point U = OnLane(Q.From, Q.S - 1), O = OnLane(Q.To, Q.ToS + 1); V.push_back({U.first, U.second, 4}); V.push_back({O.first, O.second, 4}); }
 		if (OnStreet_(Q.To)) { const Point O = OnLane(Q.To, Q.ToS + 200); V.push_back({O.first, O.second, 0}); }
 		else
@@ -133,11 +133,11 @@ private:
 		{
 			const double Bumper = At.In ? Net.Long[(size_t)N.On] - Long() + S + School.WheelBase + Hull.Nose : At.S;
 			double Near = 1e9;
-			for (const sim::Move& Q : Net.All) if (Q.From == N && Q.S > Bumper - 0.5 && !Past.count(Q.Id)) Near = std::min(Near, Q.S);
+			for (const sim::Move& Q : Net.All) if (Q.From == N && Q.S > Bumper - (Q.Bend && !Q.Slow ? 7 : 0.5) && !Past.count(Q.Id)) Near = std::min(Near, Q.S);
 			if (Near - Bumper < 6)
 			{
 				std::vector<const sim::Move*> O;
-				for (const sim::Move& Q : Net.All) if (Q.From == N && std::abs(Q.S - Near) < 1.5) O.push_back(&Q);
+				for (const sim::Move& Q : Net.All) if (Q.From == N && std::abs(Q.S - Near) < 1.5 && !Past.count(Q.Id) && (O.empty() || O[0]->Id == Q.Id)) O.push_back(&Q);      // two mouths may lie across from each other: one after the other
 				Decide(O);
 			}
 			if (const Leg_* L = Lead.Leg(); L && !Lead.Lost && L->M.From == N)      // the pole, and the stop on the slope
