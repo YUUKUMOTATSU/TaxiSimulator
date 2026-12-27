@@ -39,7 +39,7 @@ struct Chauffeur
 			for (const Block& B : Map.Blocks) if (B.On == Q.M.From.On && B.Side == Q.M.From.Way && From(B, Q.M.From) > Q.Begin && From(B, Q.M.From) < Q.M.S) { Add({"side_gap"}); if (From(B, Q.M.From) > Q.Begin + 25) Add({"change_signal_none", "look_change"}); }
 			for (const Junction& K : Map.Junctions) for (const Arm& A : K.Arms) if (A.Is && A.Blind && A.On == Q.M.From.On && A.Way == Q.M.From.Way && A.Edge > Q.Begin && A.Edge < Q.M.S - 1) Add({"slow_blind", "look_blind"});
 			if (Q.Speed >= 0) Add({"task_speed", "over_speed", "look_away"});
-			if (Q.M.Bend && Map.Streets[(size_t)Q.M.From.On].Id == "外周路南侧" && Q.Length() > 48) Add({"needless_change"});
+			if (Q.M.Bend && Map.Streets[(size_t)Q.M.From.On].Id == "外周路南侧" && Q.Length() > 38) Add({"needless_change"});
 		}
 		return O;
 	}
@@ -241,9 +241,9 @@ private:
 		}
 		if (Has(P, "needless_change"))
 		{
-			const double A = B + 36;
-			Act_(A - 26).List.push_back({Do::Blink, -1, -1, 0, 0}); Look(Act_(A - 20), {See::Room, See::RightMirror, See::BackRight});
-			Shift(Cruise(N) - 1.05, A, A + 11); Act_(A + 15).List.push_back({Do::Blink, -1, 0, 0, 0});
+			const double A = B + 24;                                           // the street is 42 m from bend to bend: slowly, or there is no room to signal first
+			Act_(A - 22.5).List.push_back({Do::Blink, -1, -1, 0, 0}); Look(Act_(A - 17), {See::Room, See::RightMirror, See::BackRight});
+			Shift(Cruise(N) - 1.05, A, A + 10); Act_(A + 15).List.push_back({Do::Blink, -1, 0, 0, 0});
 		}
 		const bool Quiet = Has(P, "turn_signal_none") || Has(P, "change_signal_none");
 		if (P.Q.Is == Leg_::Go::Pole)                                         // to the side: a change of lane as well
@@ -357,7 +357,7 @@ private:
 		{
 			const Stretch& R = Map.Speeds[(size_t)L.Speed];
 			Cap_(S0 - 1, Along(R.From) - 9, 21);
-			Cap_(Along(R.From) - 9, Along(R.To) + 1, Has(Q, "task_speed") ? 21 : Has(Q, "over_speed") ? 36 : Has(Q, "needless_change") ? 27 : 28.6);
+			Cap_(Along(R.From) - 9, Along(R.To) + 1, Has(Q, "task_speed") ? 21 : Has(Q, "over_speed") ? 36 : Has(Q, "needless_change") ? 23.5 : 28.6);
 			if (Has(Q, "over_speed")) P.L.Kmh = 36;
 			Cap_(Along(R.To) + 1, Along(E) + 1, 21);
 			if (Has(Q, "look_away")) Look(Group_(R.From + 16), See::Left, 3.2);

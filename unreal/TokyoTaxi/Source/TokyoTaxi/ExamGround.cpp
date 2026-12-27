@@ -169,29 +169,8 @@ void Wear(FBuilder& B, const sim::Course& Map)
 				}
 				Run += L;
 			}
-			if (P.size() > 2) Band(B, TEXT("stain_tyre"), P, Strong, 0.34, Low, Map);
+			if (P.size() > 2) Band(B, TEXT("stain_tyre"), P, Strong, 0.42, Low, Map);
 		}
-	}
-	// cracks: most of them closed with tar
-	for (int32 Tries = 0, Done = 0; Done < 110 && Tries < 4000; ++Tries)
-	{
-		const sim::Island& I = Map.Islands[0];
-		double X = Dice.FRandRange(0.f, 90.f), Y = Dice.FRandRange(0.f, 115.f), Way = (Dice.RandRange(0, 3) + Dice.FRandRange(-0.12f, 0.12f)) * UE_DOUBLE_HALF_PI;
-		if (!Map.Outer || I.Inside(X, Y) || !Road.Is(X, Y) || Map.Height(X, Y) > 0) continue;
-		Outline P; TArray<float> Strong;
-		const int32 N = Dice.RandRange(12, 90);
-		for (int32 K = 0; K < N && Road.Is(X, Y) && Road.Edge(X, Y) > 0.03 && Map.Height(X, Y) <= 0; ++K)
-		{
-			P.push_back({X, Y}); Strong.Add(FMath::Min(1.f, K * 0.25f));
-			Way += Dice.FRandRange(-0.34f, 0.34f);
-			X += 0.12 * std::cos(Way); Y += 0.12 * std::sin(Way);
-			if (K % 9 == 8) Way = FMath::RoundToDouble(Way / UE_DOUBLE_HALF_PI) * UE_DOUBLE_HALF_PI * 0.5 + Way * 0.5;      // it goes on in its direction
-		}
-		if (P.size() < 8) continue;
-		for (int32 K = 0; K < 4; ++K) Strong[Strong.Num() - 1 - K] = K * 0.25f;
-		const bool bTar = Dice.FRand() < 0.6f;
-		Band(B, bTar ? TEXT("stain_tar") : TEXT("stain_crack"), P, Strong, bTar ? Dice.FRandRange(0.045f, 0.08f) : 0.016, 0.002, Map);
-		++Done;
 	}
 	// oil and water drip where cars stand: at the stop lines, at the start, in the car park
 	const auto Drips = [&](double X, double Y, double Yaw, int32 N)
@@ -223,7 +202,7 @@ void Grass(const sim::Course& Map, TArray<FTransform>& Tufts, TArray<FTransform>
 		for (const sim::Solid& S : Map.Solids) if (S.L > 0.3 && S.Gap(X, Y, 0, 0.12, 0.12) < 0) return true;
 		return false;
 	};
-	const double Step = 0.42;
+	const double Step = 0.30;
 	for (const sim::Island& I : Map.Islands)
 	{
 		if (I.Top != "lawn") continue;
@@ -233,7 +212,7 @@ void Grass(const sim::Course& Map, TArray<FTransform>& Tufts, TArray<FTransform>
 		for (double Y = Y0; Y < Y1; Y += Step)
 			for (double X = X0; X < X1; X += Step)
 			{
-				const double Px = X + Dice.FRandRange(-0.18f, 0.18f), Py = Y + Dice.FRandRange(-0.18f, 0.18f);
+				const double Px = X + Dice.FRandRange(-0.14f, 0.14f), Py = Y + Dice.FRandRange(-0.14f, 0.14f);
 				double A, B;
 				if (!I.Inside(Px, Py)) continue;
 				const double Edge = FMath::Abs(I.Edge(Px, Py, A, B));

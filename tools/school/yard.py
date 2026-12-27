@@ -186,7 +186,7 @@ def planter_row():
     while x < 1.85:
         w = float(rng.uniform(.17, .25))
         P.m.lathe(X.at(x + w, float(rng.uniform(-.05, .05)), 0), [(.0001, 0), (w * .72, 0), (w, .30), (w * 1.06, .30), (w * 1.06, .34), (w * .92, .34), (w * .9, .29), (.0001, .29)], ("brick_red", "unit_white", "post_orange", "pane_dark")[int(rng.integers(4))], 24, 40)
-        shrub(P, x + w, 0, w * 1.05, float(rng.uniform(.35, .75)), f"pot{k}", z=.24)
+        shrub(P, x + w, 0, w * 1.05, float(rng.uniform(.35, .75)), f"pot{k}", z=.24, near=True)
         x, k = x + 2 * w + float(rng.uniform(.06, .22)), k + 1
     return P.done()
 

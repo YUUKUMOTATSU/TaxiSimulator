@@ -16,6 +16,7 @@ sys.path += [os.path.join(HERE, "..", "ginza"), os.path.join(HERE, "..", "mihama
 import people                                                            # noqa: E402
 import street                                                            # noqa: E402
 import town                                                              # noqa: E402
+import trees                                                             # noqa: E402
 import yard                                                              # noqa: E402
 from bodywork import without                                             # noqa: E402
 from car import EYE, EYE2, HINGE, MIRRORS, SIZE, WHEEL, WIPERS, pane_at, plates, stamp      # noqa: E402
@@ -322,10 +323,16 @@ def fence():
     return P.done()
 
 
+def drawn_trees():
+    """What stands there when the scanned twigs are not on this computer."""
+    for k, (name, H, R, low) in enumerate((("tree_a", 6.4, 1.7, 2.2), ("tree_b", 7.4, 2.0, 2.4), ("tree_c", 6.0, 1.6, 2.2), ("tree_d", 6.2, 1.5, 2.2), ("tree_e", 5.4, 1.4, 2.1))):
+        yield street.tree(name, 11 + k, H, R, low, 9000)
+
+
 def build(car_meshes):
     """[(mesh, kind)] of everything."""
     out = []
-    for P in (*signs(), *crossing(), *obstacles(), yard_lamp(), hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), *yard.build(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), street.tree("tree_a", 11, 6.4, 1.7, 2.2, 9000), street.tree("tree_b", 12, 7.4, 2.0, 2.4, 10000)):
+    for P in (*signs(), *crossing(), *obstacles(), yard_lamp(), trees.hedge() if trees.there() else hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), *yard.build(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), *(trees.all_() if trees.there() else drawn_trees())):
         out.append((P.m, "props"))
         if P.g.n:
             out.append((P.g, "props"))

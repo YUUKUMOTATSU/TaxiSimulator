@@ -10,7 +10,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "TokyoTaxi", "Content", "Python", "ginza_materials.py")
-WIDTH = dict(Base=3, P=3, N=3, Tex=3, Color=3, A=3, B=3, Cam=3, Drift=3, UV=2)
+WIDTH = dict(Base=3, P=3, N=3, Tex=3, Color=3, A=3, B=3, Cam=3, Drift=3, UV=2, TexA=3, TexA2=3, TexB=3, Color2=3, Paint=3, Tx=3, Ty=3, Tz=3)
 
 
 def library():

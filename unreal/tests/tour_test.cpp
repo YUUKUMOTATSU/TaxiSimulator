@@ -313,7 +313,7 @@ int main(int N, char** V)
 	std::set<std::string> Kinds;
 	for (int R = 1; R < 100; ++R) { const std::string Page = Text(("routes/route_" + std::to_string(R) + ".json").c_str()); if (Page.empty()) break; ++Ways; if (!OnlyWay || OnlyWay == R) Route_(R, Page, Only, Kinds); }
 	CHECK(Ways >= 3, "%d ways to draw from", Ways);
-	if (!Only && !OnlyWay)
+	if (!Only && OnlyWay < 2)                                                  // every mistake is made on the first way
 	{
 		std::string Left;
 		for (const std::string& K : OnlyInTour()) if (!Kinds.count(K)) Left += " " + K;

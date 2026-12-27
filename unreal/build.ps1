@@ -147,7 +147,22 @@ function Step-Compile {
     Run 'compile' (Join-Path (Find-Engine) 'Engine\Build\BatchFiles\Build.bat') @('TokyoTaxiEditor', 'Win64', 'Development', "-Project=$Project", '-WaitMutex')
 }
 
+# Twigs, leaves and bark that come with Unreal, for the trees of the course; they may not lie in the repository. Without them the trees keep drawn leaves.
+function Step-Samples {
+    $Samples = Join-Path $Import 'samples'
+    if (Test-Path (Join-Path $Samples 'twig5.fbx')) { return }
+    $Script = (Join-Path $PSScriptRoot 'TokyoTaxi\Content\Python\export_samples.py') -replace '\\', '/'
+    try {
+        try { Run 'samples' (Join-Path (Find-Engine) 'Engine\Binaries\Win64\UnrealEditor-Cmd.exe') @($Project, '-EnablePlugins=ProceduralVegetationEditor', "-ExecutePythonScript=$Script", '-unattended', '-nopause', '-nosplash', '-stdout', '-FullStdOutLogOutput') } catch { Write-Host "   $_" }
+        if (-not (Select-String -Quiet -Path (Join-Path $Logs 'samples.log') -Pattern '\[ginza\] samples saved')) { throw "no samples; see $(Join-Path $Logs 'samples.log')" }
+        $env:PYTHONUTF8 = '1'
+        $env:GINZA_FONTS = Join-Path $Import 'fonts'
+        Run 'meshes' $Py @((Join-Path $Root 'tools\school\export.py'), '--out', $Out)
+    } catch { Write-Warning "$_ (going on with drawn leaves)" }
+}
+
 function Step-Level {
+    if ($Exam) { Step-Samples }
     $env:GINZA_OUT = $env:SCHOOL_OUT = $Out
     $env:GINZA_ONLY = $Only
     $Script = (Join-Path $PSScriptRoot "TokyoTaxi\Content\Python\$(if ($Exam) { 'build_school.py' } else { 'build_level.py' })") -replace '\\', '/'
@@ -173,11 +188,12 @@ function Step-Tour {
 }
 
 function Step-ExamCheck {
-    # what needs no picture runs in games without graphics: beside the pictures the long ways through the course, and every mistake the examiner knows, made on purpose, in three parts; after them the whole tests in five parts
+    # what needs no picture runs in games without graphics: beside the pictures the long ways through the course, and every mistake the examiner knows, made on purpose, in three parts; after them the whole tests in five parts and the coach's demonstrations in four
     $Saved = Join-Path $PSScriptRoot 'TokyoTaxi\Saved\Logs'
     $Beside = [ordered]@{ 'ExamDrives' = '-ExamDrives'; 'ExamLessons1' = '-ExamLessons=1/3'; 'ExamLessons2' = '-ExamLessons=2/3'; 'ExamLessons3' = '-ExamLessons=3/3' }
     $After = [ordered]@{}
     1..5 | ForEach-Object { $After["ExamTests$_"] = "-ExamTests=$_/5" }
+    1..4 | ForEach-Object { $After["ExamShows$_"] = "-ExamShows=$_/4" }
     function Start-Games($List) {
         foreach ($Name in $List.Keys) {
             $Log = Join-Path $Saved "$Name.log"

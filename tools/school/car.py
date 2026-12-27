@@ -114,10 +114,17 @@ def exterior(M):
     for k in (1, -1):
         for x, z in ((-.10, .845), (-1.08, .855)):                       # door handles
             y = float(b.width(np.array([x]), np.array([z]))[0])
-            Q = D if k < 0 and x > -.5 else P
-            Q.box("paint", (x, k * (y + .017), z), (.085, .011, .016), .010)
-            for e in (-.07, .07):
-                Q.box("paint", (x + e, k * (y + .006), z), (.012, .014, .012), .008)
+            def grip(X, Y, Z, x=x, y=y, z=z, k=k):                        # a bar to reach behind, bowed away from the door, on two feet
+                p, out, q = X - x, k * Y - y, Z - z
+                bow = .024 - .010 * (p / .098) ** 2
+                d = np.sqrt((np.maximum(np.abs(p) - .086, 0)) ** 2 + ((out - bow) * 1.25) ** 2 + (q * .82) ** 2) - .0118
+                for e in (-.078, .078):
+                    d = smin(d, rbox((p - e, out, q), (0, .006, 0), (.013, .014, .0105), .008), .012)
+                return d
+            to = M["door"] if k < 0 and x > -.5 else m
+            solid(to, "car_white", grip, (x - .11, min(k * (y - .012), k * (y + .045)), z - .024), (x + .11, max(k * (y - .012), k * (y + .045)), z + .024), .0032)
+            pan = on_side(b, x, z, k, .064, .027)                        # the hollow behind it
+            to.quads(pan, "door_pan")
         if k > 0:
             mirror_case(P, m, g, k)
         else:
@@ -336,6 +343,16 @@ SECOND = {"room": ((.375, -.02, 1.225), EYE2, (-1.9, .0, -.10), .17, .055, .02, 
           "right": ((.690, -.925, 1.155), EYE2, (-1, -.11, -.05), .10, .068, .025, .6)}
 
 
+def on_side(b, x, z, k, w, h, n=10):
+    """An oval piece of the door's skin, just above the paint."""
+    a, r = np.linspace(0, 2 * np.pi, 41), np.linspace(0, 1, n)
+    A, Q = np.meshgrid(a, r, indexing="ij")
+    X, Z = x + w * Q * np.sign(np.cos(A)) * np.abs(np.cos(A)) ** .7, z + h * Q * np.sign(np.sin(A)) * np.abs(np.sin(A)) ** .7
+    p = W.on(b, W.SIDE, X.ravel(), Z.ravel()).reshape(*X.shape, 3) * [1, k, 1] + [0, k * .0006, 0]
+    q = np.stack((p[:-1, :-1], p[1:, :-1], p[1:, 1:], p[:-1, 1:]), 2).reshape(-1, 4, 3)
+    return q[:, ::-1] if k < 0 else q
+
+
 def mirror_case(P, m, g, k):
     side = "left" if k > 0 else "right"
     for table, mat in ((MIRRORS, "car_white"), (SECOND, "car_trim")):
@@ -346,9 +363,24 @@ def mirror_case(P, m, g, k):
 
         def case(s, d, z):
             q = np.maximum(-d, 0) / deep                                 # rounder towards the front
-            a = rbox((s, d, z), (0, -deep / 2, 0), (w / 2 + e, deep / 2, h / 2 + e), min(.05, h / 2)) + .035 * q ** 2 * (1 if big else .5)
+            if big:                                                      # lower at the outer end, and drawn in towards the front
+                o = -s * k / (w / 2 + e)
+                a = rbox((s, d, z + .004 * o), (0, -deep / 2, 0), (w / 2 + e, deep / 2, h / 2 + e - .006 * np.clip(o, -1, 1)), min(.05, h / 2)) + (.030 + .012 * np.clip(o, -1, 1)) * q ** 1.8
+            else:
+                a = rbox((s, d, z), (0, -deep / 2, 0), (w / 2 + e, deep / 2, h / 2 + e), min(.05, h / 2)) + .0175 * q ** 2
             return smax(a, -rbox((s, d, z), (0, .01, 0), (w / 2 + .004, .016, h / 2 + .004), .012), .004)
-        local(m, f, mat, case, (-w / 2 - e - .02, -deep - .02, -h / 2 - e - .02), (w / 2 + e + .02, .02, h / 2 + e + .02), .006)
+        lo, hi = (-w / 2 - e - .02, -deep - .02, -h / 2 - e - .02), (w / 2 + e + .02, .02, h / 2 + e + .02)
+        if big:                                                          # the painted cap ends below in a black shell, and before the glass in a black edge
+            v, n, t = mesh_sdf(case, lo, hi, .0045)
+            cut = np.minimum(v[:, 2] + .034 + .10 * np.maximum(-v[:, 1] - .03, 0), -.013 - v[:, 1])
+            v, n, black, white = clip(v, n, t, cut)
+            v, n = f.p(v), f.v(n)
+            for q, c in ((white, mat), (black, "car_trim")):
+                u, i = np.unique(q, return_inverse=True)
+                i = i.reshape(-1, 3)
+                m.add(v[u], n[u], i if np.dot(np.cross(f.t, f.n), f.up) > 0 else i[:, ::-1], c)
+        else:
+            local(m, f, mat, case, lo, hi, .006)
         if big:                                                          # turn signal in the front of the case, foot on the door
             q = Frame(f.o - f.n * (deep + .001) - f.up * .012, -f.t, -f.n, f.up)
             local(g, q, "amber_lens_l" if k > 0 else "amber_lens_r", lambda s, d, z: rbox((s, d + .9 * (s - .02 * k) ** 2, z), (.02 * k, -.010, 0), (.048, .012, .008), .007), (-.09, -.04, -.02), (.09, .01, .02), .004)
@@ -407,7 +439,7 @@ def on_top(m, f, x, y, turn, long, wide):
     t, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])
     s = np.linspace(-long, long, 7)[:, None]
     A, B = np.array([x, y]) + t * s - n * wide, np.array([x, y]) + t * s + n * wide
-    lift = lambda p: np.c_[p, root(f, lambda z: np.array([p[:, 0], p[:, 1], z]), np.full(len(p), 1.03), np.full(len(p), .87)) + .0013]
+    lift = lambda p: np.c_[p, root(f, lambda z: np.array([p[:, 0], p[:, 1], z]), np.full(len(p), 1.03), np.full(len(p), .87)) + .0022]
     A, B = lift(A), lift(B)
     q = np.stack((A[:-1], A[1:], B[1:], B[:-1]), 1)
     m.quads(q, "slot", None, np.tile([0, 0, 1.0], (len(q), 4, 1)))
@@ -417,7 +449,28 @@ def interior(M, b):
     m = M["interior"]
     f, top = dash_shape(b)
     hw = b.hw - .075
-    solid(m, "dash_soft", f, (.56, -hw - .03, .44), (1.08, hw + .03, 1.02), .0095)
+    # the soft upper half and the lower one, with a gap where they meet
+    v, n, t = mesh_sdf(f, (.56, -hw - .03, .44), (1.08, hw + .03, 1.02), .0095)
+    split = lambda y: .800 - .012 * np.clip((np.abs(y) - .45) / .3, 0, 1)
+    v, n, low, up = clip(v, n, t, v[:, 2] - split(v[:, 1]))
+    for q, mat in ((up, "dash_soft"), (low, "dash_low")):
+        u, i = np.unique(q, return_inverse=True)
+        m.add(v[u], n[u], i.reshape(-1, 3), mat)
+    solid(m, "slot", lambda x, y, z: f(x, y, z) + .009, (.56, -hw - .03, .44), (1.08, hw + .03, 1.02), .02)      # a dark core: the picture may tear by a pixel between two triangles, and behind the dash lies the white bonnet
+    skin = lambda y, z, out=0.0: np.c_[root(f, lambda x: np.array([x, y, z]), np.full(len(y), .55), np.full(len(y), .80)) - out, y, z]      # the face that looks at the driver
+    lid = lambda x, y, out=0.0: np.c_[x, y, root(f, lambda z: np.array([x, y, z]), np.full(len(x), 1.03), np.full(len(x), .85)) + out]      # the top
+    for a, c in ((-hw + .012, EYE[1] - .185), (EYE[1] + .185, -.112), (.112, hw - .012)):
+        y = np.linspace(a, c, 60)
+        m.tube(skin(y, split(y)), .0017, "slot", 6)
+    e = dense([(.735, .20), (.735, .60), (.905, .60), (.905, .20)], .03, step=.012)      # over the airbag of the passenger's side
+    e = np.vstack((e, e[:1]))
+    m.tube(lid(e[:, 0], e[:, 1]), .0011, "slot", 6)
+    e = dense([(.17, .615), (.17, .745), (.60, .745), (.60, .615)], .022, step=.012)     # the glove box and its handle
+    e = np.vstack((e, e[:1]))
+    m.tube(skin(e[:, 0], e[:, 1]), .0019, "slot", 6)
+    h = skin(np.array([.385]), np.array([.715]))[0]
+    m.box(Frame(h, (0, -1, 0), (-1, 0, 0)), -.045, .045, -.010, .0045, -.011, .011, "car_trim", .004)
+    m.box(Frame(h, (0, -1, 0), (-1, 0, 0)), -.036, .036, -.006, .0050, -.009, -.002, "slot", .002)
     # seam and bright strip on the passenger's side
     m.box(facing(.722, .43, .772), -.285, .285, -.006, .004, -.004, .003, "trim_silver", .002)
     m.box(facing(.690, .43, .846), -.275, .275, -.012, .006, -.050, .046, "dash_panel", .012)
@@ -611,6 +664,38 @@ def centre(M):
 AXIS = np.array([math.cos(TILT), 0, -math.sin(TILT)])                    # of the steering column, away from the driver
 
 
+def rim(m, w, R, n=288, k=28):
+    """The rim under its leather: thicker where the thumbs lie, a joint where two pieces of leather meet, sewn together along the inside."""
+    a, b = np.linspace(0, 2 * np.pi, n + 1), np.linspace(0, 2 * np.pi, k + 1)      # a: clockwise from the top
+    off = lambda x, y: np.abs((x - y + np.pi) % (2 * np.pi) - np.pi)
+    joints = [math.radians(q) for q in (52, 128, 232, 308)]
+    r = .0150 + .0016 * sum(np.exp(-(off(a, math.radians(q)) / .16) ** 2) for q in (66, 294)) - .0011 * sum(np.exp(-(off(a, q) * R / .0011) ** 2) for q in joints)
+    a = np.sort(np.r_[a, *(q + np.array([-.012, -.008, -.005, -.0025, .0025, .005, .008, .012]) for q in joints)])
+    r = .0150 + .0016 * sum(np.exp(-(off(a, math.radians(q)) / .16) ** 2) for q in (66, 294)) - .0011 * sum(np.exp(-(off(a, q) * R / .0011) ** 2) for q in joints)
+    A, B = np.meshgrid(a, b, indexing="ij")
+    sew = math.radians(197)                                              # where the seam runs: inside, turned a little to the driver; b = 0 is the outside
+    rr = r[:, None] * (1 + .05 * np.cos(2 * B)) - .0011 * np.exp(-(off(B, sew) * .015 / .0011) ** 2)
+    ring_ = R + rr * np.cos(B)
+    p = np.stack((ring_ * np.sin(A), -rr * np.sin(B) * .96, ring_ * np.cos(A)), -1)
+    N = np.cross(np.gradient(p, axis=0), np.gradient(p, axis=1))
+    N /= np.maximum(np.linalg.norm(N, axis=2), 1e-12)[..., None]
+    N[:, 0] = N[:, -1] = (N[:, 0] + N[:, -1]) / 2
+    N[0] = N[-1] = (N[0] + N[-1]) / 2
+    if (N[0, 0] @ [0, 0, 1.0]) < 0:
+        N = -N
+    i, j = np.meshgrid(np.arange(len(a) - 1), np.arange(k), indexing="ij")
+    q = (i * (k + 1) + j).ravel()
+    t = np.vstack((np.c_[q, q + 1, q + k + 2], np.c_[q, q + k + 2, q + k + 1]))
+    V, W = w.p(p.reshape(-1, 3)), w.v(N.reshape(-1, 3))
+    c = np.cross(V[t[:, 1]] - V[t[:, 0]], V[t[:, 2]] - V[t[:, 0]])
+    m.add(V, W, t if (c * W[t[:, 0]]).sum() > 0 else t[:, ::-1], "wheel_grip")
+    on = lambda x, y, up: np.array([(R + (.0150 + up) * math.cos(y)) * math.sin(x), -(.0150 + up) * math.sin(y) * .96, (R + (.0150 + up) * math.cos(y)) * math.cos(x)])
+    for x in np.arange(0, 2 * np.pi, .0062 / R):                         # the thread goes to and fro over the seam
+        if off(x, math.pi / 2) < .17 or off(x, 1.5 * math.pi) < .17 or min(off(x, math.radians(158)), off(x, math.radians(202))) < .13:
+            continue
+        m.tube(w.p(np.array([on(x - .009, sew - .16, -.0009), on(x - .006, sew - .09, .0003), on(x + .006, sew + .09, .0003), on(x + .009, sew + .16, -.0009)])), .00048, "thread", 5)
+
+
 def wheel_frame(o=(0, 0, 0)):
     return Frame(o, (0, -1, 0), -AXIS, (math.sin(TILT), 0, math.cos(TILT)))
 
@@ -619,7 +704,7 @@ def column(M):
     """Steering wheel with its pad and three spokes, two levers behind it, shroud, start button."""
     R, w = .184, wheel_frame()
     m = M["steer"]
-    local(m, w, "wheel_grip", lambda s, d, z: np.hypot(np.hypot(s, z) - R, d * 1.08) - .0155, (-.21, -.03, -.21), (.21, .03, .21), .0065)
+    rim(m, w, R)
 
     def pad(s, d, z):
         half = .060 + .22 * np.clip(z + .02, -.04, .06)                   # wider at the top
@@ -629,7 +714,22 @@ def column(M):
     def spokes(s, d, z):
         a = np.minimum(seg2(np.abs(s), z, (.05, .008), (R, .020), .026, .017), seg2(np.abs(s), z, (.022, -.05), (.070, -.170), .015, .013))
         return slab(a, 0, d, .0085, .007, -.018 + .012 * np.clip((np.hypot(s, z) - .07) / .1, 0, 1))
-    local(m, w, "dash_panel", spokes, (-.20, -.05, -.20), (.20, .02, .06), .006)
+    local(m, w, "car_trim", spokes, (-.20, -.05, -.20), (.20, .02, .06), .005)
+    for k in (-1, 1):                                                    # switches on both sides, in a bright frame
+        up = w.v(np.array([-.09 * k, 0, 1]) / math.hypot(.09, 1))           # they lie in the spoke, which leans
+        t = w.v(np.array([1, .12 * k, .09 * k]) / math.sqrt(1 + .12 ** 2 + .09 ** 2))
+        q = Frame(w.p([k * .1175, -.0036, .0135]), t, np.cross(t, up), up)
+        stamp(m, q, rrect(.062, .0300, .011).difference(rrect(.0575, .0255, .009)), "trim_silver", .0016)
+        m.box(q, -.0287, .0287, -.004, .0010, -.0127, .0127, "dash_panel", .004)
+        if k < 0:
+            m.box(q, -.0245, .0245, 0, .0030, -.0095, .0095, "dash_panel", .0026)
+            for u, sign in ((-.0165, [[(-.0022, 0), (.0022, 0)]]), (.0165, [[(-.0022, 0), (.0022, 0)], [(0, -.0022), (0, .0022)]])):
+                stamp(m, q.at(u, .0030, 0), shapely.union_all([LineString(e).buffer(.00042) for e in sign]), "dial_white", .0002)
+            for u in (1, -1):
+                stamp(m, q.at(0, .0030, u * .0058), Polygon([(-.0020, -u * .0010), (.0020, -u * .0010), (0, u * .0018)]), "dial_white", .0002)
+            put_text(m, q.at(0, .0030, 0), "MODE", LATIN_SANS, .0030, "dial_white", depth=.0002)
+        else:
+            m.box(q, -.0245, .0245, 0, .0022, -.0095, .0095, "dash_panel", .0022)
     local(m, w, "car_trim", pad, (-.10, -.06, -.09), (.10, .02, .07), .005)
     e = shapely.affinity.scale(Point(0, 0).buffer(1, quad_segs=24).difference(Point(0, 0).buffer(.80, quad_segs=24)), .021, .0145)
     stamp(m, w.at(0, .0015, -.004), e, "chrome", .0022)

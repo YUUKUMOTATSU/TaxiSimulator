@@ -62,14 +62,25 @@ def draw(art, layer, reg, *geoms):
     art.g.setdefault((layer, reg), []).extend(geoms)
 
 
-def trace(art, pts, regs, w=.006, layer="gap"):
-    """The line in each of these drawings; where a drawing sees it from its end, that part is left out."""
-    for r in regs:
-        for side in ((1, -1) if r in (FRONT, REAR) else (1,)):
-            q = H.flat(pts * [1, side, 1], r)
-            keep = np.r_[True, np.linalg.norm(np.diff(q, axis=0), axis=1) > 1e-5]
-            if keep.sum() > 1:
-                draw(art, layer, r, line(q[keep], w))
+def trace(b, pts):
+    """A gap between two panels: kept until the metal is there, then laid into it as a dark line of the same width everywhere."""
+    b.gaps = getattr(b, "gaps", []) + [pts]
+
+
+def gaps(m, b, r=.0023):
+    for pts in b.gaps:
+        p = [pts[0]]
+        for q in pts[1:]:
+            if np.linalg.norm(q - p[-1]) > .004:
+                p.append(q)
+        p, e = np.array(p), .002
+        for _ in range(2):
+            p[1:-1] = (p[:-2] + 2 * p[1:-1] + p[2:]) / 4
+        n = np.stack([b.solid(*(p + e * k).T) - b.solid(*(p - e * k).T) for k in np.eye(3)], 1)
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        p = p - n * (b.solid(*p.T)[:, None] + r * .62)
+        for s in (1, -1):
+            m.tube(p * [1, s, 1], r, "car_gap", 8)
 
 
 def outline(b, reg, pts, r=.012):
@@ -87,13 +98,13 @@ def art_of(b, a):
     for r in (NOSE, STERN):
         draw(a, "under", r, box(-3, -1, 3, b.floor + .010))
     # bonnet, bumpers, boot
-    trace(a, run(b, (TOP, [(1.12, 0.0), (1.13, .56), (1.22, .70), (1.55, .728), (1.777, .700)])), (TOP, NOSE))
-    trace(a, run(b, (FRONT, [(0, .762), (.30, .760), (.425, .742)])), (FRONT, TOP, NOSE))
-    trace(a, run(b, (SIDE, [(1.735, .762), (1.665, .67), (1.600, .478)])), (SIDE, NOSE))
-    trace(a, run(b, (SIDE, [(-1.598, .478), (-1.655, .64), (-1.77, .725), (-1.97, .752), (-2.045, .782)])), (SIDE, STERN))
-    trace(a, run(b, (REAR, [(.598, .66), (.596, .80), (.592, 1.020)])), (REAR, STERN, TOP))
-    trace(a, run(b, (REAR, [(0, .655), (.40, .655), (.598, .66)])), (REAR, STERN))
-    trace(a, run(b, (TOP, [(-1.80, 0.0), (-1.785, .52), (-1.84, .592), (-2.02, .592), (-2.17, .592)])), (TOP, STERN, REAR))
+    trace(b, run(b, (TOP, [(1.12, 0.0), (1.13, .56), (1.22, .70), (1.55, .728), (1.777, .700)])))
+    trace(b, run(b, (FRONT, [(0, .762), (.30, .760), (.425, .742)])))
+    trace(b, run(b, (SIDE, [(1.735, .762), (1.665, .67), (1.600, .478)])))
+    trace(b, run(b, (SIDE, [(-1.598, .478), (-1.655, .64), (-1.77, .725), (-1.97, .752), (-2.045, .782)])))
+    trace(b, run(b, (REAR, [(.598, .66), (.596, .80), (.592, 1.020)])))
+    trace(b, run(b, (REAR, [(0, .655), (.40, .655), (.598, .66)])))
+    trace(b, run(b, (TOP, [(-1.80, 0.0), (-1.785, .52), (-1.84, .592), (-2.02, .592), (-2.17, .592)])))
     lid = rpoly([(-1.62, .80), (-1.46, .80), (-1.46, .955), (-1.62, .955)], .03)
     draw(a, "gap", SIDE, lid.buffer(.003).difference(lid.buffer(-.002)))
     # grilles and the holes of the bumper
@@ -313,6 +324,7 @@ def fit(M, b, S, n):
 def fittings(M, b):
     """Mouldings on the roof, aerial, locks, heated rear window, the school's lettering."""
     m = M["body"]
+    gaps(m, b)
     for s in (1, -1):
         x = np.linspace(.20, -.98, 40)
         m.tube(on(b, TOP, x, np.interp(x, [-.98, -.3, .20], [.500, .535, .535])) * [1, s, 1], .0042, "car_trim", 8)
@@ -376,30 +388,32 @@ def wheel(m, r, w):
         for i, ch in enumerate(text):
             if ch == " ":
                 continue
-            a = math.radians(mid - (i - (len(text) - 1) / 2) * 4.7)
+            a = math.radians(mid + (i - (len(text) - 1) / 2) * 4.7)      # clockwise for somebody who stands beside the car
             up = np.array([math.cos(a), 0, math.sin(a)])
-            put_text(m, Frame(up * (r - .0535) + [0, h + .0026, 0], np.cross((0, 1, 0), up), (0, 1, 0), up), ch, HEAVY, .013, "tyre", depth=.0009)
+            put_text(m, Frame(up * (r - .0535) + [0, h + .0026, 0], np.cross(up, (0, 1, 0)), (0, 1, 0), up), ch, HEAVY, .0145, "tyre_text", depth=.0017)
     # rim, seen between the cap and the tyre, and the dark steel wheel behind the openings
     m.lathe(axis, [(R - .002, h - .018), (R + .007, h - .006), (R + .008, h - .001), (R + .002, h + .001), (R - .006, h - .004), (R - .012, h - .014), (R - .014, -h + .012), (R + .004, -h + .006)], "wheel_silver", seg, 40)
     m.lathe(axis, [(R - .014, h - .050), (.118, h - .058), (.100, h - .046), (.070, h - .046), (.0001, h - .046)], "car_gap", 64)
     m.lathe(axis, [(R - .015, -h + .02), (.0001, -h + .02)], "car_gap", 48)
 
-    # cap: a shallow dome with nine openings, a hub with a rim, and dimples where the nuts are
+    # cap: eight pairs of spokes that fall towards a small hub, and dark openings between the pairs
     def cap(s, d, z):
         q, a = np.hypot(s, z), np.arctan2(z, s)
-        q_ = q / (R - .006)
-        top = .0035 + .0125 * np.clip(1 - q_ ** 2, 0, 1) ** .8 - .010 * np.exp(-((q - .092) / .017) ** 2)
-        body = smax(np.maximum(d - (h - .004) - top, (h - .012) + top - d), q - (R - .006), .004)
-        k = np.round(a / (2 * np.pi / 9)) * (2 * np.pi / 9)
-        along, across = q * np.cos(a - k), q * np.sin(a - k)
-        hole = rbox((along, across, 0 * d), (.139, 0, 0), (.030, .010 + .155 * (along - .108), 1), .009)
-        body = smax(body, -hole, .004)
-        hub = smax(np.maximum(d - (h + .013), (h - .010) - d), q - .036, .005)
-        body = smin(body, hub, .006)
-        k = np.round(a / (2 * np.pi / 5) - .5) * (2 * np.pi / 5) + np.pi / 5
-        nut = np.hypot(q * np.cos(a - k) - .0565, q * np.sin(a - k)) - .0085
-        return smax(body, -np.maximum(nut, (h + .004) - d), .0025)
-    local(m, Frame((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)), "wheel_silver", cap, (-R, h - .022, -R), (R, h + .022, R), .0045)
+        q_, w = q / (R - .006), 2 * np.pi / 8
+        a = (a + w / 2) % w - w / 2                                      # 0 in the middle of an opening
+        face = .0125 * np.clip(1 - q_ ** 2, 0, 1) ** .7 - .013 * np.exp(-((q - .060) / .022) ** 2) + .0030 * np.exp(-((q_ - .97) / .030) ** 2)
+        half = np.abs(np.abs(a) - w / 2) * q                             # from the middle of a pair of spokes
+        face = face - .0052 * np.exp(-(half / (.0040 + .012 * q_)) ** 4) * np.clip((q - .055) / .03, 0, 1) * np.clip((R - .020 - q) / .012, 0, 1)
+        body = smax(np.maximum(d - (h - .002) - face, (h - .012) + face - d), q - (R - .006), .0035)
+        hole = smax(smax(q - (R - .026), .078 - q, .010), np.abs(a) * q - (.0045 + .235 * (q - .070)), .008)
+        body = smax(body, -hole, .0045)
+        hub = smax(np.maximum(d - (h + .0085) + 1.6 * q ** 2, (h - .010) - d), q - .0305, .0035)
+        ring_ = np.hypot(q - .0325, d - (h + .0010)) - .0016             # the joint round the hub
+        return smax(smin(body, hub, .003), -ring_, .001)
+    local(m, Frame((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)), "wheel_silver", cap, (-R, h - .022, -R), (R, h + .022, R), .0024)
+    for a in np.linspace(0, 2 * np.pi, 200, endpoint=False):             # fine ribs on the side wall, over the bead
+        up = np.array([math.cos(a), 0, math.sin(a)])
+        m.box(Frame(up * (R + .0315), np.cross((0, 1, 0), up), (0, 1, 0), up), -.0011, .0011, h - .001, h + .0042, -.0050, .0050, "tyre", 0)
     a = math.radians(70)
     m.tube([[(R - .012) * math.cos(a), h - .012, (R - .012) * math.sin(a)], [(R - .028) * math.cos(a), h + .004, (R - .028) * math.sin(a)]], .0035, "rubber", 8)
 

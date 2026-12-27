@@ -79,6 +79,8 @@ powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area mihama
 powershell -ExecutionPolicy Bypass -File unreal\build.ps1 -Area exam
 ```
 
+树、绿篱和灌木用的是虚幻引擎自带的扫描枝叶（插件 ProceduralVegetationEditor 的示例），第一次搭建时从本机的引擎里导出，不放进仓库；导不出来就用画的叶子，其余照常。
+
 加 `-Step tour` 会自动跑一遍检查并截图，结果在 `Saved\Shots\Exam`。
 
 屏幕上的按键名跟着手里的设备变：最后用的是 PS5 手柄、Xbox 手柄还是键盘，就写哪一种。下表按 PS5 手柄写，Xbox 手柄是同一位置的键（× ○ □ △ = A B X Y，L1 R1 L2 R2 = LB RB LT RT，CREATE = 返回键，OPTIONS = 菜单键）。油门踩了车不动时，屏幕中间会写明原因和要按的键。

@@ -10,6 +10,7 @@ from facade import HEAVY, LATIN_SANS, SANS, Part, letters, rng_of
 from kit import WORLD as X
 from kit import Frame
 from materials import MAT
+import trees
 
 FRONT = Frame((0, 0, 0), (1, 0, 0))                                      # looks towards -y
 
@@ -157,9 +158,13 @@ def blocks(P, f, s0, s1, d0, h, mat="wall_block", t=.12):
         P.bb(f, lo, lo + [.008, t + .0024, h / n], "joint_grey", 0)
 
 
-def shrub(P, x, y, r, h, seed, mat="hedge", z=0.0):
+def shrub(P, x, y, r, h, seed, mat="hedge", z=0.0, near=False):
     """A clipped bush: leaves on a rounded body that stands on z."""
     rng = rng_of("shrub", seed)
+    if trees.there():
+        trees.bush(P.m, rng, x, y, z, r, h, near)
+        P.m.lathe(X.at(x, y, z), [(r * .35, 0), (r * .62, h * .25), (r * .6, h * .55), (r * .3, h * .78), (.0001, h * .82)], "hedge_core", 16, 60)
+        return
     n = int(700 * r / .4)
     u = rng.normal(0, 1, (n, 3))
     u[:, 2] = np.abs(u[:, 2])
@@ -427,7 +432,7 @@ def bench(P, x, y, L=1.8):
 def planter(P, x, y, L, seed):
     P.b(X, x - L / 2, x + L / 2, y - .22, y + .22, 0, .42, "brick_red", .015), P.b(X, x - L / 2 + .05, x + L / 2 - .05, y - .17, y + .17, .42, .425, "gravel", 0)
     for k, s in enumerate(np.arange(x - L / 2 + .25, x + L / 2 - .1, .42)):
-        shrub(P, s, y, .22, .40, f"p{seed}{k}", z=.36)
+        shrub(P, s, y, .22, .40, f"p{seed}{k}", z=.36, near=True)
 
 
 def school():
