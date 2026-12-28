@@ -87,6 +87,7 @@ struct Pupil
 		CarInput& In = O.In;
 		In.Steer = Wheel.Steer;
 		bool Busy = false;
+		size_t First = 0;                                                     // looks that go before the others, in this step
 		Run += std::abs(C.U) * Dt; Time += Dt;
 		// it has stood for some time because of the others: the looks before that no longer count
 		if (C.U < 1.5 && !Held && (!Free || Far < 1)) Stood += Dt;
@@ -108,7 +109,7 @@ struct Pupil
 			if (A.At >= 0 && A.At > S && A.What != Act::Do::Stop && A.What != Act::Do::Light) break;
 			switch (A.What)
 			{
-			case Act::Do::Look: if (A.C > 0 && std::any_of(Looked.begin(), Looked.end(), [&](const Seen_& Q) { return Q.What.At == (See)(int)A.A && Time - Q.When < A.C; })) break; Glances.push_back({(See)(int)A.A, A.B, (int)Next}); Looked.push_back({Glances.back(), Run, Time}); break;
+			case Act::Do::Look: if (A.C > 0 && std::any_of(Looked.begin(), Looked.end(), [&](const Seen_& Q) { return Q.What.At == (See)(int)A.A && Time - Q.When < A.C; })) break; { const Gaze Q{(See)(int)A.A, A.B, (int)Next}; if (A.C < 0) Glances.insert(Glances.begin() + std::min(First++, Glances.size()), Q); else Glances.push_back(Q); Looked.push_back({Q, Run, Time}); } break;      // C: only if the last look there is longer ago; below 0: before all that still waits to be looked at
 			case Act::Do::Go: Held = false; break;
 			case Act::Do::Hold: Held = true; break;
 			case Act::Do::Foot: Foot = A.A; break;

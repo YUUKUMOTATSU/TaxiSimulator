@@ -579,6 +579,7 @@ bool AExamCheck::Tried(const AExamPawn& Me, FString& Found)
 	const std::string Has = sim::Trips::Sorted(Got), Want = sim::Trips::Sorted(Q.Want);
 	const bool bOk = Has == Want && D.IsOver() && D.IsStopped() == Q.Ends && (!Scenes[Now].Among || Me.GetStruck().IsEmpty()) && StoppedBy.IsEmpty() == !Q.Again && (Q.Again || D.Lead.Losses == (Q.Wrong ? Q.Times : 0)) && Me.IsSheetShown() == !Q.Ends && D.Judge.Paper.Again == (Q.Again ? 1 : 0);
 	Found = FString::Printf(TEXT("%s, %s: %d points, %.0f m in %.0f s, lost %d times%s: %s"), *D.Ways[D.GetWay()].Id, UTF8_TO_TCHAR(Q.Id.c_str()), D.Judge.Paper.Score(), D.Judge.Odo, D.Judge.T, D.Lead.Losses, StoppedBy.IsEmpty() ? TEXT("") : *(TEXT(", stopped by ") + StoppedBy), Has.empty() ? TEXT("nothing") : UTF8_TO_TCHAR(Has.c_str()));
+	if (!bOk) for (const sim::Fault& F : D.Judge.Paper.List) Found += FString::Printf(TEXT(" [%s %.1f s (%.1f, %.1f) %.0f deg %.0f km/h %s]"), UTF8_TO_TCHAR(F.R->Key.c_str()), F.At.T, F.At.X, F.At.Y, FMath::RadiansToDegrees(F.At.Yaw), F.At.Kmh, UTF8_TO_TCHAR(F.At.Place.c_str()));
 	if (!bOk) Found += FString(TEXT(", wanted ")) + UTF8_TO_TCHAR(Want.c_str());
 	return bOk;
 }
