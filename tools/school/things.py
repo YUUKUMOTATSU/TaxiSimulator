@@ -349,7 +349,7 @@ def drawn_trees():
 def build(car_meshes):
     """[(mesh, kind)] of everything."""
     out = []
-    for P in (*signs(), *numbers(), *crossing(), *obstacles(), yard_lamp(), trees.hedge() if trees.there() else hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), *yard.build(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), *(trees.all_() if trees.there() else drawn_trees())):
+    for P in (*signs(), *numbers(), *crossing(), *obstacles(), yard_lamp(), trees.hedge() if trees.there() else hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), *yard.build(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.signal_pole(1.95, name="_short"), street.ped_post(), *(trees.all_() if trees.there() else drawn_trees())):
         out.append((P.m, "props"))
         if P.g.n:
             out.append((P.g, "props"))

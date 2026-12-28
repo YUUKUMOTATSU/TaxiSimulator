@@ -40,11 +40,11 @@ struct Task                                     // one thing that has to be done
 		const auto One = [this](std::initializer_list<const char*> Of) { for (const char* O : Of) if (Id == O) return true; return false; };
 		if (What == "signal") return One({"left", "right", "off"});
 		if (What == "hand" || What == "belt") return One({"on", "off"});
-		if (What == "gear") return One({"P", "R", "N", "D"});
+		if (What == "gear") return GearOf(Id) >= 0;
 		if (What == "window") return One({"down", "up"});
 		if (What == "key") return One({"run", "off"});
 		if (What == "door") return One({"open", "shut"});
-		if (What == "board") return One({"round", "in", "out", "shut", "lock", "seat", "mirrors"});
+		if (What == "board") return One({"round", "in", "out", "shut", "lock", "seat", "room", "mirrors"});
 		return (What == "light" || What == "in") && !Id.empty();
 	}
 };
@@ -130,7 +130,7 @@ struct Drill                                    // one item being practised
 		if (T.What == "signal") return M.Blinker == (T.Id == "left" ? 1 : T.Id == "right" ? -1 : 0);
 		if (T.What == "hand") return M.Hand == (T.Id == "on");
 		if (T.What == "belt") return M.D->Belt == (T.Id == "on");
-		if (T.What == "gear") return (int)C.G == (int)std::string("PRND").find(T.Id);
+		if (T.What == "gear") return (int)C.G == GearOf(T.Id);
 		if (T.What == "window") return M.D->Window == (T.Id == "down");
 		if (T.What == "key") return M.D->Runs() == (T.Id == "run");
 		if (T.What == "door") return M.D->Door == (T.Id == "open");
@@ -145,7 +145,7 @@ struct Drill                                    // one item being practised
 		if (T.Id == "shut") return Board.Door <= Boarding::Ajar;
 		if (T.Id == "lock") return Board.Locked;
 		if (T.Id == "seat") return Board.Fits();
-		return Board.Aligned();
+		return T.Id == "room" ? Board.Aligned(0) : Board.Aligned();
 	}
 
 private:

@@ -31,7 +31,7 @@ struct Junction                                 // sides and headings: 0 east, 1
 	bool Tight = false;                         // at the mouth of a narrow passage
 	bool Inside(double X, double Y) const { return X > X0 && X < X1 && Y > Y0 && Y < Y1; }
 };
-struct StopLine { enum class Kind { Sign, Signal, Rail } Is = Kind::Sign; int On = -1, Way = 1; double S = 0; std::string Phase, Place; };      // S: its near edge
+struct StopLine { enum class Kind { Sign, Signal, Rail } Is = Kind::Sign; int On = -1, Way = 1; double S = 0; std::string Phase, Place; bool Alone = false; };      // S: its near edge; Alone: at no crossing
 struct Box { std::string Id; double X0 = 0, Y0 = 0, X1 = 0, Y1 = 0; bool Inside(double X, double Y) const { return X > X0 && X < X1 && Y > Y0 && Y < Y1; } };
 struct Stretch { std::string Id; int On = -1, Way = 1; double From = 0, To = 0, Kmh = 0; bool Told = false; };      // Told: the examiner names the speed
 struct Block { std::string Id; int On = -1; double From = 0, To = 0, Gap = 0.5; std::vector<size_t> Things; int Side = 1; };        // From, To: along the street in its own direction; Side: 1 = in the way of those who drive in that direction, -1 = of the others
@@ -155,6 +155,11 @@ struct Places
 			if (B.On < 0) continue;
 			B.Pole = Streets[(size_t)B.On].Along(O["pole"].At(0).Num(), O["pole"].At(1).Num(), B.Way);
 			Berths.push_back(B);
+		}
+		for (const Json& O : J["lines"].A)                                    // away from the crossings
+		{
+			const int On = Street_(O), Way = O["way"].Num(1) < 0 ? -1 : 1;
+			if (On >= 0) Lines.push_back({O.Has("phase") ? StopLine::Kind::Signal : StopLine::Kind::Sign, On, Way, Streets[(size_t)On].Along(O["at"].At(0).Num(), O["at"].At(1).Num(), Way) - Paint, O["phase"].Text(), O["id"].Text(), true});
 		}
 		if (J.Has("rail"))
 		{

@@ -387,9 +387,9 @@ def signal(ped=False, arrow=False):
     return P.done()
 
 
-def signal_pole(arm=4.6, plate=""):
+def signal_pole(arm=4.6, plate="", name=""):
     """Mast with an arm over the carriageway along +x; the head hangs at x = arm."""
-    P = Part("signal_pole" + ("_named" if plate else ""))
+    P = Part("signal_pole" + ("_named" if plate else name))
     f = Frame((0, 0, 0), (1, 0, 0))
     P.m.lathe(X, [(.17, 0), (.17, .03), (.115, .06), (.11, .5), (.095, 5.4), (.08, 6.3), (.0001, 6.34)], "pole", 20)
     P.b(f, -.15, .15, .1, .32, 1.1, 1.75, "paint_grey", .02)

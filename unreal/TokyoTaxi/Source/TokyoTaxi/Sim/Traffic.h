@@ -9,12 +9,31 @@ namespace sim
 {
 enum class Lamp { Green, Yellow, Red };
 
+// The lamp on the slope has no clock: it turns red for whoever comes up, and green again when he has stood there for a while.
+struct Sensor
+{
+	enum class Mode { Stops, Goes, Turns } Is = Mode::Stops;      // red for everybody; for nobody; for every other one
+	bool There = false, Shut = false, Open = false;               // somebody is there; it is not green for him; the next one may go straight on
+	double T = 0, Stood = 0;
+	static constexpr double Amber = 2, Wait = 7, Most = 45;
+
+	void Step(bool Near, bool Rests, double Dt)
+	{
+		if (!Near) { There = Shut = false; return; }
+		if (!There) { There = true; T = Stood = 0; Shut = Is == Mode::Stops || (Is == Mode::Turns && !Open); Open = Shut; }
+		T += Dt; Stood = Rests ? Stood + Dt : 0;
+		if (Stood > Wait || T > Most) Shut = false;
+	}
+	Lamp Now() const { return !Shut ? Lamp::Green : T < Amber ? Lamp::Yellow : Lamp::Red; }
+};
+
 struct Signals
 {
 	struct Slot { std::string Name; double Seconds; };
 	std::vector<Slot> Cycle;                    // "A" green for A, "Ay" amber, "r" all red
 	std::vector<double> Offset;                 // seconds each crossing is ahead of the clock; phase "A2" is phase A of crossing 2
 	double T = 0;
+	mutable Sensor Slope;                       // phase "S"; the examiner sees who comes
 
 	void Step(double Dt) { double L = Length(); if (L > 0) T = std::fmod(T + Dt, L); }
 	double Length() const { double L = 0; for (const Slot& S : Cycle) L += S.Seconds; return L; }
@@ -34,12 +53,14 @@ struct Signals
 	static std::string Group(const std::string& P) { return Numbered(P) ? P.substr(0, 1) : P == "A" || P == "B" ? P : P.size() == 2 && P[1] == 'x' ? "B" : "A"; }
 	Lamp Car(const std::string& Phase) const
 	{
+		if (Phase == "S") return Slope.Now();
 		const std::string G = Group(Phase), N = Now(Clock(Phase));
 		return N == G ? Lamp::Green : N == G + "y" ? Lamp::Yellow : Lamp::Red;
 	}
 	// Walk while the parallel traffic has green, minus a clearing time; -1 = blinking.
 	int Walk(const std::string& Phase) const
 	{
+		if (Phase == "S") return 1;                                           // nobody walks there
 		const std::string G = Group(Phase);
 		double Q = Clock(Phase);
 		for (const Slot& S : Cycle)

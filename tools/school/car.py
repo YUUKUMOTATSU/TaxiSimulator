@@ -978,7 +978,7 @@ def swaps(lean_speed, lean_dial):
     m = Mesh("ink_point")
     stamp(m, facing(0, 0, 0, lean_dial), box(-.0004, -.0004, .0004, .0004), "lcd_ink", .0002)
     o.append(m)
-    for g in "PRND":
+    for g in "PRNDB":
         m = Mesh(f"gear_{g}")
         put_text(m, facing(0, 0, 0, lean_dial), g, HEAVY, .0130, "lcd_ink", depth=.0002)
         o.append(m)
@@ -1027,7 +1027,7 @@ def build():
         door=dict(at=r(HINGE), axis=[0, 0, 1], reach=round(float(HINGE[0] - DOOR[-1][0]), 3)), pane=dict(at=r(o), axis=[1, 0, 0], move=round(down, 3)),
         steer=dict(at=r(WHEEL), axis=r(AXIS)),
         blinker=dict(at=r(WHEEL + AXIS * .075), axis=r(AXIS), move=8), wiper=dict(at=r(WHEEL + AXIS * .075), axis=r(AXIS), move=8),
-        selector=dict(at=r(LEVER), axis=[0, 1, 0], P=STEPS["P"], R=STEPS["R"], N=STEPS["N"], D=STEPS["D"]),
+        selector=dict(at=r(LEVER), axis=[0, 1, 0], P=STEPS["P"], R=STEPS["R"], N=STEPS["N"], D=STEPS["D"], B=STEPS["B"]),
         handbrake=dict(at=r(HAND), axis=[0, -1, 0], move=27),
         throttle=dict(at=PEDALS["throttle"], axis=[0, -1, 0], move=16), brake=dict(at=PEDALS["brake"], axis=[0, -1, 0], move=13), brake2=dict(at=PEDALS["brake2"], axis=[0, -1, 0], move=13),
         **{k: dict(at=r(o), axis=r(a), move=round(d, 2), rest=r(u), span=r(s)) for k, (o, a, d, u, s) in WIPERS.items()},

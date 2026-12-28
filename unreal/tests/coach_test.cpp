@@ -16,7 +16,7 @@ static size_t Letters(const std::string& S) { size_t N = 0; for (const char C : 
 
 struct Shown
 {
-	std::string Story; bool Over = false; int Missed = 99, Lines = 0, Told = 0, Rows = 0; double T = 0, Held = 0, Slow = 0, Longest = 0, Late = 0, X = 0, Y = 0;
+	std::string Story, Which; bool Over = false; int Missed = 99, Lines = 0, Told = 0, Rows = 0; double T = 0, Held = 0, Slow = 0, Longest = 0, Late = 0, X = 0, Y = 0;
 	std::map<std::string, int> Feet, Rim;
 };
 
@@ -89,7 +89,7 @@ static Shown Show(const Item& I, double Voice, const double Real)
 		if (Blinker) { Turned = std::max(Turned, C.Steer * Blinker); if (Turned > 0.16 && A < 0.03) Blinker = 0; }
 		M.C = &C; M.G = &G; M.D = &H; M.Throttle = Go.Throttle; M.Brake = Go.Brake; M.Hand = Hand; M.Blinker = Blinker; M.Look = Look; M.Nod = Nod; M.Fits = B.Fits();
 		Ex.Step(M, Dt);
-		for (const int K : Ex.News) { const Fault& F = Ex.Paper.List[(size_t)K]; Tell("   AGAINST HIM " + F.R->Key + " " + F.R->Zh + " " + Ex.Paper.Says((size_t)K)); ++R.Lines; }
+		for (const int K : Ex.News) { const Fault& F = Ex.Paper.List[(size_t)K]; R.Which += " " + F.R->Key; Tell("   AGAINST HIM " + F.R->Key + " " + F.R->Zh + " " + Ex.Paper.Says((size_t)K)); ++R.Lines; }
 		const size_t Before = D.At;
 		D.Step(M, Ex, Yard.Clock, B);
 		for (size_t K = Before; K < D.At; ++K) Tell(std::string(D.Marks[K] == Drill::Mark::Done ? "   ✓ " : "   MISSED ") + I.Steps[K].Say);
@@ -127,7 +127,7 @@ int main(int N, char** V)
 		const Shown& R = Got[K]; const Item& I = *Jobs[K].I; const Demo& D = *Shows.Find(I.Id);
 		int Tips = 0; for (const Tip& T : D.Tips) Tips += !T.Say.empty(); for (const auto* L : {&D.Before, &D.After}) for (const Deed& Q : *L) Tips += !Q.Said.Say.empty();
 		const bool Good = R.Over && R.Missed == 0 && R.Lines == 0 && R.Told == Tips && R.T < 150 && R.Longest < 1.5 && R.Slow < R.T * 0.4;
-		CHECK(Good, "%s, %s, %.0f frames a second: %d of %d steps done, %d against him, %d of %d sentences, %.0f s, %.1f s of them slower, %.1f s everything waited (at most %.1f s at once)", I.Id.c_str(), Jobs[K].Voice > 0 ? "with a voice" : "to read", 1 / Jobs[K].Dt, R.Missed == 99 ? R.Rows : (int)I.Steps.size() - R.Missed, (int)I.Steps.size(), R.Lines, R.Told, Tips, R.T, R.Slow, R.Held, R.Longest);
+		CHECK(Good, "%s, %s, %.0f frames a second: %d of %d steps done, %d against him%s, %d of %d sentences, %.0f s, %.1f s of them slower, %.1f s everything waited (at most %.1f s at once)", I.Id.c_str(), Jobs[K].Voice > 0 ? "with a voice" : "to read", 1 / Jobs[K].Dt, R.Missed == 99 ? R.Rows : (int)I.Steps.size() - R.Missed, (int)I.Steps.size(), R.Lines, R.Which.c_str(), R.Told, Tips, R.T, R.Slow, R.Held, R.Longest);
 		if ((!Good && K % 3 == 0) || (!Only.empty() && K == 0)) std::printf("%s", R.Story.c_str());
 	}
 	std::printf("%d failed\n", Bad);

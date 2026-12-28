@@ -84,7 +84,7 @@ private:
 	TMap<FString, FPart> Moving;
 	FNeedle Needles[3];
 	FMirror Glasses[3];
-	double Selector[4] = {};
+	double Selector[5] = {};
 	double HandNow = 1, SelectorNow = 0, StalkNow = 0, ThrottleNow = 0, BrakeNow = 0, HelperNow = 0, DoorNow = 0, PaneNow = 0, Reach = 1.1, WiperNow = 0, WiperClock = 0, WiperLever = 0;
 	double Shown[3] = {0, 0, 0}, ShownDoor = 0;                               // how the mirrors stand
 	void Wipe();                                                              // tells the windscreen where it is clean

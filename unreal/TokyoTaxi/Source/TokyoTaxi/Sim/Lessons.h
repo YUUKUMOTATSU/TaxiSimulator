@@ -35,6 +35,8 @@ struct Plan                                     // writes a lesson down in the o
 	Plan& Both() { return Look(See::Left).Look(See::Right); }
 	Plan& Change(int Side) { return Look(See::Room).Look(Side > 0 ? See::LeftMirror : See::RightMirror).Look(Side > 0 ? See::BackLeft : See::BackRight); }
 	Plan& Blink(int Side) { return Put(Do::Blink, Side); }
+	Plan& Signal(int Side) { return Look(See::Room, 0.4).Look(Side > 0 ? See::LeftMirror : See::RightMirror, 0.4).Put(Do::Seen).Blink(Side); }      // the mirrors first, then the lamp
+	Plan& Behind(int Side) { return Look(Side > 0 ? See::BackLeft : See::BackRight).Look(See::Ahead, 0.25); }      // over the shoulder, and to the front again before the wheel turns
 	Plan& Go() { return Put(Do::Go); }
 	Plan& Stop() { return Put(Do::Stop); }
 	Plan& Wait(double T) { return Put(Do::Wait, T); }
@@ -110,22 +112,25 @@ private:
 		P.L.Cold = true;
 		if (M == "jump") P.L.Traction = 9000;
 		if (M == "engine") P.Put(Do::Hand, 0).Put(Do::Foot, 0).Wait(0.5);
+		if (M != "belt") P.Put(Do::Belt, 1);
 		P.Put(Do::Key, 1).Wait(0.6);
 		if (M == "engine") P.Put(Do::Foot, 0.25);
 		if (M == "door") P.Put(Do::Door, 1);
-		if (M != "belt") P.Put(Do::Belt, 1);
 		if (M == "rev") P.Put(Do::Raw, 0.95, 0, 1.5).Put(Do::Hold).Wait(2.5);
 		P.Look(See::Room).Look(See::LeftMirror);
 		if (M != "mirrors") P.Look(See::RightMirror);
+		P.Put(Do::Seen);
+		if (M != "go_signal_none") P.Blink(-1);
 		P.Wait(1.7);
 		if (M == "shift") P.Put(Do::Hand, 0).Put(Do::Foot, 0).Wait(0.3);
 		P.Put(Do::Shift, (int)Gear::D);
 		if (M == "shift") P.Wait(0.1).Put(Do::Foot, 0.25);
-		if (M != "go_signal_none") P.Blink(-1);
-		P.Wait(3);
-		if (M != "look_go") P.Look(See::BackRight).Wait(0.6);
-		if (M == "hint_go_order") P.Look(See::Room).Wait(0.6);
+		P.Wait(0.5);
 		if (M != "hand") P.Put(Do::Hand, 0);
+		P.Look(See::BackLeft);
+		if (M != "look_go") P.Look(See::BackRight);
+		if (M == "hint_go_order") P.Look(See::Room);
+		P.Put(Do::Seen).Wait(0.1);
 		if (M == "jump") P.Put(Do::Raw, 1, 0, 0.5);
 		if (M == "hand") P.Put(Do::Raw, 1, 0, 4.5).Put(Do::Hand, 0);
 		P.Go();
@@ -149,13 +154,12 @@ private:
 		const double Off = M == "side_gap" ? 3.55 : 3.98;
 		Plan P("", {{2.45, 20, 0}, {2.45, 52, 25}, {Off, 61, 25}, {Off, 80, 25}, {2.45, 89, 25}, {2.45, 106, 0}});
 		P.Go();
-		if (M != "change_signal_none" && M != "change_signal_late") P.Y(38).Blink(-1);
-		P.Y(42).Change(-1);
+		if (M != "change_signal_none" && M != "change_signal_late") P.Y(35.3).Signal(-1); else P.Y(35.3).Look(See::Room).Look(See::RightMirror);
+		P.Y(45).Behind(-1);
 		if (M == "change_signal_late") P.Y(50.5).Blink(-1);
 		if (M == "change_signal_kept") return P.L.Ways[0] = Bent({{2.45, 20, 0}, {2.45, 52, 25}, {3.98, 61, 25}, {3.98, 106, 0}}, FineLine), P.Y(82).Blink(0).Y(90).Stop(), P.L;
-		if (M != "change_signal_none") P.Y(M == "change_signal_early" ? 57 : 68.5).Blink(0);
-		P.Y(69.5).Blink(1);
-		if (M != "look_change") P.Y(74).Change(1);
+		if (M != "change_signal_none") P.Y(M == "change_signal_early" ? 57 : 65.5).Blink(0);
+		if (M == "look_change") P.Y(69.5).Blink(1); else P.Y(66.5).Signal(1).Y(74.5).Behind(1);
 		P.Y(96.5).Blink(0).Y(101).Stop();
 		return P.L;
 	}
@@ -193,8 +197,15 @@ private:
 		Plan P("", Way);
 		P.L.Sticky = M == "turn_signal_kept";
 		P.Go();
-		if (M != "turn_signal_none") P.Y(M == "turn_signal_late" ? 89.7 : 70.7).Blink(1);
-		if (M != "look_left") P.Y(92.7).Look(See::LeftMirror);
+		if (M == "look_left") P.Y(70.7).Blink(1);
+		else
+		{
+			P.Y(67.5).Look(See::Room, 0.4).Look(See::LeftMirror, 0.4).Put(Do::Seen);
+			if (M != "turn_signal_none" && M != "turn_signal_late") P.Y(70.7).Blink(1);
+			P.Y(72).Behind(1);
+			if (M == "turn_signal_late") P.Y(89.7).Blink(1);
+			P.Y(92.7).Look(See::LeftMirror);
+		}
 		if (M == "line_far") P.Y(98.3).Stop().Wait(0.5).Go();
 		if (M == "no_stop") P.Y(95.7); else P.Y(100.8).Stop().Wait(0.5);
 		P.Look(See::Left, 0.6);
@@ -214,7 +225,7 @@ private:
 	{
 		Plan P("", {{6, 3.9, 0}, {22.6, 3.9, M == "slow_turn" ? 5.6 : 5.2}, {22.6, 30, 0}}, M == "slow_turn" ? 12 : 10);
 		if (M == "slow_turn") P.L.Side = 3.4;
-		P.Blink(1).Wait(0.5).Go().X(14).Look(See::LeftMirror).Look(See::BackLeft).Y(24).Stop();
+		P.Signal(1).Wait(0.5).Go().X(12).Look(See::Right).Look(See::BackLeft).Look(See::Ahead, 0.25).Y(24).Stop();
 		return P.L;
 	}
 
@@ -231,7 +242,7 @@ private:
 		if (M == "right_outside") Way = {{X0, 9.5, 0}, {X0, A, 20}, {X1, B, 20}, {X1, 51.9, 3.7}, {60, 51.9, 0}};
 		Plan P("", Way);
 		P.L.Clock = M == "amber" ? 11.8 : M == "stuck" || M == "dawdle" ? 30 : 23;
-		P.Go().Y(15.1).Blink(-1).Y(35.6).Look(See::RightMirror);
+		P.Go().Y(12.9).Signal(-1).Y(17.5).Behind(-1).Y(35.6).Look(See::RightMirror);
 		if (M == "creep") P.Y(39.55).Stop().Wait(1).Put(Do::Raw, 0, 0.02, 1.5).Put(Do::Raw, 0, 0.4, 0.6).Put(Do::Hold).Put(Do::Foot, 0.3).Put(Do::Green, 1).Go();
 		else if (M == "brake_wait") P.Y(40.35).Stop().Put(Do::Shift, (int)Gear::N).Put(Do::Foot, 0).Wait(2.5).Put(Do::Foot, 0.3).Wait(0.5).Put(Do::Shift, (int)Gear::D).Put(Do::Green, 1).Go();
 		else if (M == "stuck") return P.Y(40.35).Stop().Put(Do::Green, 1).Wait(19.5), P.L;
@@ -248,7 +259,7 @@ private:
 	{
 		Plan P("", {{22.65, 9.5, 0}, {22.65, 19.5, 20}, {23.4, 27.5, 20}, {23.4, 51.0, 6.2}, {60, 51.0, 0}});
 		P.L.Clock = 23; P.L.Others = {{"干道", -1, 42.7, 10}, {"干道", -1, 22.7, 10, false, 24}};
-		P.Go().Y(15.1).Blink(-1).Y(35.6).Look(See::RightMirror).Y(40.35).Stop().Put(Do::Green, 1).Go().Look(See::Right).Look(See::BackRight).Y(47.1).Stop().Wait(12.5).Look(See::Right).Go().X(39.5).Stop();
+		P.Go().Y(12.9).Signal(-1).Y(17.5).Behind(-1).Y(35.6).Look(See::RightMirror).Y(40.35).Stop().Put(Do::Green, 1).Go().Look(See::Right).Look(See::BackRight).Y(47.1).Stop().Wait(12.5).Look(See::Right).Go().X(39.5).Stop();
 		return P.L;
 	}
 
@@ -289,7 +300,7 @@ private:
 		Plan P("", Way);
 		P.L.Side = 1.2;
 		if (M == "fast") { P.L.Side = 2.6; P.L.Kmh = 17; P.L.Caps = {{0, P.Along(true, 100) + 4, 10}, {P.L.Ways[0].empty() ? 0 : P.Along(false, 9), 999, 10}}; }
-		P.Go().Y(69).Blink(1).Y(91).Look(See::LeftMirror).Look(See::BackLeft);
+		P.Go().Y(66).Signal(1).Y(76).Behind(1).Y(90).Look(See::Right).Look(See::LeftMirror).Look(See::BackLeft).Look(See::Ahead, 0.25);
 		const int Times = M == "cannot_pass" ? 4 : M == "back2" ? 2 : M == "back1" || M == "look_back" || M == "look_backing" ? 1 : 0;
 		const double In = P.X(18).Y(94).S;
 		for (int I = 0; I < Times; ++I)
@@ -301,7 +312,7 @@ private:
 			P.Put(Do::Back, M == "look_backing" ? 1.8 : 0.6).Go();
 		}
 		if (M == "cannot_pass") { P.L.Want = {"switch_back", "switch_back", "cannot_pass"}; return P.L; }
-		P.X(12).Both().X(8.2).Blink(-1).Y(93).Stop();
+		P.X(13.5).Signal(-1).Both().Look(See::BackRight).Look(See::Ahead, 0.25).Y(93).Stop();
 		return P.L;
 	}
 
@@ -313,18 +324,20 @@ private:
 		if (M == "slow_steep") P.L.Caps = {{0, P.Along(true, 44.3), 10}, {P.Along(true, 57.6), 99, 10}};
 		P.Go().Y(31.2).Stop().Wait(0.5);
 		const auto Roll = [&P](double To) { P.Look(See::BackRight).Put(Do::Roll, To).Wait(0.6); };
+		if (M.rfind("roll_", 0) == 0) P.Put(Do::Green, 2);                    // on red it is not the time to try
 		if (M == "roll_none" || M == "roll_twice") Roll(0.2);
 		if (M == "roll_small" || M == "roll_twice") Roll(0.4);
 		if (M == "roll_mid") Roll(0.7);
 		if (M == "roll_far") return Roll(1.1), P.L;
 		if (M != "hint_hill_hand") P.Put(Do::Hand, 1).Wait(0.5);
-		P.Look(See::Room).Look(See::RightMirror);
+		P.Put(Do::Green, 2).Look(See::Room).Look(See::RightMirror);
 		if (M != "hint_hill_look") P.Look(See::BackRight);
 		P.Wait(1.6).Put(Do::Raw, M == "hint_hill_hand" ? 0.8 : 0.5, 0, 0.7);
 		if (M != "hint_hill_hand") P.Put(Do::Hand, 0);
 		P.Go();
 		if (M == "coast_hill") P.Y(48).Put(Do::Shift, (int)Gear::N).Put(Do::Raw, 0, 0.1, 1.2).Put(Do::Shift, (int)Gear::D);
-		P.Y(64.5).Stop();
+		else P.Y(47).Put(Do::Shift, (int)Gear::B);
+		P.Y(55.5).Stop().Wait(0.5).Put(Do::Shift, (int)Gear::D).Signal(1).Both().Look(See::Ahead).Look(See::Right).Look(See::BackRight).Look(See::BackLeft).Put(Do::Seen).Go().Y(64.5).Stop();
 		return P.L;
 	}
 
@@ -348,14 +361,14 @@ private:
 		std::vector<Corner> Way = {{2.45, 86, 0}, {2.45, 112.3, 16.4}, {26.5, 112.3, 18}, {35.2, Y, 18}, {60, Y, 0}};
 		if (M == "park_askew") Way = {{2.45, 86, 0}, {2.45, 112.3, 16.4}, {26.5, 112.3, 16}, {33.2, 113.8, 16}, {37.2, 113.8, 5}, {60, 118.33, 0}};
 		Plan P("", Way, 9.5);
-		P.Go().X(19.5).Blink(1).Look(M == "look_mirror" ? See::LeftMirror : See::Room).Look(See::LeftMirror).X(24.5).Look(See::BackLeft);
+		P.Go().X(17).Look(M == "look_mirror" ? See::LeftMirror : See::Room, 0.4).Look(See::LeftMirror, 0.4).X(19.5).Blink(1).X(23.5).Behind(1);
 		P.X(M == "pole" ? 41.6 : M == "pole_near" ? 41.8 : 41.97).Stop().Wait(0.5);
 		if (M != "park_hand") P.Put(Do::Hand, 1);
 		if (M != "park_gear") P.Put(Do::Shift, (int)Gear::P); else P.Put(Do::Shift, (int)Gear::N);
-		P.Wait(0.3);
+		P.Wait(0.3).Blink(0);
 		if (M == "park_gear") P.Put(Do::Key, -1); else if (M != "park_engine") P.Put(Do::Key, 0);
-		P.Blink(0).Put(Do::Belt, 0).Wait(0.5);
-		if (M != "look_out") P.Look(See::BackRight).Wait(0.6);
+		P.Wait(0.3).Put(Do::Belt, 0).Wait(0.5);
+		if (M != "look_out") P.Look(See::RightMirror).Look(See::BackRight).Wait(1.1);
 		P.Put(Do::Door, 1).Wait(1).Put(Do::Door, 0).Wait(0.3);
 		return P.L;
 	}
@@ -409,7 +422,7 @@ private:
 	Lesson Over_(const std::string& M) const    // down the west side, to the middle line
 	{
 		Plan P("", {{6.9, 97, 0}, {6.9, 48, 20}, {5.85, 40, 20}, {5.85, 18, 0}}, 20);
-		P.Go().Y(M.empty() ? 66 : 95).Blink(-1).Y(61).Change(-1).Y(35.5).Blink(0).Y(24).Stop();
+		P.Go().Y(M.empty() ? 70.5 : 95).Signal(-1).Y(62).Look(See::RightMirror, 0.4).Y(58).Behind(-1).Y(35.5).Blink(0).Y(24).Stop();
 		return P.L;
 	}
 
@@ -425,7 +438,7 @@ private:
 	Lesson Soon(const std::string& M) const     // the lamp on before the signals already, for the turn after them
 	{
 		Plan P("", {{22.65, 12, 0}, {22.65, 76, 25}, {22.05, 85, 25}, {22.05, 107.6, 4.4}, {3, 107.6, 0}}, 18);
-		P.Go().Y(M.empty() ? 73 : 38).Blink(1).Y(95).Look(See::LeftMirror).Y(104.5).Stop().Wait(0.5).Look(See::Left, 0.6).Look(See::Right, 0.6).Wait(1.3).Look(See::BackLeft).Go().X(13).Stop();
+		P.Go().Y(M.empty() ? 69 : 38).Signal(1).Y(80).Behind(1).Y(95).Look(See::LeftMirror).Y(104.5).Stop().Wait(0.5).Look(See::Left, 0.6).Look(See::Right, 0.6).Wait(1.3).Look(See::BackLeft).Go().X(13).Stop();
 		return P.L;
 	}
 
@@ -435,7 +448,7 @@ private:
 		Plan P("", {{47.85, 55.7, 0}, {47.85, 73.7, 25}, {47.45, 82.7, 25}, {47.45, 107.6, 4.4}, {25, 107.6, 0}});
 		P.L.Others = {{"外周路东侧", 1, M == "priority" ? 22.3 : 27.5, 22}};
 		P.L.Minds = M.empty();
-		P.Go().Y(70.7).Blink(1).Y(92.7).Look(See::LeftMirror).Y(100.8).Stop().Wait(0.5);
+		P.Go().Y(68).Signal(1).Y(72).Behind(1).Y(92.7).Look(See::LeftMirror).Y(100.8).Stop().Wait(0.5);
 		if (M.empty()) P.Put(Do::Clear);
 		P.Look(See::Left, 0.6).Look(See::Right, 0.6).Wait(1.3).Look(See::BackLeft);
 		if (M.empty()) P.Put(Do::Clear, 1);
@@ -446,7 +459,7 @@ private:
 	Lesson PullOut(const std::string& M) const  // away from the pole while a car comes up from behind
 	{
 		Lesson L = Start("");
-		L.Others = {{"外周路北侧", 1, 10.6, 30, false, 3.75}};
+		L.Others = {{"外周路北侧", 1, 10.6, 30, false, 3.35}};
 		L.Minds = M.empty();
 		if (M.empty()) for (size_t I = 0; I < L.Acts.size(); ++I) if (L.Acts[I].What == Do::Look && L.Acts[I].A == (int)See::BackRight) { L.Acts.insert(L.Acts.begin() + (long)I, Act{Do::Clear, -1, 2}); break; }
 		return L;
@@ -477,7 +490,7 @@ private:
 		Plan P("", {{22.65, 9.5, 0}, {22.65, 20, 25}, {22.05, 28, 25}, {22.05, 46.5, 4.4}, {5, 46.5, 0}}, 12);
 		P.L.Others = {{"3", -1, 9, 0, true}};
 		P.L.Minds = M.empty();
-		P.Go().Y(16).Blink(1).Y(35).Look(See::LeftMirror).Look(See::BackLeft).X(12).Stop();
+		P.Go().Y(16).Signal(1).Y(22).Behind(1).Y(35).Look(See::Right).Look(See::BackLeft).Look(See::Ahead, 0.25).X(12).Stop();
 		return P.L;
 	}
 
@@ -495,7 +508,7 @@ private:
 		if (!M.empty())                                                       // too far over: the other one has to stop for it
 		{
 			Plan P("", {{2.45, 20, 0}, {2.45, 52, 25}, {5.5, 63, 25}, {5.5, 80, 0}});
-			P.Go().Y(38).Blink(-1).Y(42).Change(-1).Y(67).Stop().Wait(1);
+			P.Go().Y(35.3).Signal(-1).Y(45).Behind(-1).Y(67).Stop().Wait(1);
 			L = P.L;
 		}
 		L.Others = {{"外周路北侧", -1, M == "right_oncoming" ? 48.5 : 35.0, 20}};
@@ -569,7 +582,7 @@ private:
 		{                                                                     // the wrong way round and back again: only the look that was forgotten counts
 			Plan P("", {{47.85, 55.7, 0}, {47.85, 73.7, 25}, {47.45, 82.7, 25}, {47.45, 107.6, 4.4}, {7.2, 107.6, 11.6}, {7.2, 51.7, 4.4}, {30, 51.7, 0}}, 18);
 			P.L.Side = 1.4;
-			P.Go().Y(70.7).Blink(1).Y(92.7).Look(See::LeftMirror).Y(100.8).Stop().Wait(0.5).Look(See::Left, 0.6).Look(See::Right, 0.6).Wait(1.3).Look(See::BackLeft).Go();
+			P.Go().Y(68).Signal(1).Y(72).Behind(1).Y(92.7).Look(See::LeftMirror).Y(100.8).Stop().Wait(0.5).Look(See::Left, 0.6).Look(See::Right, 0.6).Wait(1.3).Look(See::BackLeft).Go();
 			P.X(16).Y(83).Blink(1).X(15).Stop();
 			Add(P.L, "走错路绕回来，绕路时左转没看左后方", {"look_left"}, 90);
 		}

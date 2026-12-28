@@ -120,12 +120,11 @@ void AExamHud::DrawHUD()
 	Box(X, Y, 400, 275, Back);
 	Say(FString::Printf(TEXT("%.1f"), FMath::Abs(Car.Kmh())), X + 18, Y + 6, 42, White, true);
 	Say(TEXT("km/h"), X + 158, Y + 46, 14, Dim);
-	static const TCHAR* Gears[] = {TEXT("P"), TEXT("R"), TEXT("N"), TEXT("D")};
-	for (int32 I = 0; I < 4; ++I)
+	for (int32 I = 0; I < 5; ++I)
 	{
 		const bool bOn = (int32)Car.G == I;
-		if (bOn) Box(X + 218 + I * 42, Y + 24, 36, 44, FLinearColor(0.10f, 0.28f, 0.85f, 0.95f));
-		Say(Gears[I], X + 227 + I * 42, Y + 28, 20, bOn ? White : Dim, true);
+		if (bOn) Box(X + 214 + I * 35, Y + 24, 32, 44, FLinearColor(0.10f, 0.28f, 0.85f, 0.95f));
+		Say(UTF8_TO_TCHAR(sim::GearName((sim::Gear)I)), X + 221 + I * 35, Y + 28, 20, bOn ? White : Dim, true);
 	}
 	const auto Row = [&](int32 Line, const TCHAR* Name, const FString& Value, const FLinearColor& Color) { Say(Name, X + 18, Y + 92 + Line * 25, 13, Dim); Say(Value, X + 128, Y + 92 + Line * 25, 13, Color, true); };
 	const auto Bar = [&](int32 Line, double Share, const FLinearColor& Color) { Box(X + 222, Y + 98 + Line * 25, 160, 10, FLinearColor(1, 1, 1, 0.12f)); Box(X + 222, Y + 98 + Line * 25, 160 * FMath::Clamp(Share, 0.0, 1.0), 10, Color); };
@@ -407,7 +406,7 @@ void AExamHud::Help(const AExamPawn& Me, double X, double Y)
 	};
 	static const TCHAR* Keys[] =
 	{
-		TEXT("开车：A/D 方向（Shift 保持角度）   W 油门   S 刹车   X 轻刹车   1/2/3/4 = P/R/N/D   空格 手刹   Q/E 转向灯"),
+		TEXT("开车：A/D 方向（Shift 保持角度）   W 油门   S 刹车   X 轻刹车   1/2/3/4 = P/R/N/D（D 时再按 4 = B）   空格 手刹   Q/E 转向灯"),
 		TEXT("看（按住）：Z 车内后视镜   U/O 左右侧镜   J/L 左右   N/M 左后、右后   K 仪表     鼠标 随便看"),
 		TEXT("车上：I 启动键（踩住刹车再按）   B 安全带   R 车窗   G 双闪   F 车灯   H 喇叭   按住 Y 开关车门   ; 锁门   Tab 座椅和镜子"),
 		TEXT("其他：C 换视角   退格 回到入口重来   Esc 菜单   F3 成绩表   F4 模拟考试   T 换场地   F1 收起说明   F2 隐藏界面"),

@@ -54,8 +54,7 @@ void Hold(AExamPawn& Me, const FKey& Key, bool bDown)
 }
 FString Controls(const AExamPawn& Me)
 {
-	static const TCHAR* Gears[] = {TEXT("P"), TEXT("R"), TEXT("N"), TEXT("D")};
-	return FString::Printf(TEXT("%s, handbrake %s, brake %.1f %%, wheel %.0f deg, blinker %d, %.1f km/h"), Gears[(int32)Me.GetCar().G], Me.IsHandBrakeOn() ? TEXT("on") : TEXT("off"), Me.GetBrake() * 100, FMath::RadiansToDegrees(Me.GetCar().WheelTurn()), Me.GetBlinker(), Me.GetCar().Kmh());
+	return FString::Printf(TEXT("%s, handbrake %s, brake %.1f %%, wheel %.0f deg, blinker %d, %.1f km/h"), UTF8_TO_TCHAR(sim::GearName(Me.GetCar().G)), Me.IsHandBrakeOn() ? TEXT("on") : TEXT("off"), Me.GetBrake() * 100, FMath::RadiansToDegrees(Me.GetCar().WheelTurn()), Me.GetBlinker(), Me.GetCar().Kmh());
 }
 FString Cabin(const AExamPawn& Me)
 {
@@ -738,7 +737,7 @@ void AExamCheck::AddPractice()
 // The coach. In the pictures he is looked at in the middle of it; with -ExamShows=1/3 he shows everything to the end, and the examiner may find nothing.
 void AExamCheck::AddShows(bool bAll)
 {
-	static const TCHAR* const Ids[] = {TEXT("board"), TEXT("start"), TEXT("obstacle"), TEXT("speed"), TEXT("bend"), TEXT("left"), TEXT("signal"), TEXT("right"), TEXT("s"), TEXT("crank"), TEXT("hill"), TEXT("rail"), TEXT("blind"), TEXT("goal")};
+	static const TCHAR* const Ids[] = {TEXT("board"), TEXT("start"), TEXT("obstacle"), TEXT("speed"), TEXT("bend"), TEXT("left"), TEXT("signal"), TEXT("right"), TEXT("s"), TEXT("crank"), TEXT("hill"), TEXT("rail"), TEXT("blind"), TEXT("reverse"), TEXT("goal")};
 	const auto Tell = [](const AExamPawn& Me, FString& F)                     // true: nothing wrong up to now
 	{
 		const FExamDesk& D = Me.GetDesk();

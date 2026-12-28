@@ -157,6 +157,7 @@ struct Examiner
 		Wheels();
 		Knocks();
 		Narrow();
+		Slope_();
 		Lines();
 		Crossings();
 		Shifts();
@@ -189,6 +190,7 @@ struct Examiner
 	}
 	Stand_ At() const { return {Now.On, Now.In ? Now.InWay : Now.Way, Now.In ? Now.InS : Now.S, Now.D, Now.In ? 0 : Now.H, Now.In, Resting()}; }
 	bool Parking() const { return AtBerth() && Resting() && Now.Settled; }      // at a pole, handbrake or P
+	Sensor& Light() const { return Yard->Clock.Slope; }                        // the lamp on the slope
 	double Slope() const { return Climb; }
 	// The start that is judged in full, from standing at the pole.
 	void Formal() { Muted = false; Now.Formal = Now.Parked = Now.Settled = true; Now.Checked = false; Now.Open.clear(); Now.Side = false; Now.For = Why::None; }
@@ -448,16 +450,16 @@ private:
 		const auto Mirrors = [this](double Since) { return Sight.Seen(Eyes::Bit(See::Room), Since) && Sight.Seen(Eyes::Bit(See::LeftMirror), Since) && Sight.Seen(Eyes::Bit(See::RightMirror), Since); };
 		if (Muted) { if (!Tried) Checked = Mirrors(0); Tried = true; Now.Parked = false; return; }
 		if (M->D->Door) Book_("door");
-		if (!M->D->Belt) Book_("belt");
+		if (!M->D->Belt && M->C->G != Gear::R) Book_("belt");                 // it may be open for going back
 		const bool WasParked = Now.Parked;
 		Now.Parked = false;
-		if (Now.HillStop && M->C->G == Gear::D)
+		if (Now.HillStop && Drives(M->C->G))
 		{
 			if (!Now.HillHand) Book_("hint_hill_hand");
 			if (!Sight.Seen(Eyes::Bits(See::BackRight), Now.GoT - L.Fresh, Now.GoT + 0.2)) Want(Book_("hint_hill_look"), {{Now.GoT - L.Fresh, Now.GoT + 0.2, Eyes::Bit(See::BackRight), 0}});
 			Now.HillStop = false;
 		}
-		if (!WasParked || M->C->G != Gear::D || (!Now.Formal && (!AtBerth() || LeftGap() > 1.2))) return;
+		if (!WasParked || !Drives(M->C->G) || (!Now.Formal && (!AtBerth() || LeftGap() > 1.2))) return;
 		if (Now.Formal && !M->Fits) Book_("seat");
 		Now.Formal = false;
 		if (const double From = Tried ? Now.RestT : 0; !Checked && !Mirrors(From)) Want(Book_("mirrors"), {{From, Now.GoT, Eyes::Bit(See::Room), 0}, {From, Now.GoT, Eyes::Bit(See::LeftMirror), 0}, {From, Now.GoT, Eyes::Bit(See::RightMirror), 0}});      // on the way to the start they were looked at for other reasons
@@ -516,7 +518,7 @@ private:
 			else if (Now.Hit < 0) Now.Hit = Book_("body_light", K.Kmh);
 		}
 		if (Now.Hit < 0 || T - Now.HitT > 0.4) return;
-		if (M->Brake < 0.02 && (M->C->G == Gear::D || M->C->G == Gear::R)) Now.Press += Now.Dt;
+		if (M->Brake < 0.02 && (Drives(M->C->G) || M->C->G == Gear::R)) Now.Press += Now.Dt;
 		if (Now.Press > L.HitPress) Raise(Now.Hit, "body_hard");
 	}
 
@@ -598,7 +600,7 @@ private:
 		{
 			if (Far < L.LineNear) { if (Now.LineStop < 0) Now.LineStopT = Now.RestT; Now.LineStop = Far; if (Now.EarlyBy > 0 && Signal) Now.EarlyBy = 0; }
 			else if (Now.LineStop < 0) Now.EarlyBy = M->Them.Any && (M->Them.Ahead < Far + 2.5 || T - Now.WaitT < L.Dawdle) ? 0 : Far;      // unless a car stands in front, or somebody is let through there
-			if (Signal && Lit_ == Lamp::Green && Now.Dawdle < 0 && T - std::max({Now.GreenT, Now.RestT, Now.WaitT}) > L.Dawdle) Now.Dawdle = Book_("dawdle", 0, L.Dawdle);
+			if (Signal && Lit_ == Lamp::Green && Now.Dawdle < 0 && T - std::max({Now.GreenT, Now.RestT, Now.WaitT}) > L.Dawdle + (Now.HillStop ? 4 : 0)) Now.Dawdle = Book_("dawdle", 0, L.Dawdle);
 			if (Signal && Lit_ != Lamp::Green && M->C->G != Gear::P && !M->Hand && M->Brake < 0.01 && Now.Rest > 1 && !Now.Loose) { Now.Loose = true; Book_("brake_wait"); }
 		}
 		else if (Now.EarlyBy > 0 && Kmh > 1 && (!Signal || Lit_ == Lamp::Green) && !((Far > 3 || std::abs(Now.H) > 0.1) && Leaves(Q)))
@@ -619,6 +621,17 @@ private:
 			if (Rest) Now.Pulls = false; else if (M->Throttle > 0.02) Now.Pulls = true;      // it moves up on purpose, until it stands again
 			if (Rest || Now.Pulls) { Now.WaitS = Now.S; Now.Crept = false; }
 			else if (!Now.Crept && Now.S - Now.WaitS > L.Creep) { Now.Crept = true; Book_("creep", Now.S - Now.WaitS, L.Creep); }
+		}
+	}
+	// Who comes up the slope is seen by its lamp.
+	void Slope_() const
+	{
+		for (const StopLine& Q : Map.Lines)
+		{
+			if (Q.Phase != "S") continue;
+			const Street& R = Map.Streets[(size_t)Q.On];
+			const double A = R.Along(Fx, Fy, Q.Way) - Q.S;
+			Yard->Clock.Slope.Step(A > -23 && A < 4 && std::abs(R.Left(Fx, Fy, Q.Way)) < 9.5 && std::cos(M->C->Yaw - R.Heading(Q.Way)) > 0.3, Resting() && A > -8, Now.Dt);
 		}
 	}
 	// Is there a side road before this line, on the side of its lamp? Then the line may be none of its business.
@@ -648,6 +661,7 @@ private:
 		}
 		if (Now.LineStop < 0) Book_(Q.Is == StopLine::Kind::Rail ? "rail_no_stop" : "no_stop");
 		Now.LastStopT = Now.LineStop < 0 ? T - 3 : Now.LineStopT;
+		if (const double Since = Now.LastStopT - 1.5; Q.Alone && (!Sight.Seen(Eyes::Bits(See::Left, See::BackLeft), Since) || !Sight.Seen(Eyes::Bits(See::Right, See::BackRight), Since))) Want(Book_("look_cross"), Both(Since));
 	}
 
 	// Crossings and the mouths of the narrow passages: judged when the car leaves them.
@@ -977,9 +991,9 @@ private:
 		bool Waits = M->Them.Any && (T - Now.WaitT < 1 || M->Them.Ahead < 12);
 		for (const Mover& S : M->Them.Near) Waits |= std::hypot(S.X - Fx, S.Y - Fy) < (S.Walks ? 15 : 35) && (S.Walks || S.V > 0.5);      // somebody comes: rather too careful than not
 		const bool Lit_ = Q && Q->S - Now.S < 12 && (Q->Is == StopLine::Kind::Signal || (Q->Is == StopLine::Kind::Rail && M->Alarm));
-		if (Waits || Lit_ || Helping || Muted || Out || M->D->Door || Now.Parked || Now.HillStop || (AtBerth() && LeftGap() < 1.2) || T - std::max(Now.KerbT, Now.HitT) < 20) { Now.IdleT = 0; return; }
+		if (Waits || Lit_ || Helping || Muted || Out || M->D->Door || !M->D->Belt || M->C->G == Gear::R || Now.Parked || Now.HillStop || (AtBerth() && LeftGap() < 1.2) || T - std::max(Now.KerbT, Now.HitT) < 20) { Now.IdleT = 0; return; }
 		Now.IdleT += Now.Dt;
-		if (Now.IdleT > L.IdleS && !Now.Idle && !Now.In) { Now.Idle = true; Book_("dawdle", 0, L.Dawdle); }
+		if (Now.IdleT > L.IdleS + (Q && Q->Alone ? 5 : 0) && !Now.Idle && !Now.In) { Now.Idle = true; Book_("dawdle", 0, L.Dawdle); }
 		if (Now.IdleT > L.StuckS && !Now.Stuck) { Now.Stuck = true; Book_("stuck_long"); }
 	}
 

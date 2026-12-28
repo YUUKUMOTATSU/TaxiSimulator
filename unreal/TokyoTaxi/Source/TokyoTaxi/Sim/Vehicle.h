@@ -3,6 +3,7 @@
 // Metres, seconds, radians. x forward, y left, yaw counter-clockwise.
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace sim
 {
@@ -25,7 +26,10 @@ struct CarInput
 	bool HandBrake = false, Keys = false;       // Keys: digital steering, smoothed and limited with speed
 };
 
-enum class Gear { P, R, N, D };
+enum class Gear { P, R, N, D, B };          // B: like D, but the engine holds the car back
+inline constexpr const char* GearName(Gear G) { constexpr const char* Names[] = {"P", "R", "N", "D", "B"}; return Names[(int)G]; }
+inline int GearOf(const std::string& Name) { for (int I = 0; I < 5; ++I) if (Name == GearName((Gear)I)) return I; return -1; }
+inline bool Drives(Gear G) { return G == Gear::D || G == Gear::B; }
 
 // What one wheel stands on. Lift is the part of the height that comes from a kerb, in metres.
 struct Tread
@@ -124,7 +128,7 @@ struct Car
 		// longitudinal force
 		const double Dir = G == Gear::R ? -1 : 1;
 		double F = 0;
-		if (Engine && (G == Gear::R || G == Gear::D))
+		if (Engine && (G == Gear::R || Drives(G)))
 		{
 			const double Lam = G == Gear::R ? 0.45 : 1.0;
 			F = Dir * Thr * Lam * std::min(S.Traction, S.Power / std::max(Sp, 1.0));
@@ -132,6 +136,7 @@ struct Car
 			if (Thr < 0.02) { if (Manual || Brk < 0.02) F += Dir * Idle; }
 			else if (Manual) F = Dir * std::max(F * Dir, Idle);                // a light foot on the throttle never pulls less than none
 			F -= Clamp(1.5 - Thr / 0.04, 0, 1) * (U * 22.0 + Clamp((Sp - 1.5) / 1, 0, 1) * (U > 0 ? 1 : -1) * 170.0);      // regeneration when coasting; a light foot on the throttle takes it away little by little
+			if (G == Gear::B) F -= Clamp(1 - Thr / 0.08, 0, 1) * Clamp((U - 1.4) / 1.2, 0, 1) * 0.075 * S.Mass * 9.81;      // enough to hold it on a slope of 12 % at a walking pace, with the rest
 		}
 		if (G == Gear::R && U < -7.5) F = std::max(F, 0.0);
 		Pull = Clamp(F / S.Traction, -1, 1);

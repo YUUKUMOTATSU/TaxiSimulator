@@ -13,9 +13,9 @@ struct Tip { std::string Say, Why; };           // said and written; only writte
 
 struct Deed                                     // on foot and in the cabin
 {
-	enum class Do { Side, Behind, Open, Shut, Press, Eyes, Menu, Close, Lock, Belt, Start } What;
+	enum class Do { Side, Behind, Open, Shut, Press, Eyes, Menu, Close, Lock, Belt, Start, Check } What;
 	double A = 0;
-	int B = 0;                                  // the side, where the eyes go, the row of the menu
+	int B = 0;                                  // the side, where the eyes go, the row of the menu; what is checked by hand: 0 the handbrake, 1 the selector
 	Tip Said;
 };
 
@@ -42,7 +42,7 @@ struct Demos
 		case Do::Look: return std::string("look:") + Eyes::Name((See)(int)A.A);
 		case Do::Blink: return A.A > 0 ? "signal:left" : A.A < 0 ? "signal:right" : "signal:off";
 		case Do::Hand: return A.A > 0 ? "hand:on" : "hand:off";
-		case Do::Shift: return std::string("gear:") + "PRND"[(int)Clamp(A.A, 0, 3)];
+		case Do::Shift: return std::string("gear:") + GearName((Gear)(int)Clamp(A.A, 0, 4));
 		case Do::Window: return A.A > 0 ? "window:down" : "window:up";
 		case Do::Belt: return A.A > 0 ? "belt:on" : "belt:off";
 		case Do::Key: return A.A > 0 ? "key:run" : "key:off";
@@ -117,6 +117,7 @@ private:
 			for (int I = 0; I < 7; ++I) if (Id == Rows[I]) { K.B = I; return true; }
 			return false;
 		}
+		if (What == "check") { K.What = Do::Check; K.B = Id == "hand" ? 0 : Id == "gear" ? 1 : -1; return K.B >= 0; }
 		const std::pair<const char*, Do> Plain[] = {{"behind", Do::Behind}, {"press", Do::Press}, {"lock", Do::Lock}, {"belt", Do::Belt}, {"start", Do::Start}};
 		for (const auto& P : Plain) if (What == P.first && Id.empty()) { K.What = P.second; return true; }
 		return false;
@@ -164,14 +165,16 @@ private:
 		if (What == "wait") { if (!Number(Id, N)) return false; P.Wait(N); return true; }
 		if (What == "look") { if (!Eye(Id, At)) return false; P.Look((See)At, V.empty() ? 0.6 : V[0]); return true; }
 		if (What == "signal") { if (Id != "left" && Id != "right" && Id != "off") return false; P.Blink(Id == "left" ? 1 : Id == "right" ? -1 : 0); return true; }
-		if (What == "gear") { const size_t G = std::string("PRND").find(Id); if (Id.size() != 1 || G == std::string::npos) return false; P.Put(Do::Shift, (double)G); return true; }
+		if (What == "gear") { const int G = GearOf(Id); if (G < 0) return false; P.Put(Do::Shift, G); return true; }
 		if (What == "gas") { if (!Number(Id, N) || V.empty()) return false; P.Put(Do::Raw, N, 0, V[0]); return true; }
-		if (What == "green") { P.Put(Do::Green, Id == "A" ? 1 : 0); return Id == "A" || Id == "B"; }
+		if (What == "green") { P.Put(Do::Green, Id == "S" ? 2 : Id == "A" ? 1 : 0); return Id == "A" || Id == "B" || Id == "S"; }
 		if (What == "hand") return One(Do::Hand, "on", "off");
 		if (What == "window") return One(Do::Window, "down", "up");
 		if (What == "belt") return One(Do::Belt, "on", "off");
 		if (What == "key") return One(Do::Key, "run", "off");
 		if (What == "quiet") { P.Put(Do::Quiet); return true; }
+		if (What == "seen") { P.Put(Do::Seen); return true; }
+		if (What == "back") { if (!Number(Id, N) || N <= 0) return false; P.Put(Do::Back, N, 1); return true; }
 		if (What == "stop") { P.Stop(); return true; }
 		if (What == "go") { P.Go(); return true; }
 		return false;
@@ -372,6 +375,7 @@ private:
 		case Do::Close: if (B.Menu && Stage == 0) { Set(Hands, "menu:shut"); O.Toggle = true; Stage = 1; } Is = !B.Menu && Passed > 0.3; break;
 		case Do::Lock: if (Stage == 0 && Heard) { Set(Hands, "lock"); O.Lock = true; Stage = 1; Passed = 0; } Is = Stage == 1 && Passed > 0.8; break;
 		case Do::Belt: if (Stage == 0 && Heard) { Set(Hands, "belt:on"); O.Belt = true; Stage = 1; Passed = 0; } Is = Stage == 1 && Passed > 0.8; break;
+		case Do::Check: O.O.In.Brake = 0.45; Set(Feet, "hold"); if (Heard) Set(Hands, K.B ? "gear:check" : "hand:check"); else Passed = 0; Is = Passed > 0.8; break;
 		case Do::Start:
 			O.O.In.Brake = 0.45; Set(Feet, "hold");
 			if (Stage == 0 && Heard && Passed > 0.6) { Set(Hands, "key:run"); O.Start = true; Stage = 1; Passed = 0; }

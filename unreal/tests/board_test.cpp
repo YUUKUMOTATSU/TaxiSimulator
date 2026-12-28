@@ -82,7 +82,7 @@ struct Someone                                  // does what the test tells them
 		Hold([this] { return B.Door <= 0; });
 		if (Lock) B.SetLock(true);
 	}
-	void Sets(bool Mirrors = true) { for (auto I : {Boarding::Item::Seat, Boarding::Item::Back, Boarding::Item::Wheel}) Set(I); if (Mirrors) for (auto I : {Boarding::Item::Room, Boarding::Item::Left, Boarding::Item::Right}) Set(I); }
+	void Sets(bool Mirrors = true) { for (auto I : {Boarding::Item::Seat, Boarding::Item::Back, Boarding::Item::Wheel}) Set(I); Set(Boarding::Item::Room); if (Mirrors) for (auto I : {Boarding::Item::Left, Boarding::Item::Right}) Set(I); }
 	void Start(bool Belt = true, bool Dials = true) { In.Belt = Belt; In.Brake = 0.5; Wait(0.2); In.Runs = true; Wait(0.3); if (Dials) Look(See::Dials); In.Belt = true; }
 	void Drive() { In.Brake = 0; In.Kmh = 20; for (int I = 0; I < 200; ++I) { In.Odo += 5.6 * Dt; Wait(Dt * 0.5); } In.Kmh = 0; In.Brake = 0.5; Wait(0.5); }
 	void AtGoal(bool Foot = true) { if (!Foot) In.Brake = 0; Wait(0.1); B.AtGoal(In); for (const Boarding::Hint& H : B.Hints) if (std::string(H.Key) == "hint_foot") { Told.insert(H.Key); All.insert(H.Key); } In.Runs = false; In.Brake = 0; Wait(0.1); }

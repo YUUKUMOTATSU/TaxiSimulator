@@ -45,8 +45,8 @@ struct Dash
 
 	void Step(const Car& C, double Throttle, double Dt)
 	{
-		const double Sp = std::abs(C.U), Drive = C.G == Gear::D || C.G == Gear::R ? 1 : 0;
-		const double Want = !Runs() ? 0 : Idle + Throttle * (Drive > 0 ? 2800 : 3600) + Drive * std::max(0.0, std::min(Sp, 30.0) - 2) * 32;
+		const double Sp = std::abs(C.U), Drive = Drives(C.G) || C.G == Gear::R ? 1 : 0;
+		const double Want = !Runs() ? 0 : Idle + Throttle * (Drive > 0 ? 2800 : 3600) + Drive * std::max(0.0, std::min(Sp, 30.0) - 2) * 32 + (C.G == Gear::B ? 700 * Clamp((Sp - 1.4) / 1.2, 0, 1) : 0);
 		Rpm += (Want - Rpm) * std::min(1.0, Dt * (Want > Rpm ? 3.5 : 2.2));
 		Kmh += ((Live() ? Sp * 3.6 : 0) - Kmh) * std::min(1.0, Dt * 9);
 		Trip += Sp * Dt;

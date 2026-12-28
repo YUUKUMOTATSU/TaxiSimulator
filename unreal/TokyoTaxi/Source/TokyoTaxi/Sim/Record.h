@@ -21,11 +21,10 @@ struct Record
 		const double T = E.T + Late;
 		if (T < Next) return;
 		Next = std::max(Next + 0.1, T + 1e-6);                                // ten a second, whatever the frame rate is
-		static const char* const Gears[] = {"P", "R", "N", "D"};
 		static const char* const Keys[] = {"off", "on", "run"};
 		const Car& C = *M.C;
-		Lines += Print("%.2f\t%.2f\t%.2f\t%.2f\t%.1f\t%.0f\t%.2f\t%.2f\t%s\t%d\t%d\t%s\t%.0f\t%.0f\t%s\t%d\t%d\t%d\t%.1f\t%d", T, C.X, C.Y, C.Yaw * 57.29577951308232, C.Kmh(), C.WheelTurn() * 57.29577951308232, M.Throttle, M.Brake, Gears[(int)C.G], M.Hand ? 1 : 0, M.Blinker,
-			Eyes::Name(E.Sight.Now.At), M.Look, M.Nod, Keys[(int)M.D->Key], M.D->Belt ? 1 : 0, M.D->Window ? 1 : 0, M.D->Door ? 1 : 0, Clock.T, M.Alarm ? 1 : 0);
+		Lines += Print("%.2f\t%.2f\t%.2f\t%.2f\t%.1f\t%.0f\t%.2f\t%.2f\t%s\t%d\t%d\t%s\t%.0f\t%.0f\t%s\t%d\t%d\t%d\t%.1f\t%d", T, C.X, C.Y, C.Yaw * 57.29577951308232, C.Kmh(), C.WheelTurn() * 57.29577951308232, M.Throttle, M.Brake, GearName(C.G), M.Hand ? 1 : 0, M.Blinker,
+			Eyes::Name(E.Sight.Now.At), M.Look, M.Nod, Keys[(int)M.D->Key], M.D->Belt ? 1 : 0, M.D->Window ? 1 : 0, M.D->Door ? 1 : 0, Clock.T, (M.Alarm ? 1 : 0) + 2 * (int)Clock.Slope.Now());
 		if (M.Them.Any && Skip++ % 3 == 0)                                    // number (people from 100), place, direction, 1 left lamp, 2 right lamp, 4 brake lamps
 		{
 			Lines += "\t";

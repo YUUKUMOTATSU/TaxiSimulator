@@ -487,7 +487,7 @@ void AExamHud::FilmPlay(const AExamPawn& Me, double W, double H)
 	Box(Vx, 20, 240, 74, Back);
 	Say(F.View == EView::Above ? TEXT("俯视") : F.View == EView::Seat ? TEXT("驾驶座") : TEXT("车后"), Vx + 18, 28, 14, White, true);
 	Say(F.bPlay ? (F.Slow < 1 ? TEXT("慢放") : TEXT("播放")) : TEXT("暂停"), Vx + 130, 28, 14, F.bPlay ? Green : Amber, true);
-	Say(FString::Printf(TEXT("%.1f km/h   %s 挡"), FMath::Abs(Now.Kmh), Now.G == sim::Gear::P ? TEXT("P") : Now.G == sim::Gear::R ? TEXT("R") : Now.G == sim::Gear::N ? TEXT("N") : TEXT("D")), Vx + 18, 58, 13, White);
+	Say(FString::Printf(TEXT("%.1f km/h   %s 挡"), FMath::Abs(Now.Kmh), UTF8_TO_TCHAR(sim::GearName(Now.G))), Vx + 18, 58, 13, White);
 
 	// the time line
 	const double Tall = 302, X = 20, Y = H - Tall - 16, Wide = W - 40, L = X + 118, Long = Wide - 118 - 24, K = Long / FMath::Max(To - From, 0.1);

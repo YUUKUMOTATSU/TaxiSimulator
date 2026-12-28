@@ -86,7 +86,7 @@ int main(int N, char** V)
 		CHECK(Unknown.empty() && Raw.empty(), "the steps name every button by what it does, so that keyboard and pads get their own names%s%s", Unknown.c_str(), Raw.c_str());
 		CHECK(Long <= 40, "no line of a card or step is longer than %d letters", (int)Long);
 		std::string Off;
-		for (const Item& I : All.All) { double Best = 1e9; for (const Street& R : Map_.Streets) for (const int W : {1, -1}) if (std::abs(Wrap(I.Yaw - R.Heading(W))) < 0.1 && R.Along(I.X, I.Y, W) > 0 && R.Along(I.X, I.Y, W) < R.L) Best = std::min(Best, std::abs(R.Left(I.X, I.Y, W) - (R.Side(W) - 1.695 / 2 - (I.Foot || I.Cold ? 0.3 : 0.9)))); if (Best > 1.4) Off += " " + I.Id; }
+		for (const Item& I : All.All) { double Best = 1e9; for (const Street& R : Map_.Streets) for (const int W : {1, -1}) if (std::abs(Wrap(I.Yaw - R.Heading(W))) < 0.1 && R.Along(I.X, I.Y, W) > 0 && R.Along(I.X, I.Y, W) < R.L) Best = std::min(Best, std::abs(R.Left(I.X, I.Y, W) - (R.Side(W) - 1.695 / 2 - (I.Foot || I.Cold ? 0.3 : 0.9)))); if (Best > 1.4 && I.Id != "reverse") Off += " " + I.Id; }      // that one is practised between the bays
 		CHECK(Off.empty(), "every item begins on the left side of a street%s", Off.c_str());
 		std::string Plain;
 		for (const Rule& R : Book.All) if (R.Is != Rule::Kind::Later) { bool Known = false; for (const Quiz::Question& Q : Asks.All) Known |= std::find(Q.Keys.begin(), Q.Keys.end(), R.Key) != Q.Keys.end(); if (!Known) Plain += " " + R.Key; }
@@ -102,19 +102,23 @@ int main(int N, char** V)
 		const auto Keep = [&](const Drill& D, const std::string& Story) { Drilled& B = Best[D.What->Id]; if (D.Over() && D.Missed() < B.Missed) B = {Story, D.Missed(), true}; else if (!B.Over) B.Story = Story; };
 		std::vector<std::pair<std::string, Lesson>> List;
 		for (const Lesson& L : Drives.All) if (const size_t P = L.Id.find("：全部做对"); P != std::string::npos && Of.count(L.Id.substr(0, P))) List.push_back({Of.at(L.Id.substr(0, P)), L});
-		{                                                                     // and three that no lesson drives like this
+		{                                                                     // and some that no lesson drives like this
 			Plan P("", {{22.65, 9, 0}, {22.65, 76, 0}}, 18); P.L.Clock = 23;
 			P.Go().Y(40.35).Stop().Put(Act::Do::Green, 1).Go().Both().Y(68).Stop();
 			List.push_back({"signal", P.L});
 			Plan R("", {{47.85, 14, 0}, {47.85, 37.9, 4.6}, {80, 37.9, 0}}, 12);
-			R.Go().Y(20).Blink(-1).Look(See::RightMirror).Look(See::BackRight).X(53).Put(Act::Do::Window, 1).X(59.6).Stop().Wait(0.5).Both().Wait(1).Go().X(68.9).Stop().Put(Act::Do::Window, 0);
+			R.Go().Y(17.5).Signal(-1).Y(26).Look(See::Right).Behind(-1).X(53).Put(Act::Do::Window, 1).X(59.6).Stop().Wait(0.5).Both().Wait(1).Go().X(68.9).Stop().Put(Act::Do::Window, 0);
 			List.push_back({"rail", R.L});
 			Plan S("", {{77.25, 80, 0}, {77.25, -0.5, 16.4}, {30, -0.5, 0}}, 29); S.L.Caps = {{61, 100, 17}};
 			S.Go().X(56).Stop();
 			List.push_back({"speed", S.L});
 			Plan G("", {{2.45, 84, 0}, {2.45, 112.3, 16.4}, {27, 112.3, 16}, {34.5, 114.22, 16}, {60, 114.22, 0}}, 11);
-			G.Go().X(20).Blink(1).X(24).Look(See::LeftMirror).Look(See::BackLeft).X(41.97).Stop().Wait(0.5).Put(Act::Do::Hand, 1).Put(Act::Do::Shift, (int)Gear::P).Wait(0.3).Put(Act::Do::Key, 0).Blink(0).Put(Act::Do::Belt, 0).Wait(0.5).Look(See::BackRight).Wait(0.6).Put(Act::Do::Door, 1).Wait(1).Put(Act::Do::Door, 0).Wait(0.3);
+			G.Go().X(17).Signal(1).X(23.5).Behind(1).X(41.97).Stop().Wait(0.5).Put(Act::Do::Hand, 1).Put(Act::Do::Shift, (int)Gear::P).Wait(0.3).Blink(0).Put(Act::Do::Key, 0).Wait(0.3).Put(Act::Do::Belt, 0).Wait(0.5).Look(See::RightMirror).Look(See::BackRight).Wait(1.1).Put(Act::Do::Door, 1).Wait(1).Put(Act::Do::Door, 0).Wait(0.3);
 			List.push_back({"goal", G.L});
+			Plan B("", {{58.3, 62.8, 0}, {58.3, 100, 0}}, 9);
+			B.Go().Y(78).Stop().Wait(0.5).Put(Act::Do::Shift, (int)Gear::N).Put(Act::Do::Hand, 1).Put(Act::Do::Belt, 0).Put(Act::Do::Window, 1).Wait(0.5).Put(Act::Do::Shift, (int)Gear::R).Look(See::Dials).Look(See::BackLeft).Look(See::BackRight).Put(Act::Do::Seen);
+			B.Put(Act::Do::Hand, 0).Look(See::BackRight, 3).Look(See::BackLeft).Look(See::BackRight, 3).Put(Act::Do::Back, 8, 1).Stop().Wait(0.5).Put(Act::Do::Belt, 1).Put(Act::Do::Window, 0).Wait(0.5).Put(Act::Do::Shift, (int)Gear::D).Wait(1);
+			List.push_back({"reverse", B.L});
 		}
 		std::vector<bool> Clean;
 		for (const auto& [Id, L] : List)
@@ -177,7 +181,7 @@ int main(int N, char** V)
 		}
 		if (Only.empty())
 		{
-			std::string None; for (const Item& I : All.All) if (!I.Foot && !Shown.count(I.Id)) None += " " + I.Id;
+			std::string None; for (const Item& I : All.All) if (!I.Foot && I.Id != "reverse" && !Shown.count(I.Id)) None += " " + I.Id;
 			CHECK(None.empty() && Cards.find("?") == std::string::npos, "along the route the cards come in this order:%s%s%s", Cards.c_str(), None.empty() ? "" : "; missing:", None.c_str());
 		}
 	}

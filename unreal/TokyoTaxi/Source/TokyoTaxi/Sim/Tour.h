@@ -262,6 +262,7 @@ struct Guide
 			return;
 		case Stage::Drive:
 			Follow(Ex, C, Talking); if (At < T->Legs.size()) Mark(Ex);
+			Lamp_(Ex);
 			if (Ex.Out) Is = Stage::Out;
 			else if (At >= T->Legs.size()) { Is = Stage::Out; Clock = 0; Tell("arrived"); }
 			return;
@@ -288,6 +289,14 @@ private:
 
 	void Tell(const std::string& Key) { Say.push_back(Key); }
 	Node Here(const Stand_& C) const { return {C.In ? Net->PassageAt(*Map, C.In) : C.On, C.Way}; }
+	// Red on the slope where this test wants a stop there, else green.
+	void Lamp_(const Examiner& Ex) const
+	{
+		using Mode = Sensor::Mode;
+		Mode To = Mode::Goes;
+		for (size_t I = At; I < std::min(At + 2, T->Legs.size()); ++I) if (T->Legs[I].Is == Leg_::Go::Halt) To = Mode::Stops;
+		if (!Ex.Light().There) Ex.Light().Is = To;
+	}
 	// Which part it is, and the side of the turn that was announced.
 	void Mark(Examiner& Ex) const
 	{
@@ -324,7 +333,7 @@ private:
 			else if (L->Is == Leg_::Go::Halt)
 			{
 				if (H == L->M.From && C.Rest && Ex.Slope() > 0.03) { if (!Stood) { Stood = true; StoodT = Clock; } }
-				if (Stood && !Asked && Clock - StoodT > 1.5) { Asked = true; Since = 0; Tell("hill_go"); }
+				if (Stood && !Asked && Clock - StoodT > 1.5) { Asked = true; Since = 0; }      // the lamp there says when to go on
 				if (Asked && Since > 2) { Asked = false; Next(Ex); return; }
 			}
 			else if (H == L->M.To && (H.On != L->M.From.On || H.Way != L->M.From.Way || C.S > L->M.ToS)) { Next(Ex); return; }

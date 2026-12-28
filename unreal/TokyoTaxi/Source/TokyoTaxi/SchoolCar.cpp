@@ -106,8 +106,8 @@ void USchoolCar::Build(USceneComponent* Chassis)
 	for (const TCHAR* N : {TEXT("steer"), TEXT("blinker"), TEXT("wiper"), TEXT("selector"), TEXT("handbrake"), TEXT("throttle"), TEXT("brake"), TEXT("brake2"), TEXT("wipe_driver"), TEXT("wipe_side")}) Part(N, N);
 	Column = Spot(Data->GetObjectField(TEXT("steer"))->GetArrayField(TEXT("at")));
 	const FJsonObject& Lever = *Data->GetObjectField(TEXT("selector"));
-	const TCHAR* Gears[4] = {TEXT("P"), TEXT("R"), TEXT("N"), TEXT("D")};
-	for (int32 I = 0; I < 4; ++I) Selector[I] = Lever.GetNumberField(Gears[I]);
+	const TCHAR* Gears[5] = {TEXT("P"), TEXT("R"), TEXT("N"), TEXT("D"), TEXT("B")};
+	for (int32 I = 0; I < 5; ++I) Selector[I] = Lever.GetNumberField(Gears[I]);
 	SelectorNow = Selector[0];
 
 	if (UStaticMeshComponent* L = Part(TEXT("lamps")))

@@ -132,7 +132,7 @@ static void InTime(int Number)
 		if (!Open) return;
 		Open = false; ++Turns;
 		if (All[To].M.From.On >= (int)Map_.Streets.size() || W.C.U < 0.1) return;        // out of the S and the crank at walking pace; or still waiting before the turn
-		const double S = W.Lead.At > To ? -9 : (Left() - (All[To].Is == Leg_::Go::Pole ? 20 : 30)) / std::max(W.C.U, 2.5);
+		const double S = W.Lead.At > To ? -9 : (Left() - (All[To].Is == Leg_::Go::Pole ? 20 : std::min(30.0, All[To].Length()))) / std::max(W.C.U, 2.5);      // not before the turn in front of it is over
 		Least = std::min(Least, S);
 		if (S < 1.5) Late += "\n      part " + std::to_string(To + 1) + " " + All[To].At + ": " + Key + " " + std::to_string(S) + " s";
 	};
@@ -262,7 +262,7 @@ static void Route_(int Number, const std::string& Page, size_t Only, std::set<st
 	if (!Only && Number == 1)
 	{
 		int Reds = 0; bool Odd = false;
-		for (size_t I = All.Red0; I < All.Red1; ++I) { const std::string Leg = std::to_string(All.RedAt); if (Done[I].Got == Leg + " red" && Done[I].Over) ++Reds; else Odd |= !(Done[I].Got.empty() || Done[I].Got == Leg + " amber") || Done[I].Over; }
+		for (size_t I = All.Red0; I < All.Red1; ++I) { const std::string Leg = std::to_string(All.RedAt); if (Done[I].Got == Leg + " red" && Done[I].Over) ++Reds; else Odd |= !((Done[I].Got.empty() && !Done[I].Over) || (Done[I].Got == Leg + " amber" && Done[I].Over)); }      // or it had just turned yellow, which ends it as well
 		if (Reds < 1 || Odd) for (size_t I = All.Red0; I < All.Red1; ++I) std::printf("      %s%s\n", Done[I].Got.empty() ? "nothing" : Done[I].Got.c_str(), Done[I].Over ? ", ended" : "");
 		CHECK(Reds > 0 && !Odd, "past the signal in part %d without a look: %d of %d times it was red, and that ended the test", All.RedAt, Reds, (int)(All.Red1 - All.Red0));
 	}

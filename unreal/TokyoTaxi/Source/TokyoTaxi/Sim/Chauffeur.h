@@ -121,9 +121,9 @@ struct Chauffeur
 	{
 		Lesson L = All;
 		Plan P("", {{0, 0, 0}, {1, 0, 0}});
-		P.Put(Act::Do::Foot, 0.3).Wait(0.6).Look(See::Room).Look(Side > 0 ? See::LeftMirror : See::RightMirror).Look(See::BackRight).Look(Side > 0 ? See::BackLeft : See::BackRight).Put(Act::Do::Shift, (int)Gear::D);
+		P.Put(Act::Do::Foot, 0.3).Wait(0.6).Look(See::Room).Look(Side > 0 ? See::LeftMirror : See::RightMirror).Put(Act::Do::Seen);
 		if (Side) P.Blink(Side);
-		P.Put(Act::Do::Hand, 0).Wait(0.6).Go();
+		P.Put(Act::Do::Shift, (int)Gear::D).Put(Act::Do::Hand, 0).Look(See::BackRight).Look(Side > 0 ? See::BackLeft : See::BackRight).Put(Act::Do::Seen).Go();
 		size_t I = 0;
 		while (I < All.Acts.size() && !(All.Acts[I].At > S)) ++I;
 		L.Acts = P.L.Acts;
@@ -214,7 +214,15 @@ private:
 		double Now = In, Free = B + 4;
 		const auto Shift = [&](double To, double S0, double S1) { P.Bends.push_back({S0, Now, 25}); P.Bends.push_back({S1, To, 25}); Now = To; Free = S1; };
 		const auto Act_ = [&](double S) -> Group& { P.Todo.push_back({S, {}}); return P.Todo.back(); };
-		const auto Look = [](Group& G, std::initializer_list<See> L) { for (const See Q : L) G.List.push_back({Do::Look, -1, (double)(int)Q, 0.45, 0}); };
+		const auto Look = [](Group& G, std::initializer_list<See> L) { for (const See Q : L) G.List.push_back({Do::Look, -1, (double)(int)Q, Q == See::Ahead ? 0.25 : 0.4, 0}); };
+		// the same every time: the mirrors, then the lamp; later over the shoulder, to the front again, and only then the wheel
+		const auto Signal = [&](double S, int Side, bool Eyes_ = true, bool Lever = true, double On = -1e9)      // On: where the lamp is due, if that is later
+		{
+			if (Eyes_) Look(Act_(S), {See::Room, Side > 0 ? See::LeftMirror : See::RightMirror});
+			Group& G = Act_(std::max(S, On));
+			if (Eyes_) G.List.push_back({Do::Seen, -1, 0, 0, 0});
+			if (Lever) G.List.push_back({Do::Blink, -1, (double)Side, 0, 0});
+		};
 		if (Was && Was->Is == Leg_::Go::Pole) { Shift(2.2, B + 2, B + 14); P.Bends[0].R = P.Bends[1].R = 25; }
 		else if (I == 0) Shift(2.1, B + 6, B + 20);
 		else if (std::abs(Now - Cruise(N)) > 0.05 && Things.empty() && std::abs(Now - Out) > 0.05 && Room > 50) Shift(Cruise(N), B + 5, B + 17);
@@ -227,16 +235,16 @@ private:
 			{
 				P.Q.Far = A;
 				const bool Mute = Has(P, "change_signal_none"), Blindly = Has(P, "look_change");
-				if (!Mute) Act_(A - 25).List.push_back({Do::Blink, -1, -1, 0, 0});
-				Act_(A - 21).List.push_back({Do::Clear, -1, 0, 0, 0});
-				if (!Blindly) Look(P.Todo.back(), {See::Room, See::RightMirror, See::BackRight});
+				Signal(A - 28.5, -1, !Blindly, !Mute);
+				Act_(A - 17).List.push_back({Do::Clear, -1, 0, 0, 0});
+				if (!Blindly) Look(P.Todo.back(), {See::BackRight, See::Ahead});
 				Shift(Past, A - 12, A - 3);
-				if (!Mute) Act_(A + 4).List.push_back({Do::Blink, -1, 0, 0, 0});
+				if (!Mute) Act_(A + 1.2).List.push_back({Do::Blink, -1, 0, 0, 0});
 			}
 			if (Turn && P.Q.M.Side < 0 && E - Z < 60) { Shift(Out, Z + 5, Z + 14); continue; }      // the turn comes soon: stays near the middle
-			Act_(std::max(A + 5, Z - 2)).List.push_back({Do::Blink, -1, 1, 0, 0});
-			Look(Act_(Z + 4), {See::Room, See::LeftMirror, See::BackLeft});
-			Shift(Cruise(N), Z + 9.5, Z + 18.5);
+			Signal(std::max(A + 1.4, Z - 7), 1);
+			Look(Act_(Z + 6.5), {See::BackLeft, See::Ahead});
+			Shift(Cruise(N), Z + 11, Z + 20);
 			Act_(Z + 25).List.push_back({Do::Blink, -1, 0, 0, 0});
 		}
 		if (Has(P, "needless_change"))
@@ -249,13 +257,13 @@ private:
 		if (P.Q.Is == Leg_::Go::Pole)                                         // to the side: a change of lane as well
 		{
 			const bool Near = Room < 12, Soon = !Near && Room < 30;           // round the bend and to the side in one go; or shortly after it
-			if (!Quiet) Act_(Near ? B - 17 : Soon ? B - 7 : std::max(B + 3.5, E - 34)).List.push_back({Do::Blink, -1, 1, 0, 0});
-			if (!Has(P, "look_change")) Look(Act_(Near ? B - 15.5 : Soon ? B - 3.5 : std::max(B + 4, E - 30)), {See::Room, See::LeftMirror, See::BackLeft});
+			Signal(Near ? B - 20 : Soon ? B - 10 : std::max(B + 0.5, E - 37.5), 1, !Has(P, "look_change"), !Quiet);
+			if (!Has(P, "look_change")) Look(Act_(Near ? B - 13.5 : Soon ? B - 2.5 : std::max(B + 5, E - 28)), {See::BackLeft, See::Ahead});
 			if (Near) { P.Bends.push_back({E - 9.5, Now, 12}); P.Bends.push_back({E - 4.5, Out, 12}); Now = Out; }
 			else
 			{
 				const double S0 = E - (Soon ? 16.5 : 18);
-				if (!Has(P, "look_change")) for (const See G : {See::LeftMirror, See::BackLeft}) Act_(S0 - 3.5).List.push_back({Do::Look, -1, (double)(int)G, 0.5, 1.5});      // again if it was too long ago
+				if (!Has(P, "look_change")) for (const See G : {See::LeftMirror, See::BackLeft}) Act_(S0 - 3.5).List.push_back({Do::Look, -1, (double)(int)G, 0.5, G == See::BackLeft ? 1.5 : 5});      // again if it was too long ago
 				Shift(Out, S0, E - 8);
 			}
 		}
@@ -263,11 +271,11 @@ private:
 		{
 			const bool Slow = Room < 34;
 			const double Least = B + 3.5, Last = Slow ? std::min(B + 16, E - 6) : E - 16.5, S0 = std::max(Last - 10.5, B + (Slow && Was && !Was->M.Bend && Was->M.Side > 0 ? 5.5 : 4)), S1 = Last - S0 < 6 ? std::max(Last, std::min(E - (P.Q.M.Side > 0 ? 4.5 : 2), S0 + 6)) : Last, On = std::min(std::max(Least, std::min(S0 - 17, E - 32)), std::max(E - 9, B - 9));
-			if (!Quiet) { Act_(On).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); if (Room < 60) for (const double S : {B + 7.0, B + 12.0, E - 1.5}) if (S < E - 1) Act_(S).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); }      // again: it springs back after the bend
+			if (!Quiet) { Signal(On < B + 3 ? On - 3 : std::max(On - 6, B + 0.5), P.Q.M.Side, !Has(P, "look_left") && !Has(P, "hint_right_look"), true, On); if (Room < 60) for (const double S : {B + 7.0, B + 12.0, E - 1.5}) if (S < E - 1) Act_(S).List.push_back({Do::Blink, -1, (double)P.Q.M.Side, 0, 0}); }      // again: it springs back after the bend
 			if (std::abs(Out - Now) > 0.05)
 			{
 				const See Glass = P.Q.M.Side > 0 ? See::LeftMirror : See::RightMirror, Behind = P.Q.M.Side > 0 ? See::BackLeft : See::BackRight;
-				if (!Quiet) { Look(Act_(S0 - 9), {See::Room, Glass, Behind}); for (const See G : {Glass, Behind}) Act_(S0 - 0.8).List.push_back({Do::Look, -1, (double)(int)G, 0.5, 1.9}); }      // again if it was too long ago
+				if (!Quiet) { Look(Act_(S0 - 5), {Behind, See::Ahead}); for (const See G : {Glass, Behind}) { Act_(S0 - 0.8).List.push_back({Do::Look, -1, (double)(int)G, 0.5, G == Behind ? 1.9 : 6}); Act_(S0 - 0.3).List.push_back({Do::Clear, -1, 0, 0, 0}); P.Todo.back().List.push_back({Do::Look, -1, (double)(int)G, 0.4, G == Behind ? 1.9 : 6}); } }      // again if it was too long ago, or it had to wait there
 				const double Long = std::max(S1 - S0, 0.5), Round = 0.45 * Long / std::tan(std::atan(std::abs(Out - Now) / Long) / 2);
 				Shift(Out, S0, S0 + Long);
 				for (size_t K = P.Bends.size() - 2; K < P.Bends.size(); ++K) P.Bends[K].R = std::min(S0 < B + 6 ? 18.0 : 25.0, Round);
@@ -321,7 +329,10 @@ private:
 	{
 		P.Wait(1.2).Put(Do::Foot, 0.3).Wait(0.3);
 		if (!At0("belt")) P.Put(Do::Belt, 1);
-		P.Put(Do::Key, 1).Wait(0.6).Put(Do::Shift, (int)Gear::D).Put(Do::Clear, 2).Look(See::BackRight).Wait(0.6).Put(Do::Hand, 0).Go();
+		P.Put(Do::Key, 1).Wait(0.6);
+		if (!At0("mirrors")) P.Look(See::Room).Look(See::LeftMirror).Look(See::RightMirror).Put(Do::Seen);
+		P.Blink(-1).Wait(0.6);
+		P.Put(Do::Shift, (int)Gear::D).Wait(0.3).Put(Do::Hand, 0).Wait(1.7).Put(Do::Clear, 2).Look(See::BackLeft).Look(See::BackRight).Put(Do::Seen).Go();
 	}
 
 	// Returns where the next part begins at the earliest.
@@ -345,11 +356,21 @@ private:
 			Cap_(S0 - 9, End + 4, Map.Narrows[(size_t)N.On - Map.Streets.size()]->Middle[1].R > 0 ? 7 : 5.5);
 			if (Has(Q, "switch_back"))
 				for (int I = 0; I < 2; ++I) P.At(S0 + 9 + I * 0.9).Stop().Look(See::BackLeft, 0.6).Wait(0.8).Look(See::BackLeft, 2).Put(Do::Back, 0.6).Go();
+			if (L.M.Side) P.At(End - 6).Signal(L.M.Side);
 			P.At(End - 3).Put(Do::Clear).Both();
+			if (L.M.Side) P.Look(L.M.Side > 0 ? See::BackLeft : See::BackRight, 0.4);
 			if (L.M.Side) { if (Map.Narrows[(size_t)N.On - Map.Streets.size()]->Middle[1].R > 0) P.At(End - 1.2).Blink(L.M.Side); P.At(End + 0.3).Blink(L.M.Side).At(End + 1.8).Blink(L.M.Side); }
 			return End;
 		}
 		if (Was && Was->Q.Is == Leg_::Go::Pole) Leave(P, Q, S0, At0);
+		else if (!Was) P.At(S0 + 19).Blink(0);
+		const auto Slope_ = [this](const Node& K) { return OnStreet(K) && Map.Streets[(size_t)K.On].Id == "坡道"; };
+		if (L.Is == Leg_::Go::Move && Slope_(L.M.To) && L.M.Side == 0)        // up to the slope it is a turn to the left like any other
+		{
+			Group& U = Group_(std::max(E - 27, B + 3)); Look(U, See::Room); Look(U, See::LeftMirror); Put(U, Do::Seen); Put(U, Do::Blink, 1);
+			for (const double S : {13.0, 2.0}) if (E - S > B + 4) { Group& V = Group_(E - S); Look(V, See::BackLeft); Look(V, See::Ahead, 0.25); }
+		}
+		if (Was && Was->Q.Is == Leg_::Go::Move && (Slope_(N) || Slope_(Was->Q.M.From))) Put(Group_(B + (Slope_(N) ? 2 : 5)), Do::Blink, 0);
 		// how fast
 		const double Usual = L.Speed >= 0 ? 0 : 21;
 		if (Usual > 0) Cap_(S0 - 1, Along(E) + 1, Usual);
@@ -378,10 +399,11 @@ private:
 		for (const StopLine& K : Map.Lines)
 		{
 			if (K.On != N.On || K.Way != N.Way || K.S < B || K.S > E + 1) continue;
+			if (K.Phase == "S" && L.Is == Leg_::Go::Halt) continue;           // see there
 			if (K.Is == StopLine::Kind::Signal)
 			{
 				Cap_(Along(K.S) - 14, Along(K.S) + 4, 16);
-				if (!Has(Q, "red")) Group_(K.S - 0.5).List.push_back({Do::Light, 0, K.Phase == "A" ? 1.0 : 0.0, 0, 0});      // otherwise it does not even look at the lamp
+				if (!Has(Q, "red")) Group_(K.S - 0.5).List.push_back({Do::Light, 0, K.Phase == "S" ? 2.0 : K.Phase == "A" ? 1.0 : 0.0, 0, 0});      // otherwise it does not even look at the lamp
 				continue;
 			}
 			Stopped |= K.Is == StopLine::Kind::Sign;
@@ -399,7 +421,15 @@ private:
 			if (Has(Q, "line_far")) { Group& V = Group_(K.S - 2.8); V.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(V, Do::Wait, 0.5); Put(V, Do::Go); }
 			Group& V = Group_(K.S - 0.5);
 			if (Has(Q, "no_stop")) { Look(V, See::Left, 0.6); Look(V, See::Right, 0.6); continue; }
-			V.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(V, Do::Wait, 0.5); Put(V, Do::Clear); Look(V, See::Left, 0.6);
+			V.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(V, Do::Wait, 0.5);
+			if (K.Alone)                                                      // at the foot of the slope: back from B, and round to the left, with a mirror opposite
+			{
+				Put(V, Do::Shift, (int)Gear::D); Look(V, See::Room); Look(V, See::LeftMirror); Put(V, Do::Seen); Put(V, Do::Blink, 1);
+				Put(V, Do::Clear); for (const See A : {See::Left, See::Right, See::Ahead, See::Right, See::BackRight, See::BackLeft}) Look(V, A, 0.5);
+				Put(V, Do::Seen); Put(V, Do::Clear, 1); Put(V, Do::Go);
+				continue;
+			}
+			Put(V, Do::Clear); Look(V, See::Left, 0.6);
 			if (Has(Q, "look_cross") && L.M.Side < 0) V.List.pop_back();      // the other one is the side it turns to
 			if (!Has(Q, "look_cross") || L.M.Side < 0) Look(V, See::Right, 0.6);
 			Put(V, Do::Wait, 1.3);
@@ -418,22 +448,23 @@ private:
 				for (const StopLine& K : Map.Lines) if (K.On == N.On && K.Way == N.Way && K.Is == StopLine::Kind::Signal && K.S > B && K.S < E) At = std::max(At, K.S - 0.3);
 				Group& U = Group_(At);
 				Put(U, Do::Clear);
-				if (L.M.Side > 0) { if (!Has(Q, "look_left")) { Look(U, See::LeftMirror); Look(U, See::BackLeft); } }
+				if (L.M.Side > 0) { if (!Has(Q, "look_left")) { Look(U, See::Right, 0.4); Look(U, See::BackLeft); } }
 				else if (!Has(Q, "hint_right_look")) { Look(U, See::Right); Look(U, See::BackRight); }
 				Put(U, Do::Clear, 1);
 			}
 		}
 		if (L.Is == Leg_::Go::Halt)
 		{
-			const double High = L.M.S - 7.6;
+			double High = L.M.S - 7.6;
+			for (const StopLine& K : Map.Lines) if (K.Phase == "S" && K.On == N.On && K.Way == N.Way) High = K.S - 0.6;
 			Cap_(S0 - 1, Along(High), 10);
 			Group& U = Group_(High);
 			U.List.push_back({Do::Stop, 0, 0, 0, 0}); Put(U, Do::Wait, 0.5);
 			if (Has(Q, "roll_small")) { Look(U, See::BackRight); Put(U, Do::Roll, 0.4); Put(U, Do::Wait, 0.6); }
 			if (!Has(Q, "hint_hill_hand")) { Put(U, Do::Hand, 1); Put(U, Do::Wait, 0.5); }
-			Put(U, Do::Wait, 1.6); Look(U, See::Room); Look(U, See::RightMirror);
+			Put(U, Do::Green, 2); Look(U, See::Room); Look(U, See::RightMirror);
 			if (!Has(Q, "hint_hill_look")) Look(U, See::BackRight);
-			Put(U, Do::Wait, 1.6); Put(U, Do::Raw, Has(Q, "hint_hill_hand") ? 0.8 : 0.5, 0, 0.7);
+			Put(U, Do::Seen); Put(U, Do::Raw, Has(Q, "hint_hill_hand") ? 0.8 : 0.5, 0, 0.7);
 			if (!Has(Q, "hint_hill_hand")) Put(U, Do::Hand, 0);
 			Put(U, Do::Go);
 		}
@@ -457,6 +488,7 @@ private:
 		{
 			const double Top = N.Way > 0 ? 25 : 16;
 			const bool Crest = Has(Q, "slow_crest"), Steep = Has(Q, "slow_steep");
+			if (N.Way > 0) Put(Group_(std::max(B + 0.1, Top - 2.5)), Do::Shift, (int)Gear::B);
 			if (!Crest) Cap_(Along(B) - 12, Along(Top) + 2, 10);
 			else Cap_(Along(B) - 12, Along(Top), 15.5);
 			if (!Steep) Cap_(Along(Top) + (Crest ? 1.8 : 0), Along(E) + 14, 10);
@@ -486,11 +518,11 @@ private:
 	// From the pole at the start, with everything the examiner looks for.
 	template <class G> void Leave(Plan& P, Part& Q, double S0, const G& At0) const
 	{
-		if (!At0("mirrors")) P.Look(See::Room).Look(See::LeftMirror).Look(See::RightMirror).Wait(1.7);
+		if (!At0("mirrors")) P.Look(See::Room).Look(See::LeftMirror).Look(See::RightMirror).Put(Do::Seen);
 		if (!At0("go_signal_none")) P.Blink(-1);
-		P.Wait(3).Put(Do::Clear, 2);
-		if (!At0("look_go")) P.Look(See::BackRight).Wait(0.6);
-		P.Put(Do::Hand, 0).Go();
+		P.Wait(0.6).Put(Do::Shift, (int)Gear::D).Wait(0.3).Put(Do::Hand, 0).Wait(1.7).Put(Do::Clear, 2);
+		if (!At0("look_go")) P.Look(See::BackLeft).Look(See::BackRight).Put(Do::Seen);
+		P.Go();
 		if (At0("belt")) P.At(S0 + 4).Put(Do::Belt, 1);
 		if (!At0("go_signal_none")) P.At(S0 + 19).Blink(0);
 		(void)Q;

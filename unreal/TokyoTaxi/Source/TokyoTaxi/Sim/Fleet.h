@@ -492,11 +492,11 @@ private:
 			Was = Is_;
 		}
 	}
-	// Does anybody come to this part of the way within so many seconds?
+	// Does anybody come to this part of the way within so many seconds? Who queues behind the learner does not.
 	bool Crowded(const Track& W, double In, double Out, double Seconds) const
 	{
 		for (const Car_& C : Cars)                                            // who has just set off will be faster soon
-			for (double S = C.B - Long, Ends_ = C.B + (C.Rest > 4 ? 0 : std::max(3 * Seconds, 6 * (Seconds - 1) - std::pow(std::max(6 - C.V, 0.0), 2) / 2.4) + 3); S < Ends_ && S < C.T.End(); S += 1.2) { const Point P = Spot(C, S); for (double Q = In; Q < Out + 5; Q += 1) { const Point K = W.At(Q); if (std::hypot(P.first - K.first, P.second - K.second) < 2.3) return true; } }
+			for (double S = C.B - Long, Ends_ = C.B + (C.Rest > 4 ? 0 : std::max(3 * Seconds, 6 * (Seconds - 1) - std::pow(std::max(6 - C.V, 0.0), 2) / 2.4) + 3); S < Ends_ && S < C.T.End(); S += 1.2) { const Point P = Spot(C, S); if (S > C.B && Me.Is && std::hypot(P.first - Me.X, P.second - Me.Y) < 1.1) break; for (double Q = In; Q < Out + 5; Q += 1) { const Point K = W.At(Q); if (std::hypot(P.first - K.first, P.second - K.second) < 2.3) return true; } }
 		return false;
 	}
 	static double Left(const Signals& C, const std::string& Phase)            // seconds the lamp stays green

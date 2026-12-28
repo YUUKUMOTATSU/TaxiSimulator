@@ -13,7 +13,8 @@ namespace sim
 {
 struct Act
 {
-	enum class Do { Look, Blink, Stop, Wait, Green, Quiet, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way, Light, Clear, Horn } What;      // Quiet: until the level crossing is open; Clear: until the others leave room to go on (A = 1: just before going; if not, looks once more from the last Clear on; A = 2: until nobody comes from behind); Light: up to this line of the signal (A = 1 or 0, its phase A or B), and on when it is green
+	enum class Do { Look, Blink, Stop, Wait, Green, Quiet, Go, Hold, Foot, Hand, Shift, Door, Window, Belt, Key, Back, Roll, Raw, Kerb, Way, Light, Clear, Horn, Seen } What;      // Quiet: until the level crossing is open; Clear: until the others leave room to go on (A = 1: just before going; if not, looks once more from the last Clear on; A = 2: until nobody comes from behind); Light: up to this line of the signal (A = 2, 1 or 0, its phase S, A or B), and on when it is green; Seen: until the eyes have looked everywhere they were sent
+	static const char* Phase(double A) { return A > 1 ? "S" : A > 0 ? "A" : "B"; }      // of Light and Green
 	double At = -1;                             // when the bumper has come this far along the way, metres; below 0: right after the one before
 	double A = 0, B = 0, C = 0;                 // Look: C = only if it has not looked there for so long, s
 };
@@ -114,12 +115,13 @@ struct Pupil
 			case Act::Do::Way: Take((size_t)A.A); Eye.Step(C); break;
 			case Act::Do::Stop: if (!Held) { if (Rest && A.At - S < 0.3) { Held = true; Foot = 0.25; } else Busy = true; } break;
 			case Act::Do::Light:
-				if (Held && Stage == 1) { Busy = !Free || Clock.Car(A.A > 0 ? "A" : "B") != Lamp::Green; if (!Busy) Held = false; }
+				if (Held && Stage == 1) { Busy = !Free || Clock.Car(Act::Phase(A.A)) != Lamp::Green; if (!Busy) Held = false; }
 				else if (S < A.At + 0.8) { Busy = true; if (Rest && A.At - S < 0.3) { Held = true; Foot = 0.25; Stage = 1; } }
 				break;
 			case Act::Do::Wait: if ((Passed += Dt) < A.A) Busy = true; break;
-			case Act::Do::Green: Busy = Clock.Car(A.A > 0 ? "A" : "B") != Lamp::Green; break;
+			case Act::Do::Green: Busy = Clock.Car(Act::Phase(A.A)) != Lamp::Green; break;
 			case Act::Do::Quiet: Busy = Rings; break;
+			case Act::Do::Seen: Busy = !Glances.empty(); break;               // until the eyes have been everywhere
 			case Act::Do::Clear:
 				Busy = A.A == 2 ? Behind : !Free;
 				if (Busy && A.A == 1) for (size_t I = Next; I-- > 0;) if (L->Acts[I].What == Act::Do::Clear) { Next = I; Passed = 0; Stage = 0; break; }
@@ -203,7 +205,7 @@ private:
 		const double Here = std::abs(Wrap(Eye.Heading(Eye.At + 1) - Eye.Heading(Eye.At - 1))) / 2;
 		if (!Free && Here < 0.02 && First < 1e8 && V * V - 6.3 < 3.2 * First) Limit(First, 2.5);      // slower into it when it will have to stop
 		bool Halt = false; double Until = 0;
-		const auto Red = [&](const Act& A) { if (A.What != Act::Do::Light) return false; const Lamp Lit = Clock.Car(A.A > 0 ? "A" : "B"); return Lit == Lamp::Red || (Lit == Lamp::Yellow && A.At - S > V * V / 5.8); };
+		const auto Red = [&](const Act& A) { if (A.What != Act::Do::Light) return false; const Lamp Lit = Clock.Car(Act::Phase(A.A)); return Lit == Lamp::Red || (Lit == Lamp::Yellow && A.At - S > V * V / 5.8); };
 		for (size_t I = Next; I < L->Acts.size(); ++I) if ((L->Acts[I].What == Act::Do::Stop || Red(L->Acts[I])) && L->Acts[I].At >= 0) { Until = L->Acts[I].At - S; Halt = true; const double Was = Need; Limit(Until - 0.02, 0); if (Need > Was) O.Halt = (int)I; break; } else if (L->Acts[I].What == Act::Do::Way) break;
 		if (Halt && Until < 0.03) { In.Brake = 0.3; return; }
 		if (this->Far < 1e8) { const double Goes = this->Far > 0.6 ? Speed : 0; Limit(this->Far - 0.05, Goes); if (this->Far < 0.3 + 0.4 * V && Goes < 0.5) { In.Brake = V > 0.6 ? 0.2 : 0.3; Hold = 0; Tap = 0; return; } }
@@ -224,13 +226,21 @@ private:
 		if (E < -Ease) { In.Throttle = 0; if (Need > 0.8 || (Here < 0.02 && std::abs(C.Steer) < 0.04) || V < 2.75 || E < -1.2) In.Brake = Clamp((-E - Ease) * 0.6, 0, 0.3); }
 	}
 
-	// Back: into R and this far back the way it came. Roll: the foot off the brake on a slope.
+	// Back: into R and this far back the way it came (B = 1: at leisure, the selector is moved by other acts). Roll: the foot off the brake on a slope.
 	bool Backwards(const Act& A, const Car& C, const Gauges& G, bool Rest, double Dt, Orders& O)
 	{
 		const bool Roll = A.What == Act::Do::Roll;
 		CarInput& In = O.In;
 		const double Bend = Wrap(Eye.Heading(Eye.At + 0.2) - Eye.Heading(Eye.At - 0.2)) / 0.4;
 		if (!Roll) In.Steer = Clamp(std::atan(C.S.WheelBase * Bend) / C.S.MaxSteer, -1, 1);
+		if (A.B > 0)                                                          // for its own sake, already in R: at a walking pace, off the brake and on again
+		{
+			if (Stage == 0) { From = 0; Stage = 1; }
+			if (Stage == 1) { From += std::abs(C.U) * Dt; if (From + C.U * C.U / 3.4 < A.A) { In.Brake = Clamp(0.045 + (std::abs(C.U) - 0.9) * 0.12, 0, 0.2); return false; } Stage = 2; }
+			In.Brake = 0.2;
+			if (Rest) { Held = true; Foot = 0.3; }
+			return Rest;
+		}
 		if (Stage == 0) { In.Brake = 0.3; if (Rest && (Passed += Dt) > 0.4) { O.Touched.push_back({Act::Do::Shift, -1, (double)(int)(Roll ? Gear::N : Gear::R)}); From = 0; Stage = 1; Passed = 0; } return false; }
 		if (Stage == 1)
 		{

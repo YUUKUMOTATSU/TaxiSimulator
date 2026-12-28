@@ -17,7 +17,7 @@ namespace
 {
 struct FBind { FKey Key; uint32 Act; };
 struct FButton { bool bDown; uint32 Act; };
-const TCHAR* GearName(sim::Gear G) { return G == sim::Gear::P ? TEXT("P") : G == sim::Gear::R ? TEXT("R") : G == sim::Gear::N ? TEXT("N") : TEXT("D"); }
+FString GearText(sim::Gear G) { return UTF8_TO_TCHAR(sim::GearName(G)); }
 }
 
 const TCHAR* AExamPawn::WheelName(int32 I)
@@ -338,7 +338,7 @@ void AExamPawn::Touch(const sim::Act& A)
 void AExamPawn::SelectGear(sim::Gear G)
 {
 	if (G == Car.G) return;
-	if (G != sim::Gear::N && (Car.Speed() > 0.3 && (G != sim::Gear::D || Car.U < 0))) { Note(FString::Printf(TEXT("车还在动，不能换到 %s"), GearName(G))); return; }
+	if (G != sim::Gear::N && (Car.Speed() > 0.3 && (!sim::Drives(G) || Car.U < 0))) { Note(FString::Printf(TEXT("车还在动，不能换到 %s"), *GearText(G))); return; }
 	Car.G = G;
 	++Sound->Knocks;
 }
@@ -612,11 +612,11 @@ void AExamPawn::Press(uint32 E)
 	if (E & ActLeft) SetBlinker(Blinker == 1 ? 0 : 1);
 	if (E & ActRight) SetBlinker(Blinker == -1 ? 0 : -1);
 	if (E & ExUp) Shift((sim::Gear)FMath::Max(0, (int32)Car.G - 1));
-	if (E & ExDown) Shift((sim::Gear)FMath::Min(3, (int32)Car.G + 1));
+	if ((E & ExDown) && !(Car.G == sim::Gear::D && RowHeld > 0.2)) Shift((sim::Gear)FMath::Min(4, (int32)Car.G + 1));      // held down it stops at D; B takes another press
 	if (E & ExP) Shift(sim::Gear::P);
 	if (E & ExR) Shift(sim::Gear::R);
 	if (E & ExN) Shift(sim::Gear::N);
-	if (E & ExD) Shift(sim::Gear::D);
+	if (E & ExD) Shift(Car.G == sim::Gear::D ? sim::Gear::B : sim::Gear::D);
 	if (E & ExHand) SetHandBrake(!bHand);
 	if (E & ExStart) PushStart();
 	if (E & ExBelt) SetBelt(!Dash.Belt);

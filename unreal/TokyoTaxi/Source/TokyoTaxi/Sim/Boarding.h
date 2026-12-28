@@ -43,6 +43,7 @@ struct Boarding
 	bool OnFoot() const { return Is == Phase::Walk || Is == Phase::Away; }
 	bool Fits() const { return Seat.Fits() && Rest.Fits() && Wheel.Fits(); }
 	bool Aligned() const { return std::abs(Off[0]) < 0.5 && std::abs(Off[1]) < 0.5 && std::abs(Off[2]) < 0.5; }
+	bool Aligned(int Mirror) const { return std::abs(Off[Mirror]) < 0.5; }
 	bool AtDoor() const { return X > -0.95 && X < 1.4 && Y < -Hull.Wide / 2 && Y > -Hull.Wide / 2 - 1.3; }
 	bool IsGone() const { return Is == Phase::Away && Door <= Ajar && ((Locked && T - LockT > 1.5) || Away() > 3 || T - ShutT > 12); }
 	static constexpr double Eye = 1.6;          // metres above the ground
@@ -136,7 +137,7 @@ private:
 		if (MoveOdo < 0) MoveOdo = In.Odo;
 		if (!Driven)
 		{
-			if (In.Runs && !Started) { Started = true; StartT = T; if (!In.Belt || !Fits()) Tell("hint_engine_order"); }
+			if (In.Runs && !Started) { Started = true; StartT = T; if (!In.Belt || !Fits() || !Aligned(0)) Tell("hint_engine_order"); }
 			if (Started && In.Look == See::Dials && T - StartT < 6) DialsSeen = true;
 			if (In.Odo - MoveOdo > 0.3)
 			{

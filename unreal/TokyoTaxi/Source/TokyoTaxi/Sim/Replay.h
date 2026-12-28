@@ -14,6 +14,7 @@ struct Sample
 	double T = 0, X = 0, Y = 0, Yaw = 0, Kmh = 0, Wheel = 0, Throttle = 0, Brake = 0;      // metres, radians; the steering wheel in degrees
 	Gear G = Gear::P;
 	bool Hand = true, Belt = true, Window = false, Door = false, Alarm = false;
+	Lamp Slope = Lamp::Green;                   // the lamp on the slope
 	int Blinker = 0, Key = 2;                   // 1 left, -1 right; 0 off, 1 on, 2 the engine runs
 	See Eyes = See::Ahead; double Look = 0, Nod = 0;
 	double Clock = 0;                           // of the signals
@@ -148,9 +149,9 @@ private:
 		if (F.size() < 19) return;
 		Sample S;
 		S.T = Num(F, 0); S.X = Num(F, 1); S.Y = Num(F, 2); S.Yaw = Num(F, 3) / 57.29577951308232; S.Kmh = Num(F, 4); S.Wheel = Num(F, 5); S.Throttle = Num(F, 6); S.Brake = Num(F, 7);
-		S.G = F[8] == "P" ? Gear::P : F[8] == "R" ? Gear::R : F[8] == "N" ? Gear::N : Gear::D;
+		S.G = (Gear)std::max(0, GearOf(F[8]));
 		S.Hand = Num(F, 9) > 0; S.Blinker = (int)Num(F, 10); S.Eyes = Find(F[11]); S.Look = Num(F, 12); S.Nod = Num(F, 13);
-		S.Key = F[14] == "run" ? 2 : F[14] == "on" ? 1 : 0; S.Belt = Num(F, 15) > 0; S.Window = Num(F, 16) > 0; S.Door = Num(F, 17) > 0; S.Clock = Num(F, 18); S.Alarm = Num(F, 19) > 0;
+		S.Key = F[14] == "run" ? 2 : F[14] == "on" ? 1 : 0; S.Belt = Num(F, 15) > 0; S.Window = Num(F, 16) > 0; S.Door = Num(F, 17) > 0; S.Clock = Num(F, 18); S.Alarm = (int)Num(F, 19) % 2 > 0; S.Slope = (Lamp)(int)Clamp((int)Num(F, 19) / 2, 0, 2);
 		S.Told = F.size() > 20 && !F[20].empty();
 		if (S.Told)
 			for (const char* P = F[20].c_str(); *P && *P != '-';)

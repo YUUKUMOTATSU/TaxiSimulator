@@ -17,7 +17,7 @@ struct Buttons
 			// driving
 			{"gas", {"R2", "RT", "W"}}, {"brake", {"L2", "LT", "S"}}, {"light", {"轻按 L2", "轻按 LT", "X"}}, {"steer", {"左摇杆", "左摇杆", "A/D"}}, {"hold", {"按住左摇杆", "按住左摇杆", "Shift"}},
 			{"start", {"△", "Y", "I"}}, {"hand", {"×", "A", "空格"}}, {"left", {"L1", "LB", "Q"}}, {"right", {"R1", "RB", "E"}}, {"belt", {"十字键右", "十字键右", "B"}}, {"window", {"十字键左", "十字键左", "R"}}, {"hazard", {"□", "X", "G"}},
-			{"to_d", {"按住十字键下", "按住十字键下", "按 4"}}, {"to_p", {"按住十字键上", "按住十字键上", "按 1"}}, {"next_d", {"按十字键下", "按十字键下", "按 4"}}, {"gears", {"十字键上下", "十字键上下", "1/2/3/4"}},
+			{"to_d", {"按住十字键下", "按住十字键下", "按 4"}}, {"to_p", {"按住十字键上", "按住十字键上", "按 1"}}, {"next_d", {"按十字键下", "按十字键下", "按 4"}}, {"to_b", {"再按十字键下", "再按十字键下", "再按 4"}}, {"from_b", {"按十字键上", "按十字键上", "按 4"}}, {"to_n", {"按十字键上", "按十字键上", "按 3"}}, {"to_r", {"再按十字键上", "再按十字键上", "按 2"}}, {"gears", {"十字键上下", "十字键上下", "1/2/3/4"}},
 			// looking
 			{"look", {"右摇杆", "右摇杆", "鼠标"}}, {"room", {"按下右摇杆", "按下右摇杆", "按住 Z"}}, {"mirrors", {"右摇杆轻推左右", "右摇杆轻推左右", "按住 U、O"}}, {"sides", {"右摇杆推向左右", "右摇杆推向左右", "按住 J、L"}},
 			{"back_left", {"右摇杆向左推到底", "右摇杆向左推到底", "按住 N"}}, {"back_right", {"右摇杆向右推到底", "右摇杆向右推到底", "按住 M"}}, {"dials", {"右摇杆往下", "右摇杆往下", "按住 K"}},
@@ -67,7 +67,7 @@ struct Stuck
 		Vain = Pressed && Why ? Vain + Dt : 0;
 		Quiet = Pressed ? 0 : Quiet + Dt;
 		if (!Why || Quiet > 8) Says = nullptr;
-		const double Wait = Patience + (Why && D.Runs() && Hand && (C.G == Gear::D || C.G == Gear::R) ? 2.5 : 0);      // on a slope the accelerator comes before the handbrake
+		const double Wait = Patience + (Why && D.Runs() && Hand && (Drives(C.G) || C.G == Gear::R) ? 2.5 : 0);      // on a slope the accelerator comes before the handbrake
 		if (Why && (Says || Vain > Wait)) Says = Why;                         // one thing after the other, until it goes
 		if (Why && Beginner && !Moved && D.Runs() && Still > 1.5) Says = Why;
 	}
