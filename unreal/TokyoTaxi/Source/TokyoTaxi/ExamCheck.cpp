@@ -243,6 +243,8 @@ void AExamCheck::AddCourse()
 	Look(TEXT("view_s"), FVector(30, 70, 13), FVector(15, 80, 0), 70);
 	Look(TEXT("view_crank"), FVector(50, 15, 12), FVector(37, 30, 0), 70);
 	Look(TEXT("view_hill"), FVector(75.5, 12, 4), FVector(84.5, 38, 1), 65);
+	Look(TEXT("view_slope_signal"), FVector(82.7, 29.5, 2.4), FVector(82.0, 47.6, 4.2), 60);
+	Look(TEXT("view_slope_foot"), FVector(82.6, 47.5, 3.0), FVector(84.4, 62, 0.9), 70);
 	Look(TEXT("view_rail"), FVector(51, 37, 2.2), FVector(62, 36.8, 1.2), 75);
 	Look(TEXT("view_signal"), FVector(22.65, 33, 1.4), FVector(23.4, 50, 2.6), 70);
 	Look(TEXT("view_start"), FVector(32, 107.8, 2.2), FVector(42, 114.8, 1.5), 75);
@@ -777,7 +779,11 @@ void AExamCheck::AddShows(bool bAll)
 	Look(TEXT("demo_s"), TEXT("s"), 4, 1.5);
 	Look(TEXT("demo_s_above"), TEXT("s"), 5, 1.2, 3);
 	Look(TEXT("demo_crank"), TEXT("crank"), 5, 1.5, 1);
-	Look(TEXT("demo_hill"), TEXT("hill"), 5, 2.0);
+	Look(TEXT("demo_hill_red"), TEXT("hill"), 5, 1.5);
+	Look(TEXT("demo_hill"), TEXT("hill"), 6, 2.0);
+	Look(TEXT("demo_hill_down"), TEXT("hill"), 9, 2.0);
+	Look(TEXT("demo_hill_foot"), TEXT("hill"), 11, 2.0);
+	Look(TEXT("demo_reverse"), TEXT("reverse"), 7, 6.0);
 	Look(TEXT("demo_rail"), TEXT("rail"), 5, 1.0);
 	// stopped, and taken over by the learner
 	Scenes.Add({TEXT("demo_stopped"), 0, Stay, 0, 0, 0, [](double T, AExamPawn& Me, sim::CarInput&) { Hold(Me, EKeys::Gamepad_FaceButton_Bottom, T > 0.5 && T < 0.7); }, [](double T, const AExamPawn&) { return T > 1.5; },

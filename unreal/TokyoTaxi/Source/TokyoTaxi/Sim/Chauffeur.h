@@ -391,7 +391,8 @@ private:
 			{
 				if (!A.Is || !A.Blind || A.On != N.On || A.Way != N.Way || A.Edge < B || A.Edge > E - 1) continue;
 				Cap_(Along(A.Edge) - 9, Along(A.Edge) + ((&A - &K.Arms[0]) % 2 ? K.Y1 - K.Y0 : K.X1 - K.X0) + 2.5, Has(Q, "slow_blind") ? 18 : 10);
-				if (!Has(Q, "look_blind")) { Group& U = Group_(A.Edge - (Has(Q, "slow_blind") ? 8.5 : 5)); Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); Put(U, Do::Clear); for (const See K2 : {See::Left, See::Right}) U.List.push_back({Do::Look, -1, (double)(int)K2, 0.6, 2.5}); }      // and again if it had to wait
+				if (!Has(Q, "look_blind")) { Group& U = Group_(A.Edge - (Has(Q, "slow_blind") ? 8.5 : 5)); Look(U, See::Left, 0.6); Look(U, See::Right, 0.6); Put(U, Do::Clear); for (const See K2 : {See::Left, See::Right}) U.List.push_back({Do::Look, -1, (double)(int)K2, 0.6, 2.5});      // and again if it had to wait, there or right before the edge
+					Group& V = Group_(A.Edge - 1.3); Put(V, Do::Clear); for (const See K2 : {See::Left, See::Right}) V.List.push_back({Do::Look, -1, (double)(int)K2, 0.5, 4.5}); Put(V, Do::Clear, 1); }
 			}
 		// lines
 		bool Stopped = false;

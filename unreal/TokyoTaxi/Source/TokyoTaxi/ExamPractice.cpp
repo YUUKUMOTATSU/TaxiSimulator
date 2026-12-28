@@ -263,7 +263,7 @@ bool AExamPawn::OpenFilm(sim::Replay&& R, int32 Line, bool bPlay, FFilm::EBack B
 		Kept = MakeUnique<FWas>();
 		Kept->Car = Car; Kept->Dash = Dash; Kept->Gauges = Gauges; Kept->Board = Board;
 		Kept->Blinker = Blinker; Kept->bHand = bHand; Kept->bHazard = bHazard; Kept->bSticky = bSticky; Kept->View = View; Kept->bTop = bTop;
-		if (Yard) { Kept->Clock = Yard->Sim.Clock.T; Kept->Rail = Yard->Rail; Kept->bNight = Yard->IsNight(); Kept->bRain = Yard->IsRaining(); }
+		if (Yard) { Kept->Clock = Yard->Sim.Clock.T; Kept->Slope = Yard->Sim.Clock.Slope; Kept->Rail = Yard->Rail; Kept->bNight = Yard->IsNight(); Kept->bRain = Yard->IsRaining(); }
 	}
 	Page = EPage::None; Ask = EAsk::None; bSheet = false;
 	Board.Ready();
@@ -299,7 +299,7 @@ void AExamPawn::CloseFilm()
 		Car = Kept->Car; Dash = Kept->Dash; Gauges = Kept->Gauges; Board = Kept->Board;
 		Blinker = Kept->Blinker; bHand = Kept->bHand; bHazard = Kept->bHazard; bSticky = Kept->bSticky;
 		SetView(Kept->View); bTop = Kept->bTop;
-		if (Yard) { Yard->Sim.Clock.T = Kept->Clock; Yard->Rail = Kept->Rail; Yard->Others->Live(); SetWeather(Kept->bNight, Kept->bRain); }
+		if (Yard) { Yard->Sim.Clock.T = Kept->Clock; Yard->Sim.Clock.Slope = Kept->Slope; Yard->Rail = Kept->Rail; Yard->Others->Live(); SetWeather(Kept->bNight, Kept->bRain); }
 		Kept.Reset();
 	}
 	LookYaw = LookPitch = FreeYaw = FreePitch = 0; Neck.Yaw = Neck.Pitch = 0;
@@ -360,7 +360,7 @@ void AExamPawn::Roll(float Dt)
 	Pedals.Throttle = S.Throttle; Pedals.Brake = S.Brake; Pedals.HandBrake = S.Hand;
 	LookYaw = S.Look; LookPitch = S.Nod;
 	if (!Yard) return;
-	Yard->Sim.Clock.T = S.Clock;
+	Yard->Sim.Clock.T = S.Clock; Yard->Sim.Clock.Slope.Show(S.Slope);
 	Yard->Others->Show(Film.R.Others(Film.T));
 	const sim::Crossing::Mode Want = S.Alarm ? sim::Crossing::Mode::On : sim::Crossing::Mode::Off;
 	if (Yard->Rail.Is != Want) Yard->Rail.Set(Want);

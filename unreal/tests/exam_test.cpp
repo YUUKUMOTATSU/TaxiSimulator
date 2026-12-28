@@ -68,6 +68,7 @@ static void Creep()
 	CHECK(Falls, "a light brake sets the creeping speed:%s km/h at 1.5, 3 and 4.5 %% pedal", Text.c_str());
 	R.For(3, Pedals(0, 0.08)); const double X = R.C.X; R.For(5, Pedals(0, 0.08)); CHECK(R.C.U == 0 && R.C.X == X, "8 %% pedal holds it still");
 	R.For(6, Pedals(0, 1)); CHECK(R.C.G == Gear::D && R.C.U == 0, "standing on the brake does not select reverse");
+	{ const auto Rolls = [](Gear G, double Kmh) { Run Q; Q.C.G = G; Q.C.U = Kmh / 3.6; Q.For(2, Pedals(0, 0)); return Q.C.Kmh(); }; const double A = Rolls(Gear::D, 30), B = Rolls(Gear::B, 30), E = Rolls(Gear::D, 10), F = Rolls(Gear::B, 10); CHECK(A - B > 2 && E - F > 0.3 && E - F < 2.5, "two seconds without a foot: from 30 to %.1f km/h in D and %.1f in B, from 10 to %.1f and %.1f", A, B, E, F); }
 	R.C.G = Gear::R; R.For(6, Pedals(0, 0)); CHECK(R.C.Kmh() < -3 && R.C.Kmh() > -7, "creeps backwards in R at %.1f km/h", R.C.Kmh());
 	R.For(2, Pedals(0, 0.2)); R.C.G = Gear::N; const double N = R.C.X; R.For(5, Pedals(0.5, 0)); CHECK(R.C.X == N, "N does not drive");
 	Run A, B; A.For(4, Pedals(0, 0.03), 1 / 30.); B.For(4, Pedals(0, 0.03), 1 / 144.); CHECK(std::abs(A.C.X - B.C.X) < 0.03, "the same at 30 and 144 fps within %.0f mm", std::abs(A.C.X - B.C.X) * 1000);

@@ -300,7 +300,7 @@ private:
 		if (T - Hands.At > 3) Hands.On = false;
 		const CarInput& In = O.O.In;
 		const double V = std::abs(C.Kmh());
-		const std::string F = In.Brake > 0.02 ? (Rest ? "hold" : O.O.Halt >= 0 || O.O.To < 1 ? "halt" : "brake") : In.Throttle > 0.02 ? (C.Kmh() > 9 && In.Throttle < 0.12 ? "keep" : "gas") : V > 8 ? "coast" : V > 0.3 ? "creep" : "rest";
+		const std::string F = In.Brake > 0.02 ? (Rest ? "hold" : C.G == Gear::R && In.Brake < 0.15 ? "creep" : O.O.Halt >= 0 || O.O.To < 1 ? "halt" : "brake") : In.Throttle > 0.02 ? (C.Kmh() > 9 && In.Throttle < 0.12 ? "keep" : "gas") : V > 8 ? "coast" : V > 0.3 ? "creep" : "rest";
 		if (F != Foot_) { Foot_ = F; FootT = 0; }
 		if ((FootT += Dt) > 0.25 && Feet.Key != F) Set(Feet, F);
 		if (F == "brake" && O.O.To > 0) Feet.Value = O.O.To;

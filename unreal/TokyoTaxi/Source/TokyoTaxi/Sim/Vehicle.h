@@ -136,7 +136,7 @@ struct Car
 			if (Thr < 0.02) { if (Manual || Brk < 0.02) F += Dir * Idle; }
 			else if (Manual) F = Dir * std::max(F * Dir, Idle);                // a light foot on the throttle never pulls less than none
 			F -= Clamp(1.5 - Thr / 0.04, 0, 1) * (U * 22.0 + Clamp((Sp - 1.5) / 1, 0, 1) * (U > 0 ? 1 : -1) * 170.0);      // regeneration when coasting; a light foot on the throttle takes it away little by little
-			if (G == Gear::B) F -= Clamp(1 - Thr / 0.08, 0, 1) * Clamp((U - 1.4) / 1.2, 0, 1) * 0.075 * S.Mass * 9.81;      // enough to hold it on a slope of 12 % at a walking pace, with the rest
+			if (G == Gear::B) F -= Clamp(1 - Thr / 0.08, 0, 1) * Clamp((U - 1.4) / 1.2, 0, 1) * (0.012 + 0.063 * Clamp((U - 3) / 6, 0, 1)) * S.Mass * 9.81;      // little at a walking pace: down the slope the brake is still needed
 		}
 		if (G == Gear::R && U < -7.5) F = std::max(F, 0.0);
 		Pull = Clamp(F / S.Traction, -1, 1);

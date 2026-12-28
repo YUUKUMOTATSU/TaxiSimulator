@@ -207,7 +207,7 @@ private:
 	void Shake(float Dt);                                                     // the pad in the hands
 	int32 CountLines(bool bHints) const;
 	/** The car as it was before the film. */
-	struct FWas { sim::Car Car; sim::Dash Dash; sim::Gauges Gauges; sim::Boarding Board; sim::Crossing Rail; double Clock = 0; int32 Blinker = 0, View = 0; bool bHand = true, bHazard = false, bSticky = false, bTop = false, bNight = false, bRain = false; };
+	struct FWas { sim::Car Car; sim::Dash Dash; sim::Gauges Gauges; sim::Boarding Board; sim::Crossing Rail; sim::Sensor Slope; double Clock = 0; int32 Blinker = 0, View = 0; bool bHand = true, bHazard = false, bSticky = false, bTop = false, bNight = false, bRain = false; };
 	TUniquePtr<FWas> Kept;
 	FFilm Film;
 	EPage Page = EPage::None;

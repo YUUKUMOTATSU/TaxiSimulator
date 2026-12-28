@@ -15,7 +15,7 @@ struct Sensor
 	enum class Mode { Stops, Goes, Turns } Is = Mode::Stops;      // red for everybody; for nobody; for every other one
 	bool There = false, Shut = false, Open = false;               // somebody is there; it is not green for him; the next one may go straight on
 	double T = 0, Stood = 0;
-	static constexpr double Amber = 2, Wait = 7, Most = 45;
+	static constexpr double Amber = 2, Wait = 10, Most = 45;
 
 	void Step(bool Near, bool Rests, double Dt)
 	{
@@ -24,6 +24,7 @@ struct Sensor
 		T += Dt; Stood = Rests ? Stood + Dt : 0;
 		if (Stood > Wait || T > Most) Shut = false;
 	}
+	void Show(Lamp L) { There = true; Shut = L != Lamp::Green; T = L == Lamp::Yellow ? 0 : Amber; }      // as it was, for a film
 	Lamp Now() const { return !Shut ? Lamp::Green : T < Amber ? Lamp::Yellow : Lamp::Red; }
 };
 
