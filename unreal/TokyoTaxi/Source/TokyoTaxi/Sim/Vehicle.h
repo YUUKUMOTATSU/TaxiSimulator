@@ -131,7 +131,7 @@ struct Car
 			const double Idle = S.Creep * Clamp((S.CreepTo - U * Dir) / S.CreepTo, 0, 1);
 			if (Thr < 0.02) { if (Manual || Brk < 0.02) F += Dir * Idle; }
 			else if (Manual) F = Dir * std::max(F * Dir, Idle);                // a light foot on the throttle never pulls less than none
-			if (Thr < 0.02) F -= U * 22.0 + (Sp > 2 ? (U > 0 ? 1 : -1) * 170.0 : 0);        // regeneration when coasting
+			F -= Clamp(1.5 - Thr / 0.04, 0, 1) * (U * 22.0 + Clamp((Sp - 1.5) / 1, 0, 1) * (U > 0 ? 1 : -1) * 170.0);      // regeneration when coasting; a light foot on the throttle takes it away little by little
 		}
 		if (G == Gear::R && U < -7.5) F = std::max(F, 0.0);
 		Pull = Clamp(F / S.Traction, -1, 1);

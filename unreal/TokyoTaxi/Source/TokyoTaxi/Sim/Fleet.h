@@ -34,7 +34,10 @@ struct Track
 		const double Q = std::clamp((S - First) / Step, 0.0, (double)P.size() - 1.001);
 		const size_t I = (size_t)Q;
 		const double K = Q - (double)I;
-		return {P[I].first + (P[I + 1].first - P[I].first) * K, P[I].second + (P[I + 1].second - P[I].second) * K};
+		// round, not from corner to corner: or the car would tremble in every bend
+		const Point &A = P[I ? I - 1 : 0], &B = P[I], &C = P[I + 1], &D = P[std::min(I + 2, P.size() - 1)];
+		const auto Curve = [K](double A, double B, double C, double D) { return B + 0.5 * K * (C - A + K * (2 * A - 5 * B + 4 * C - D + K * (3 * (B - C) + D - A))); };
+		return {Curve(A.first, B.first, C.first, D.first), Curve(A.second, B.second, C.second, D.second)};
 	}
 	double Heading(double S) const { const Point A = At(S - 0.4), B = At(S + 0.4); return std::atan2(B.second - A.second, B.first - A.first); }
 	void Drop(double To)                        // what lies far behind
@@ -318,7 +321,7 @@ private:
 		const double D = Lane(R.Side(C.N.Way)), V = Speed(C, C.N);
 		for (double S = C.Tail; S < To;)
 		{
-			S = std::min(S + 0.5, To);
+			S = std::min(S + 0.1, To);
 			double Q = D, Cap = V, More = 0;
 			for (size_t I = 0; I < Map->Blocks.size(); ++I)
 			{
@@ -359,7 +362,7 @@ private:
 		Straight(C, Along - Cut, Along - Cut);
 		const double Cx = X.first - Cut * std::cos(A) - (Turn > 0 ? 1 : -1) * Rad * std::sin(A), Cy = X.second - Cut * std::sin(A) + (Turn > 0 ? 1 : -1) * Rad * std::cos(A);
 		const double Cap = std::sqrt(1.5 * Rad);
-		const int N = std::max(4, (int)(std::abs(Turn) * Rad / 0.4));
+		const int N = std::max(4, (int)(std::abs(Turn) * Rad / 0.05));
 		for (int I = 1; I <= N; ++I) { const double H = A + Turn * I / N; Lay(C, {Cx + (Turn > 0 ? 1 : -1) * Rad * std::sin(H), Cy - (Turn > 0 ? 1 : -1) * Rad * std::cos(H)}, Cap); }
 		C.N = M->To; C.Tail = (X.first - V.first) * std::cos(B) + (X.second - V.second) * std::sin(B) + Cut; C.Came = C.Tail; C.Aside = 0;
 	}
@@ -526,12 +529,14 @@ private:
 		const double Turn = std::sin(Hb - Ha);
 		if (std::abs(Turn) > 0.5) { const double L = ((Q.first - P.first) * std::sin(Hb) - (Q.second - P.second) * std::cos(Hb)) / Turn; C.push_back({P.first + L * std::cos(Ha), P.second + L * std::sin(Ha), Turn > 0 ? 4.4 : 5.9}); }
 		C.push_back({Q.first + 6 * std::cos(Hb), Q.second + 6 * std::sin(Hb), 0});
-		const Outline W = Bent(C);
+		const Outline W = Bent(C, FineLine);
 		Outline O;
+		double Next = 0;                                                      // metres to the next point
 		for (size_t I = 1; I < W.size(); ++I)
 		{
 			const double L = std::hypot(W[I].first - W[I - 1].first, W[I].second - W[I - 1].second);
-			for (double S = 0; S < L; S += 0.35) { const Point X = {W[I - 1].first + (W[I].first - W[I - 1].first) * S / L, W[I - 1].second + (W[I].second - W[I - 1].second) * S / L}; if (X.first > K.X0 - 1.5 && X.first < K.X1 + 1.5 && X.second > K.Y0 - 1.5 && X.second < K.Y1 + 1.5) O.push_back(X); }
+			for (; Next < L; Next += 0.35) { const Point X = {W[I - 1].first + (W[I].first - W[I - 1].first) * Next / L, W[I - 1].second + (W[I].second - W[I - 1].second) * Next / L}; if (X.first > K.X0 - 1.5 && X.first < K.X1 + 1.5 && X.second > K.Y0 - 1.5 && X.second < K.Y1 + 1.5) O.push_back(X); }
+			Next -= L;
 		}
 		return Ways[Key] = O;
 	}

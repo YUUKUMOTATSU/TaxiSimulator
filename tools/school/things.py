@@ -104,6 +104,23 @@ def signs():
         yield P.done()
 
 
+NUMBERS = 35                                                             # places of the course that have one
+
+
+def numbers():
+    """A white box on a post with the number of the place in a ring, the same on all four sides: whoever comes, from wherever, reads it."""
+    a, z0, z1 = .21, 1.12, 1.56
+    for k in range(1, NUMBERS + 1):
+        P = Part(f"number_{k}")
+        P.m.cyl(X, .11, 0, .03, "galv", 18), P.m.cyl(X, .03, .03, z0, "galv", 14)
+        P.b(X, -a, a, -a, a, z0, z1, "sign_paper", .012), P.b(X, -a - .012, a + .012, -a - .012, a + .012, z1, z1 + .022, "alu", .006), P.b(X, -a - .008, a + .008, -a - .008, a + .008, z0 - .016, z0, "alu", .005)
+        for x, y, s, c in ((0, -a, 1, 0), (a, 0, 0, 1), (0, a, -1, 0), (-a, 0, 0, -1)):
+            f = Frame((x, y, (z0 + z1) / 2), (s, c, 0))
+            stamp(P.m, f, Point(0, 0).buffer(.188, 32).difference(Point(0, 0).buffer(.172, 32)), "sign_ink", .0012)
+            letters(P, f, 0, 0, str(k), .25 if k > 9 else .28, "sign_ink", d=.0004, font=LATIN_SANS, depth=.0012, gap=1.0)
+        yield P.done()
+
+
 # ------------------------------------------------------------------ level crossing
 def crossing():
     P = Part("rail_alarm")                                               # crossbuck, two red lamps, bell
@@ -332,7 +349,7 @@ def drawn_trees():
 def build(car_meshes):
     """[(mesh, kind)] of everything."""
     out = []
-    for P in (*signs(), *crossing(), *obstacles(), yard_lamp(), trees.hedge() if trees.there() else hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), *yard.build(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), *(trees.all_() if trees.there() else drawn_trees())):
+    for P in (*signs(), *numbers(), *crossing(), *obstacles(), yard_lamp(), trees.hedge() if trees.there() else hedge(), blades("grass_tuft", 210, .31, .02, .06, .006, 1.2, "grass_blade"), blades("weed", 26, .035, .03, .11, .007, 1.6, "weed_leaf"), fence(), *yard.build(), *town.build(), street.signal(), street.signal(True), street.signal_pole(3.2), street.ped_post(), *(trees.all_() if trees.there() else drawn_trees())):
         out.append((P.m, "props"))
         if P.g.n:
             out.append((P.g, "props"))

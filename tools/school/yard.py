@@ -117,20 +117,20 @@ def car_roof():
 
 
 def walkway():
-    """4 m of covered way along x, 3.7 m wide, open towards the course (-y): people wait here for their car."""
+    """4 m of covered way along x, 3.1 m wide, open towards the course (-y): people wait here for their car."""
     P = Part("walkway")
-    P.b(X, -2.0, 2.0, -1.78, 1.78, -.08, .09, "paver_light", .012)
-    P.b(X, -2.005, 2.005, -1.85, 1.85, 2.60, 2.72, "side_grey", .008), P.b(X, -2.0, 2.0, -1.80, 1.80, 2.72, 2.735, "roof_flat", .003)
-    for y in (-1.85, 1.85):
+    P.b(X, -2.0, 2.0, -1.42, 1.48, -.08, .09, "paver_light", .012)
+    P.b(X, -2.005, 2.005, -1.55, 1.55, 2.60, 2.72, "side_grey", .008), P.b(X, -2.0, 2.0, -1.50, 1.50, 2.72, 2.735, "roof_flat", .003)
+    for y in (-1.55, 1.55):
         P.b(X, -2.004, 2.004, y - .02, y + .02, 2.52, 2.76, "alu", .006)
-    for y in (-1.6, 1.6):
+    for y in (-1.3, 1.3):
         P.m.cyl(X.at(-1.95, y, 0), .05, .09, 2.6, "alu", 18), P.m.cyl(X.at(-1.95, y, 0), .085, .09, .105, "alu", 18)
-    P.b(X, -1.99, -1.91, -1.75, 1.75, 2.48, 2.60, "alu", .008)
+    P.b(X, -1.99, -1.91, -1.45, 1.45, 2.48, 2.60, "alu", .008)
     for z in (.55, 1.0):                                                 # a rail towards the road
-        P.m.tube([[-1.95, -1.6, z], [2.05, -1.6, z]], .021 if z > .9 else .015, "alu", 10, caps=False)
-    P.b(X, -2.0, 2.0, 1.60, 1.68, .09, 1.15, "side_cream", .008), P.b(X, -2.0, 2.0, 1.57, 1.71, 1.15, 1.19, "alu", .006)
+        P.m.tube([[-1.95, -1.3, z], [2.05, -1.3, z]], .021 if z > .9 else .015, "alu", 10, caps=False)
+    P.b(X, -2.0, 2.0, 1.30, 1.38, .09, 1.15, "side_cream", .008), P.b(X, -2.0, 2.0, 1.27, 1.41, 1.15, 1.19, "alu", .006)
     P.b(X, -.6, .6, -.08, .08, 2.575, 2.601, "yard_lens", .003), P.b(X, -.64, .64, -.11, .11, 2.59, 2.602, "unit_white", .003)
-    f = Frame((0, 1.42, 0), (1, 0, 0))
+    f = Frame((0, 1.12, 0), (1, 0, 0))
     for s in (-1.0, 1.0):
         P.b(f, s - .03, s + .03, -.17, .19, .09, .46, "pane_dark", .008)
     for k in range(4):

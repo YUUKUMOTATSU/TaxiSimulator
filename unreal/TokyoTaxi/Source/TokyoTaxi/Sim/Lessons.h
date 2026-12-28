@@ -14,7 +14,7 @@ struct Plan                                     // writes a lesson down in the o
 	Lesson L;
 	double S = 0;                               // where the last act was, metres of the bumper along the way
 
-	Plan(const std::string& Id, const std::vector<Corner>& Way, double Kmh = 12) { L.Id = Id; L.Kmh = Kmh; L.Ways.push_back(Bent(Way)); }
+	Plan(const std::string& Id, const std::vector<Corner>& Way, double Kmh = 12) { L.Id = Id; L.Kmh = Kmh; L.Ways.push_back(Bent(Way, FineLine)); }
 	double Along(bool Vertical, double V) const // the next place where the way crosses this line
 	{
 		const Outline& W = L.Ways.back();
@@ -94,6 +94,7 @@ private:
 			Lesson L = Make(K);
 			const Rule* R = Book.Find(K);
 			L.Id = std::string(Name) + "：" + (R ? R->Zh : K);
+			L.Jerky = true;                         // the slips are measured to the centimetre: hands and feet that do exactly what they are told
 			if (L.Want.empty()) L.Want = {K};
 			if (R) { L.Score = R->Is == Rule::Kind::Plain ? 100 - R->Points : 100; L.Ends = R->Is == Rule::Kind::Stop; }
 			for (const std::string& Q : L.Want) if (Q != K) if (const Rule* O = Book.Find(Q)) L.Score -= O->Is == Rule::Kind::Plain ? O->Points : 0;
@@ -151,7 +152,7 @@ private:
 		if (M != "change_signal_none" && M != "change_signal_late") P.Y(38).Blink(-1);
 		P.Y(42).Change(-1);
 		if (M == "change_signal_late") P.Y(50.5).Blink(-1);
-		if (M == "change_signal_kept") return P.L.Ways[0] = Bent({{2.45, 20, 0}, {2.45, 52, 25}, {3.98, 61, 25}, {3.98, 106, 0}}), P.Y(82).Blink(0).Y(90).Stop(), P.L;
+		if (M == "change_signal_kept") return P.L.Ways[0] = Bent({{2.45, 20, 0}, {2.45, 52, 25}, {3.98, 61, 25}, {3.98, 106, 0}}, FineLine), P.Y(82).Blink(0).Y(90).Stop(), P.L;
 		if (M != "change_signal_none") P.Y(M == "change_signal_early" ? 57 : 68.5).Blink(0);
 		P.Y(69.5).Blink(1);
 		if (M != "look_change") P.Y(74).Change(1);
@@ -265,7 +266,7 @@ private:
 		if (M == "kerb_touch" || M == "kerb_up" || M == "kerb_far")           // the left front wheel against the side of the main road
 		{
 			Plan P("", M == "kerb_touch" ? std::vector<Corner>{{22.45, 59.1, 0}, {22.45, 81.1, 15}, {19.75, 101.1, 0}} : std::vector<Corner>{{22.45, 59.1, 0}, {22.45, 85.1, 6}, {14.0, 101.1, 0}}, 12);
-			P.L.Ways.push_back(Bent({{22.45, 59.1, 0}, {22.45, 105.1, 0}}));
+			P.L.Ways.push_back(Bent({{22.45, 59.1, 0}, {22.45, 105.1, 0}}, FineLine));
 			P.L.Caps = {{22, 60, M == "kerb_touch" ? 2.0 : 7.0}};
 			P.Go().Put(Do::Kerb, M == "kerb_touch" ? 0 : M == "kerb_up" ? 0.75 : 1.6);
 			if (M == "kerb_far") return P.L;
@@ -503,7 +504,7 @@ private:
 	}
 
 	// ---- the list of tests in the plan of the game
-	void Add(Lesson L, const char* Id, std::vector<std::string> Want, int Score, bool Ends = false) { L.Id = std::string("清单：") + Id; L.Want = Want; L.Score = Score; L.Ends = Ends; All.push_back(L); }
+	void Add(Lesson L, const char* Id, std::vector<std::string> Want, int Score, bool Ends = false) { L.Id = std::string("清单：") + Id; L.Want = Want; L.Score = Score; L.Ends = Ends; L.Jerky = true; All.push_back(L); }
 	Lesson Forget(int Times) const              // three changes of lane: out, back in behind the parked car, out again on the next side
 	{
 		Plan P("", {{2.45, 20, 0}, {2.45, 52, 25}, {3.98, 61, 25}, {3.98, 80, 25}, {2.45, 89, 25}, {2.45, 112.3, 16.4}, {31, 112.3, 25}, {42, 111.25, 25}, {80, 111.25, 0}});

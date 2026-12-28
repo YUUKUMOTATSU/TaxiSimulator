@@ -117,19 +117,19 @@ void AExamYard::Build()
 	FBuilder B, Stains, Field;                                                // Field: the meadow, kilometres wide; it casts no shadow, or the shadow maps would have to cover all of it
 	if (Sim.Outer)
 	{
-		// the ground around the course lies as high as its kerb: seen from the middle every piece of the edge has its own strip of meadow behind it
+		// the ground around the course lies as high as its kerb: one piece with a hole from the edge to a box round it, and four from there to the horizon
 		const sim::Island& I = Sim.Islands[0];
+		const double X0 = I.X0 - 30, Y0 = I.Y0 - 30, X1 = I.X1 + 30, Y1 = I.Y1 + 30;
+		TArray<FVector> Road, Hole;
+		for (const Point& P : I.Pts) Road.Add(FVector(P.first, P.second, 0));
 		const Outline Out = Inset(I.Pts, -0.15);
-		double Mx = 0, My = 0;
-		for (const Point& P : I.Pts) { Mx += P.first / I.Pts.size(); My += P.second / I.Pts.size(); }
-		const auto Away = [Mx, My](const Point& P) { const double L = std::hypot(P.first - Mx, P.second - My); return FVector(Mx + (P.first - Mx) / L * Far, My + (P.second - My) / L * Far, 0); };
-		B.Flat(TEXT("asphalt"), I.Pts, 0);
-		for (size_t K = 0, J = I.Pts.size() - 1; K < I.Pts.size(); J = K++)
-		{
-			const Point &R = Out[K], &S = Out[J];
-			const FVector Up(0, 0, I.High);
-			Field.Face(TEXT("lawn"), {FVector(R.first, R.second, I.High), FVector(S.first, S.second, I.High), Away(S) + Up, Away(R) + Up}, false);
-		}
+		for (size_t K = Out.size(); K-- > 0;) Hole.Add(FVector(Out[K].first, Out[K].second, I.High));
+		B.Cover(TEXT("asphalt"), {Road});
+		Field.Cover(TEXT("lawn"), {{FVector(X0, Y0, I.High), FVector(X1, Y0, I.High), FVector(X1, Y1, I.High), FVector(X0, Y1, I.High)}, Hole});
+		Field.Flat(TEXT("lawn"), {{-Far, -Far}, {Far, -Far}, {X1, Y0}, {X0, Y0}}, I.High);
+		Field.Flat(TEXT("lawn"), {{Far, -Far}, {Far, Far}, {X1, Y1}, {X1, Y0}}, I.High);
+		Field.Flat(TEXT("lawn"), {{Far, Far}, {-Far, Far}, {X0, Y1}, {X1, Y1}}, I.High);
+		Field.Flat(TEXT("lawn"), {{-Far, Far}, {-Far, -Far}, {X0, Y0}, {X0, Y1}}, I.High);
 		Ground::Kerb(B, Stains, I, [](size_t) { return 0.0; });
 	}
 	else
@@ -149,7 +149,7 @@ void AExamYard::Build()
 		const auto Foot = [&](size_t K) { return Base(I.Pts[K].first, I.Pts[K].second, Mx, My); };
 		for (size_t K = 0; K < I.Pts.size(); ++K) Top.Add(FVector(In[K].first, In[K].second, Foot(K) + I.High));
 		Ground::Kerb(B, Stains, I, Foot);
-		B.Face(*Say(I.Top), Top, false);
+		B.Cover(*Say(I.Top), {Top});
 	}
 	for (const sim::Ramp& R : Sim.Ramps)
 	{

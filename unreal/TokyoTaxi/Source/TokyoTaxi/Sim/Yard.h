@@ -12,7 +12,7 @@ namespace sim
 // Outline with rounded corners: every point is x, y and the radius there (0: sharp). Steps per corner; 0: as many as it takes to stay within 2 mm of the arc.
 // Only: this one corner, for lines that do not close.
 struct Corner { double X, Y, R; };
-inline std::vector<std::pair<double, double>> Rounded(const std::vector<Corner>& C, int Steps = 8, int Only = -1)
+inline std::vector<std::pair<double, double>> Rounded(const std::vector<Corner>& C, int Steps = 8, int Only = -1, double Slack = 0.002)
 {
 	std::vector<std::pair<double, double>> O;
 	const size_t N = C.size();
@@ -26,7 +26,7 @@ inline std::vector<std::pair<double, double>> Rounded(const std::vector<Corner>&
 		if (Q.R <= 0 || Half > 1.55 || Cut > std::min(La, Lb) + 1e-6) { O.push_back({Q.X, Q.Y}); continue; }
 		const double Mx = Ax + Bx, My = Ay + By, M = std::hypot(Mx, My), Far = Q.R / std::sin(Half), Cx = Q.X + Mx / M * Far, Cy = Q.Y + My / M * Far;
 		const double A0 = std::atan2(Q.Y + Ay * Cut - Cy, Q.X + Ax * Cut - Cx), Turn = Wrap(std::atan2(Q.Y + By * Cut - Cy, Q.X + Bx * Cut - Cx) - A0);
-		const int M1 = Steps > 0 ? Steps : std::max(2, (int)std::ceil(std::abs(Turn) / 2 / std::acos(1 - std::min(0.002 / Q.R, 0.3))));
+		const int M1 = Steps > 0 ? Steps : std::max(2, (int)std::ceil(std::abs(Turn) / 2 / std::acos(1 - std::min(Slack / Q.R, 0.3))));
 		for (int K = 0; K <= M1; ++K) O.push_back({Cx + Q.R * std::cos(A0 + Turn * K / M1), Cy + Q.R * std::sin(A0 + Turn * K / M1)});
 	}
 	return O;
@@ -55,12 +55,14 @@ struct Island                                   // raised area with a kerb all r
 		double Best = 1e18;
 		for (size_t I = 0, J = Pts.size() - 1; I < Pts.size(); J = I++)
 		{
-			const double Ax = Pts[J].first, Ay = Pts[J].second, Dx = Pts[I].first - Ax, Dy = Pts[I].second - Ay;
-			const double T = Clamp(((X - Ax) * Dx + (Y - Ay) * Dy) / std::max(Dx * Dx + Dy * Dy, 1e-12), 0, 1);
-			const double Qx = Ax + Dx * T, Qy = Ay + Dy * T, D = std::hypot(X - Qx, Y - Qy);
+			const double Ax = Pts[J].first, Ay = Pts[J].second, Bx = Pts[I].first, By = Pts[I].second;
+			const double Ox = std::max(std::max(std::min(Ax, Bx) - X, X - std::max(Ax, Bx)), 0.0), Oy = std::max(std::max(std::min(Ay, By) - Y, Y - std::max(Ay, By)), 0.0);
+			if (Ox * Ox + Oy * Oy >= Best) continue;                          // not even the box round this piece is near enough: four wheels ask for this a thousand times a second
+			const double Dx = Bx - Ax, Dy = By - Ay, T = Clamp(((X - Ax) * Dx + (Y - Ay) * Dy) / std::max(Dx * Dx + Dy * Dy, 1e-12), 0, 1);
+			const double Qx = Ax + Dx * T, Qy = Ay + Dy * T, D = (X - Qx) * (X - Qx) + (Y - Qy) * (Y - Qy);
 			if (D < Best) { Best = D; Ex = Qx; Ey = Qy; }
 		}
-		return Best;
+		return std::sqrt(Best);
 	}
 };
 

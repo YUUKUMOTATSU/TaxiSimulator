@@ -236,7 +236,7 @@ void AExamCheck::AddCourse()
 	{
 		FScene S{TEXT("course_built"), 0, 40, 114.15, 0, 1, [](double, AExamPawn&, sim::CarInput& In) { In.Brake = 0.5; }, [](double T, const AExamPawn&) { return T > 6; },
 			[](const AExamPawn& Me, FString& F) { const AExamYard& Y = *Me.GetYard(); F = FString::Printf(TEXT("%d kerbs, %d things, %d boxes to run into, %d meshes missing, signals %s"), (int32)Y.Sim.Islands.size(), (int32)Y.Sim.Props.size(), (int32)Y.Sim.Solids.size(), Y.MissingMeshes, *Y.SignalsNow()); return Y.MissingMeshes == 0 && Y.Sim.Routes.size() > 10; }};
-		S.From = FVector(44, 57, 150); S.To = FVector(44, 57.1, 0); S.Angle = 60;
+		S.From = FVector(61, 57, 150); S.To = FVector(61, 57.1, 0); S.Angle = 60;
 		Scenes.Add(S);
 	}
 	Look(TEXT("view_south"), FVector(-14, -26, 34), FVector(44, 50, 0), 70);
@@ -247,6 +247,10 @@ void AExamCheck::AddCourse()
 	Look(TEXT("view_rail"), FVector(51, 37, 2.2), FVector(62, 36.8, 1.2), 75);
 	Look(TEXT("view_signal"), FVector(22.65, 33, 1.4), FVector(23.4, 50, 2.6), 70);
 	Look(TEXT("view_start"), FVector(32, 107.8, 2.2), FVector(42, 114.8, 1.5), 75);
+	Look(TEXT("view_riders"), FVector(79, 66, 15), FVector(106, 82, 0), 75);
+	Look(TEXT("view_number"), FVector(27.2, 70.4, 1.35), FVector(31.2, 73.6, 1.2), 60);
+	Look(TEXT("view_roof"), FVector(7.2, 22, 2.0), FVector(-1.4, 38, 0.8), 70);
+	Look(TEXT("view_park"), FVector(3.5, 9, 8), FVector(15, 27, 0), 70);
 
 	// half way round the bends, from the driver's seat and from above; one that names the same way as the scene before goes on from there
 	static const struct { const TCHAR* Name; const char* Way; int32 Spot; double At; int32 View; } Stops[] =

@@ -164,10 +164,11 @@ struct World
 		if (Verbose && Seconds > CarsFrom && Seconds < CarsTo && std::fmod(Seconds, 0.5) < Dt) for (const Mover& K : M.Them.Near) if (!K.Walks) { char Q[200]; std::snprintf(Q, sizeof Q, "             car %d (%.1f, %.1f) %.0f deg %.1f m/s rest %.1f  %s\n", K.Id, K.X, K.Y, K.Yaw * 57.3, K.V, Rest_.Cars[(size_t)K.Id].Rest, Rest_.Cars[(size_t)K.Id].Cause.c_str()); Story += Q; }
 		if (Verbose) for (const Bother& B : M.Them.Bothers) if (B.Brake > 0.4) { const Mover K = Rest_.Body((size_t)B.Car); char Q[200]; std::snprintf(Q, sizeof Q, "      %6.2f s  car %d (%.1f, %.1f) %.0f deg %.1f m/s brakes %.2f, %s  %s\n", Seconds, B.Car, K.X, K.Y, K.Yaw * 57.3, K.V, B.Brake, B.Is == Bother::Why::Behind ? "behind" : B.Is == Bother::Why::Oncoming ? "oncoming" : "crossing", Rest_.Cars[(size_t)B.Car].Cause.c_str()); Story += Q; }
 		const bool Was_ = Ex.Helping;
-		std::vector<Solid> Things = Y.Solids;
-		for (const Mover& K : M.Them.Near) { Things.push_back(Fleet::Shape(K)); const double Q = Things.back().Gap(Me().X, Me().Y, C.Yaw, Hull.Long / 2, Hull.Wide / 2); if (Q < Nearest) { Nearest = Q; if (Q < 0.6) { char Z[200]; std::snprintf(Z, sizeof Z, "      %6.2f s  nearer %.2f m: %s%d (%.1f, %.1f) %.0f deg %.1f m/s, I (%.1f, %.1f) %.0f deg %.1f km/h\n", Seconds, Q, K.Walks ? "person " : "car ", K.Id, K.X, K.Y, K.Yaw * 57.3, K.V, Me().X, Me().Y, C.Yaw * 57.3, C.Kmh()); Story += Z; } } }
-		for (const Solid& S : Things)
+		std::vector<Solid> Moves;                                             // no copy of all that stands there: that took longer than the rest of the step
+		for (const Mover& K : M.Them.Near) { Moves.push_back(Fleet::Shape(K)); const double Q = Moves.back().Gap(Me().X, Me().Y, C.Yaw, Hull.Long / 2, Hull.Wide / 2); if (Q < Nearest) { Nearest = Q; if (Q < 0.6) { char Z[200]; std::snprintf(Z, sizeof Z, "      %6.2f s  nearer %.2f m: %s%d (%.1f, %.1f) %.0f deg %.1f m/s, I (%.1f, %.1f) %.0f deg %.1f km/h\n", Seconds, Q, K.Walks ? "person " : "car ", K.Id, K.X, K.Y, K.Yaw * 57.3, K.V, Me().X, Me().Y, C.Yaw * 57.3, C.Kmh()); Story += Z; } } }
+		for (size_t I = 0; I < Y.Solids.size() + Moves.size(); ++I)
 		{
+			const Solid& S = I < Y.Solids.size() ? Y.Solids[I] : Moves[I - Y.Solids.size()];
 			const double B = Hull.Nose + School.Front - Hull.Long / 2;
 			if (std::abs(S.X - C.X) > 60 || std::abs(S.Y - C.Y) > 60 || S.Gap(C.X + B * std::cos(C.Yaw), C.Y + B * std::sin(C.Yaw), C.Yaw, Hull.Long / 2, Hull.Wide / 2) > 0) continue;
 			const double V = std::abs(C.U);

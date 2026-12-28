@@ -1,4 +1,5 @@
 #include "ExamGround.h"
+#include "CompGeom/Delaunay2.h"
 
 namespace Ground
 {
@@ -60,6 +61,29 @@ Outline Inset(const Outline& P, double D)
 		O.push_back({B.first + (Nx + Mx) * K, B.second + (Ny + My) * K});
 	}
 	return O;
+}
+
+void FBuilder::Cover(const TCHAR* Material, const TArray<TArray<FVector>>& Rings)
+{
+	using namespace UE::Geometry;
+	TArray<FVector2d> P;
+	TArray<FVector> At;
+	TArray<FIndex2i> Edges;
+	for (const TArray<FVector>& R : Rings)
+	{
+		const int32 First = P.Num();
+		for (int32 I = 0, J = R.Num() - 1; I < R.Num(); J = I++) { P.Add(FVector2d(R[I].X, R[I].Y)); At.Add(R[I]); Edges.Add(FIndex2i(First + J, First + I)); }
+	}
+	FDelaunay2 Net;
+	TArray<FIndex3i> Pieces;
+	if (Net.Triangulate(P, Edges)) Net.GetFilledTriangles(Pieces, Edges, FDelaunay2::EFillMode::PositiveWinding);
+	else Net.GetFilledTrianglesGeneralizedWinding(Pieces, P, Edges, FDelaunay2::EFillMode::PositiveWinding);      // an edge that has been moved inwards may cross itself in a sharp corner
+	for (const FIndex3i& T : Pieces)
+	{
+		const FVector &A = At[T.A], &B = At[T.B], &C = At[T.C];
+		const double Area = FVector::CrossProduct(B - A, C - A).Z;
+		if (FMath::Abs(Area) > 1e-7) Face(Material, Area > 0 ? TArray<FVector>{A, B, C} : TArray<FVector>{A, C, B}, false);
+	}
 }
 
 void FBuilder::Stain(const TCHAR* Material, const FVector (&P)[4], const FVector2f (&Uv)[4])

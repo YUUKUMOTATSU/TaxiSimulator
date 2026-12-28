@@ -34,7 +34,7 @@ struct Lesson
 	double Clock = 0, Traction = 0;             // signals at the start, seconds; a stronger engine
 	bool Cold = false, Exam = false;            // engine off and belt open at the start; falling below the pass mark ends it
 	bool Dark = false, Lights = true;           // at night, with the headlamps on
-	bool Alarm = false, Sticky = false, Hard = false;      // the crossing rings; the blinker does not spring back; brakes in one go
+	bool Alarm = false, Sticky = false, Hard = false, Jerky = false;      // the crossing rings; the blinker does not spring back; brakes in one go; hands and feet that jump
 };
 
 struct Orders                                   // what hands, feet and eyes do now; the switches only when they are touched
@@ -44,6 +44,17 @@ struct Orders                                   // what hands, feet and eyes do 
 	std::vector<Act> Touched;                   // Blink, Hand, Shift, Door, Window, Belt, Key
 	int Gaze = -1, Halt = -1; double To = -1;   // for whoever explains it: the act it looks for, the act it is stopping for, and the speed it slows down to, km/h; -1: none
 	bool Over = false;
+};
+
+// A hand on the wheel or a foot on a pedal: follows what it wants to do smoothly and no faster than a person can. Quick: 1/s; Most: of the whole way in a second.
+struct Limb
+{
+	double At = 0, V = 0;
+	double Step(double Want, double Quick, double Most, double Dt)
+	{
+		for (int N = std::max(1, (int)std::ceil(Dt / 0.01)), I = 0; I < N; ++I) { const double H = Dt / N; V = Clamp(V + (Quick * Quick * (Want - At) - 2 * Quick * V) * H, -Most, Most); At += V * H; }
+		return At;
+	}
 };
 
 struct Pupil
@@ -68,7 +79,7 @@ struct Pupil
 	{
 		Orders O;
 		Eye.R = &Now_;                                                        // also after a copy
-		const CarInput Wheel = Eye.Step(C);
+		const CarInput Wheel = Eye.Step(C, L->Jerky ? 0 : 2 / Grasp);
 		const double S = Eye.At + Front;
 		const bool Rest = std::abs(C.U) < 0.01;
 		Slope = G.Slope;
@@ -113,7 +124,7 @@ struct Pupil
 				Busy = A.A == 2 ? Behind : !Free;
 				if (Busy && A.A == 1) for (size_t I = Next; I-- > 0;) if (L->Acts[I].What == Act::Do::Clear) { Next = I; Passed = 0; Stage = 0; break; }
 				break;
-			case Act::Do::Raw: Busy = (Passed += Dt) <= A.C; if (Busy) { In.Throttle = A.A; In.Brake = A.B; } else { Hold = A.A; Held = false; } break;
+			case Act::Do::Raw: Busy = (Passed += Dt) <= A.C; if (Busy) { In.Throttle = A.A; In.Brake = A.B; } else { Hold = L->Jerky ? A.A : std::min(A.A, 0.12 + std::max(0.0, Slope) * 3); Held = false; } break;
 			case Act::Do::Kerb:                                               // on until a wheel touches (A = 0) or has gone up and this far
 			{
 				double Way = -1;
@@ -145,6 +156,7 @@ struct Pupil
 			}
 		}
 		else Away = Ahead = 0;
+		Limbs(C, In, Own, Dt);
 		O.Over = Next >= L->Acts.size() && Glances.empty();
 		return O;
 	}
@@ -160,6 +172,18 @@ private:
 	double Slope = 0, Foot = 0.25, Passed = 0, Hold = 0, From = 0, Pump = 0, Stood = 0, Run = 0, Time = 0, Away = 0, Ahead = 0;
 	int Stage = 0, Tap = 0;                     // of the act; of slowing down: 1 a light touch, 2 off again, 3 properly
 
+	static constexpr double Grasp = 10;         // how quickly the hands follow, 1/s
+	Limb Hands, Gas, Pedal;
+	// A person turns the wheel in one go, not while the car stands, and does not hop about on the pedals.
+	void Limbs(const Car& C, CarInput& In, bool Own, double Dt)
+	{
+		if (L->Jerky) Hands = {In.Steer, 0};
+		In.Steer = Hands.Step(std::abs(C.U) < 0.03 ? Hands.At : In.Steer, Grasp, 0.9, Dt);
+		if (Own || L->Jerky) { Gas = {In.Throttle, 0}; Pedal = {In.Brake, 0}; return; }      // exactly so
+		In.Throttle = In.Brake > 0.02 ? (Gas = Limb()).At : std::max(0.0, Gas.Step(In.Throttle, 9, 2, Dt));
+		In.Brake = std::max(0.0, Pedal.Step(In.Brake, 18, 4, Dt));
+	}
+
 	void Take(size_t I) { Now_.Way = L->Ways[I]; Now_.Kmh = L->Kmh; Eye = Pilot(&Now_); }
 
 	// Up to the speed that everything ahead allows, and down again in good time; from 20 km/h with a first light touch.
@@ -167,7 +191,7 @@ private:
 	{
 		const double V = std::max(0.0, C.U), Reach = Clamp(0.9 + 0.55 * V, 1.3, 7);
 		double Want = L->Kmh / 3.6, Need = 0;
-		const auto Limit = [&](double Gap, double Speed) { if (Gap <= 0) Want = std::min(Want, Speed); if (V > Speed) { const double A = (V * V - Speed * Speed) / (2 * std::max(Gap, Speed > 1 && V < Speed + 0.2 ? 1 : 0.05)); if (A > Need) { Need = A; O.To = Speed * 3.6; } } Want = std::min(Want, std::sqrt(Speed * Speed + 2 * 1.3 * std::max(Gap, 0.0))); };
+		const auto Limit = [&](double Gap, double Speed) { if (Gap <= 0) Want = std::min(Want, Speed); if (V > Speed + (Gap <= 0 && Speed > 1 && !L->Jerky ? 0.5 : 0)) { const double A = (V * V - Speed * Speed) / (2 * std::max(Gap, Speed > 1 && V < Speed + 0.2 ? 1 : 0.05)); if (A > Need) { Need = A; O.To = Speed * 3.6; } } Want = std::min(Want, std::sqrt(Speed * Speed + 2 * 1.3 * std::max(Gap, 0.0))); };
 		for (const Cap& Q : L->Caps) if (S < Q.To) Limit(Q.From - S, Q.Kmh / 3.6);
 		double First = 1e9;                                                   // the next bend
 		for (double D = 0; D < 4 + V * V / 2; D += 0.7)
@@ -191,8 +215,9 @@ private:
 			if (Need > (L->Hard ? 0.05 : 0.5)) { In.Brake = Clamp((Need - 0.12) / 9.1 + (V < 1.7 ? 0.075 * (1.7 - V) / 1.7 : 0), 0.0, 0.395); Hold = 0; return; }
 			Tap = 0;
 		}
-		const double E = Want - V;
-		Hold = Clamp(Hold + E * (E < 0 && Here >= 0.02 ? 0.4 : 0.2) * Dt, 0, 0.5);
+		const double E = Want - V, Falls = -Slope * 9.81 - 0.3;                // what the slope gives, less what the car loses by itself, m/s2
+		if (Falls > 0.05 && !Halt && !L->Jerky) { Hold = 0; In.Brake = Clamp((Falls - E * 1.2) / 9.1, 0, 0.3); if (E > 0.4) { In.Brake = 0; In.Throttle = Clamp(E * 0.1, 0, 0.1); } return; }
+		if (std::abs(E) < 1.2 || L->Jerky) Hold = Clamp(Hold + E * (E < 0 && Here >= 0.02 ? 0.4 : 0.2) * Dt, 0, 0.5);
 		In.Throttle = Clamp(E * 0.25 + Hold, 0, 0.8);
 		const double Ease = Slope < -0.02 ? 0.2 : 0.5;                        // downhill the car does not slow down by itself
 		if (this->Far < 1e8 && !Free && Here >= 0.02 && V > 2.75) { In.Throttle = 0; Hold = 0; }      // it will have to stop behind the bend: rolls through it

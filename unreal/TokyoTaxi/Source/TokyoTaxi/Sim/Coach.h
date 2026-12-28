@@ -229,6 +229,7 @@ struct Coach
 		if (At == Part::Before || At == Part::After) Foot(O, Seat, Panel, Dt);
 		else if (At == Part::Drive) Ride(O, C, G, Clock, Hand_, Dt, Real);
 		else { O.O.In.Brake = 0.3; Rests += Real; }
+		if (At != Part::Drive) O.O.In.Steer = C.Steer / C.S.MaxSteer;         // the wheel stays as it is
 		if (O.Held) Stood += Real;
 		Pace += (O.Pace - Pace) * std::min(1.0, 8 * Real); O.Pace = O.Held ? 1 : Pace;
 		return O;

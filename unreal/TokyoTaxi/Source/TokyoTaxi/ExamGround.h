@@ -51,6 +51,8 @@ struct FBuilder
 	}
 	/** A piece of a stain (materials of the kind "stain"): four corners, and for each how strong it is there (0 to 1) and where across its width (0 and 1: the edges, 0.5: the middle). */
 	void Stain(const TCHAR* Material, const FVector (&P)[4], const FVector2f (&Uv)[4]);
+	/** Level ground of any shape: the first ring counter-clockwise, holes clockwise. The mesh's own way to cut a polygon up gets lost in long outlines with dents. */
+	void Cover(const TCHAR* Material, const TArray<TArray<FVector>>& Rings);
 	void Flat(const TCHAR* Material, const Outline& P, double Z) { TArray<FVector> Q; for (const Point& V : P) Q.Add(FVector(V.first, V.second, Z)); Face(Material, Q, false); }
 	void Strip(const TCHAR* Material, double X0, double Y0, double X1, double Y1, double Width, double Z)
 	{

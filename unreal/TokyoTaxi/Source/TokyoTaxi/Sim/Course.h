@@ -34,14 +34,15 @@ inline Outline Clean(const Outline& P, bool Closed = true)      // without point
 	return O;
 }
 
-// A line with rounded bends from its first to its last point.
-inline Outline Bent(const std::vector<Corner>& C)
+// A line with rounded bends from its first to its last point. Slack: how far the pieces of a bend may be away from it. Whoever drives along the line needs it finer than the eye does, or the wheel turns a little at every joint.
+inline constexpr double FineLine = 5e-5;
+inline Outline Bent(const std::vector<Corner>& C, double Slack = 0.002)
 {
 	if (C.size() < 3) { Outline O; for (const Corner& P : C) O.push_back({P.X, P.Y}); return O; }
 	Outline O = {{C.front().X, C.front().Y}};
 	for (size_t I = 1; I + 1 < C.size(); ++I)
 	{
-		const Outline Arc = Rounded({C[I - 1], C[I], C[I + 1]}, 0, 1);
+		const Outline Arc = Rounded({C[I - 1], C[I], C[I + 1]}, 0, 1, Slack);
 		O.insert(O.end(), Arc.begin(), Arc.end());
 	}
 	O.push_back({C.back().X, C.back().Y});
@@ -442,7 +443,7 @@ private:
 		}
 		for (const Corner& Q : Corners(O["after"])) C.push_back(Q);
 		Route R;
-		R.Id = O["id"].Text(); R.Kmh = O["kmh"].Num(20); R.Way = Bent(C);
+		R.Id = O["id"].Text(); R.Kmh = O["kmh"].Num(20); R.Way = Bent(C, FineLine);
 		if (R.Way.size() < 2) { Wrong += " " + R.Id + " has no way;"; return; }
 		Routes.push_back(R);
 	}
@@ -471,7 +472,7 @@ struct Pilot
 	// The pose of a car standing at S.
 	void Pose(const CarSpec& Spec, double S, double& X, double& Y, double& Yaw) const { const Point P = Place(S); Yaw = Heading(S); const double B = Spec.WheelBase - Spec.Front; X = P.first + B * std::cos(Yaw); Y = P.second + B * std::sin(Yaw); }
 
-	CarInput Step(const Car& C)
+	CarInput Step(const Car& C, double Lag = 0)     // Lag: seconds until the wheel has followed
 	{
 		const double B = C.S.WheelBase - C.S.Front, X = C.X - B * std::cos(C.Yaw), Y = C.Y - B * std::sin(C.Yaw);
 		double Best = 1e9;
@@ -487,8 +488,9 @@ struct Pilot
 		}
 		At = Now; Off = Best;
 		const double V = std::abs(C.U), Look = Clamp(0.9 + 0.55 * V, 1.3, 7);
-		const Point P = Place(At + Look);                                    // runs on straight behind the end
-		const double A = Wrap(std::atan2(P.second - Y, P.first - X) - C.Yaw), D = std::max(std::hypot(P.first - X, P.second - Y), 0.5);
+		const double On = V * Lag, Bent_ = On * std::tan(C.Steer) / C.S.WheelBase, Fx = X + On * std::cos(C.Yaw + Bent_ / 2), Fy = Y + On * std::sin(C.Yaw + Bent_ / 2);
+		const Point P = Place(At + On + Look);                               // runs on straight behind the end
+		const double A = Wrap(std::atan2(P.second - Fy, P.first - Fx) - C.Yaw - Bent_), D = std::max(std::hypot(P.first - Fx, P.second - Fy), 0.5);
 		CarInput In;
 		In.Steer = Clamp(std::atan(2 * C.S.WheelBase * std::sin(A) / D) / C.S.MaxSteer, -1, 1);
 		double Want = R->Kmh / 3.6;
